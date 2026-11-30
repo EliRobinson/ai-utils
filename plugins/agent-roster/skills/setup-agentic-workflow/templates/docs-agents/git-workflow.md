@@ -44,18 +44,22 @@ cd ../<repo>-<task>
 
 Stage only the files you mean to change, by name. A broad add (`git add -A`) can be right in a generated sweep, but still check the file list.
 
-Before every push, run these in your worktree and check every file under every commit:
+Before every push, check that `git config --get-all remote.origin.fetch` prints only `+refs/heads/*:refs/remotes/origin/*` and that `git remote get-url --push --all origin` prints one URL, the repo you fetch from. Quote no URL in a report. Then run these in your worktree and check every file under every commit:
 
 ```bash
 git fetch --prune origin
-git log --remerge-diff --name-status --no-renames --oneline HEAD --not --remotes=origin
+git log --remerge-diff --root --no-relative --name-status --no-renames --oneline HEAD --not --remotes=origin
 ```
 
-- It needs Git 2.36 or later. If a command fails, do not push; stop and report it.
+Then push only the current branch, with `git push origin HEAD:refs/heads/<branch>`.
+
+- It needs Git 2.36 or later. If the fetch fails, run it once more (parallel worktrees can collide on a ref lock); a retry is not a failed fix. If a command fails or prints a warning (such as a skipped octopus merge), or a setting differs, do not push; stop and report it.
 - It lists every commit that is not on `origin` yet, so it works on a first push with no upstream branch and on every later push. `git show --stat` covers only one commit. `git diff origin/main...HEAD` misses a file that one commit adds and a later one removes, and the push still publishes that file.
-- After `git merge origin/main`, it leaves out `main`'s own commits. The merge commit lists only the files changed by hand in it, such as a resolved conflict. A clean merge lists none.
+- A commit that is already on another `origin` branch is left out. Some clones list a pushed commit again, such as a single-branch clone. So never use the list to decide what to rewrite.
+- After `git merge origin/main`, it leaves out `main`'s own commits. The merge commit lists the files that differ from what Git merges on its own, such as a resolved conflict. A clean merge lists none. For a conflicted merge, also read `git diff --name-status --no-renames origin/main...HEAD`.
 - `--prune` matters: a stale copy of a branch deleted on GitHub would hide the commits it shares with yours.
-- If it lists a file you did not mean to push, do not push. Deleting the file in a later commit still publishes it. Take it out of the unpushed commit that has it (never rewrite a pushed one) and check again. If you cannot, stop and report it.
+- If the output is cut off, read the rest before you push. The list shows file names, not contents: also look for secrets in the changes, and never quote one in a report.
+- If it lists a file you did not mean to push, do not push: deleting the file in a later commit still publishes it. If the commit is unpushed, the last one and not a merge, take the file out with `git commit --amend`. For a new file, run `git rm --cached -- <file>` first, to keep it on disk. Never rewrite a pushed commit or a merge, and use no interactive git. This is the one rewrite allowed after a first push. Check again, and rerun the tests. If you cannot fix it, stop and report it.
 
 ## Merge style
 

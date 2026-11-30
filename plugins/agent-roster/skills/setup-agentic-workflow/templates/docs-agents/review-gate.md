@@ -42,7 +42,7 @@ A PR gets at most two rounds of review. This stops reviews that never end. This 
 
 ## After the reviews
 
-Every finding is fixed, declined with a concrete reason, or filed as a ticket in the repo's ticketing tool (`docs/agents/issue-tracker.md`). Never drop one silently. A finding that needs the owner's decision goes to them.
+Every finding is fixed, declined with a concrete reason, or filed as a ticket in the repo's ticketing tool (`docs/agents/issue-tracker.md`). Never drop one silently. A finding that needs the owner's decision goes to them. One exception: after 3 failed fixes for one finding, `pr-finisher`'s stop rule applies. It stops and does not open the PR, and the coordinator decides the next step with the owner. This never adds a round.
 
 ## The Review record
 
