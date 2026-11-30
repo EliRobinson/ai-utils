@@ -442,6 +442,7 @@ class RepoChecks(unittest.TestCase):
 
     CHECKS = [
         ("unit-test rule", vp.check_unit_test_rule),
+        ("rules for agents that edit files", vp.check_file_editing_rules),
         ("agent tool policy", lambda: vp.check_agent_tool_policy(vp.load_agents())),
         ("agent rule lines", lambda: vp.check_agent_rule_lines(vp.load_agents())),
         ("ticketing tool setting", vp.check_tracker_setting),
@@ -484,6 +485,26 @@ class TrackerSetting(unittest.TestCase):
                     mock.patch.object(vp, "rel", lambda p: p):
                 vp.check_tracker_setting()
                 self.assertTrue(any("must equal" in p for p in vp.problems), vp.problems)
+
+
+class FileEditingRules(unittest.TestCase):
+    """The stop, report and push-check rules stay in every agent that edits files (#63)."""
+
+    def test_every_agent_with_edit_is_covered(self):
+        with_edit = {a.path.stem for a in vp.load_agents()
+                     if a.path.parent == vp.AGENT_ROSTER / "agents" and "Edit" in a.tools}
+        self.assertEqual(set(vp.FILE_EDITING_AGENTS), with_edit)
+
+    def test_a_missing_term_is_reported(self):
+        for path, terms in vp.FILE_EDITING_RULE_TERMS.items():
+            for term in terms:
+                with self.subTest(file=vp.rel(path), term=term), mock.patch.object(vp, "problems", []), \
+                        mock.patch.object(vp, "read_or_fail", lambda p: "\n".join(
+                            t for t in vp.FILE_EDITING_RULE_TERMS[p] if (p, t) != (path, term))
+                            + "\n"):
+                    vp.check_file_editing_rules()
+                    self.assertEqual(vp.problems, [f"{vp.rel(path)}: must contain {term!r} (any case), "
+                                                   "part of the rules for agents that edit files"])
 
 
 ASK_LINE = "- **Merge policy:** `ask`"

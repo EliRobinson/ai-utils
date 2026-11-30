@@ -40,6 +40,23 @@ cd ../<repo>-<task>
 - Only the coordinator merges, and only as the merge policy below allows. It follows the merge steps in [coordinator-prompt.md](coordinator-prompt.md#merging): up to date with `main`, review record complete, test gate and CI passed on the exact head, merge lock, then `gh pr merge N --<style> --match-head-commit <sha>` in the merge style below.
 - After the merge the coordinator deletes the branch and removes the worktree, as the "Cleanup after a merge" section of [coordinator-prompt.md](coordinator-prompt.md#cleanup-after-a-merge) says.
 
+## Staging and the push check
+
+Stage only the files you mean to change, by name. A broad add (`git add -A`) can be right in a generated sweep, but still check the file list.
+
+Before every push, run these in your worktree and check every file under every commit:
+
+```bash
+git fetch --prune origin
+git log --remerge-diff --name-status --no-renames --oneline HEAD --not --remotes=origin
+```
+
+- It needs Git 2.36 or later. If a command fails, do not push; stop and report it.
+- It lists every commit that is not on `origin` yet, so it works on a first push with no upstream branch and on every later push. `git show --stat` covers only one commit. `git diff origin/main...HEAD` misses a file that one commit adds and a later one removes, and the push still publishes that file.
+- After `git merge origin/main`, it leaves out `main`'s own commits. The merge commit lists only the files changed by hand in it, such as a resolved conflict. A clean merge lists none.
+- `--prune` matters: a stale copy of a branch deleted on GitHub would hide the commits it shares with yours.
+- If it lists a file you did not mean to push, do not push. Deleting the file in a later commit still publishes it. Take it out of the unpushed commit that has it (never rewrite a pushed one) and check again. If you cannot, stop and report it.
+
 ## Merge style
 
 - **Merge style:** `squash`

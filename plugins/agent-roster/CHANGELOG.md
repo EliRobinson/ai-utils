@@ -2,6 +2,26 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.19.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.19.0, and merge its setup PR. It refreshes `docs/agents/git-workflow.md`, and a repo's own tracker copies if it has them.
+3. If you use your own tracker copies (an MCP ticketing tool), also rerun `setup-agentic-workflow` and say "change ticketing tool", since the five agents below changed.
+4. Check that `git --version` is 2.36 or later. The push check needs it.
+5. If your repo keeps hash-pinned verbatim copies of these files, refresh the copies and their hash list in a later change of its own.
+
+**Changes:**
+
+These apply to the five agents that edit files: `implementer-engine`, `implementer-ui`, `mechanical-editor`, `copy-writer` and `pr-finisher` (#63).
+
+- **They stop after 3 failed fixes on one problem.** A failed fix is a change meant to fix the problem, after which the check still fails. Renaming the problem, undoing a fix or trying a small variation does not reset the count. The agent makes no fourth fix and waits for no human. It reports to its coordinator the problem, what it tried, what happened each time and what it suspects. This count is separate from the two-round review cap.
+- **`pr-finisher` counts failed fixes per review finding**, across both rounds. After the third, it stops and does not open the PR. Its single rerun of a failed reviewer is a different rule and is unchanged.
+- **Their reports show each check** (lint, tests, typecheck and any other) as the command plus its result, or `not run: <why>`, with no secrets in quoted commands or output. `copy-writer` now also runs the repo's typecheck. The `## Review` record and the reviewers' reports are unchanged.
+- **They stage only the files they mean to change, and check every commit before each push.** The push check is `git fetch --prune origin`, then `git log --remerge-diff --name-status --no-renames --oneline HEAD --not --remotes=origin`. It lists the files of every commit that is not on `origin` yet. It works on a first push with no upstream branch. After `origin/main` is merged in, it leaves out `main`'s commits and still shows the files changed by hand in the merge. It also shows a file that one commit adds and a later one removes. A broad add can be right in a generated sweep, but the file list is still checked. `git-workflow.md` has a new section for this, "Staging and the push check".
+- **The validator checks the rules.** `validate-plugins.py` checks that each of the five agents carries the three rules word for word, that `pr-finisher` keeps its single rerun apart from the stop rule, and that `git-workflow.md` (the template and this repo's copy) keeps the push check.
+
 ## 1.18.0
 
 **Upgrade steps:**
