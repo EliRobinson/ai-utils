@@ -596,7 +596,7 @@ def check_unit_test_rule() -> None:
 # of agents is kept by hand on purpose; a test compares it with their tools.
 FILE_EDITING_AGENTS = ("implementer-engine", "implementer-ui", "mechanical-editor", "copy-writer", "pr-finisher")
 PUSH_CHECK_FETCH = "git fetch --prune origin"
-PUSH_CHECK_LOG = ("git log --remerge-diff --root --no-relative --ignore-submodules=none --name-status "
+PUSH_CHECK_LOG = ("git --no-replace-objects log --remerge-diff --root --no-relative --ignore-submodules=none --name-status "
                   "--no-renames --oneline HEAD --not --remotes=origin")
 PUSH_REFSPEC_CHECK = "git config --get-all remote.origin.fetch"
 PUSH_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"

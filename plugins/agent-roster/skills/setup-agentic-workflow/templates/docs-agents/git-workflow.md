@@ -48,7 +48,7 @@ Before every push, check that `git config --get-all remote.origin.fetch` prints 
 
 ```bash
 git fetch --prune origin
-git log --remerge-diff --root --no-relative --ignore-submodules=none --name-status --no-renames --oneline HEAD --not --remotes=origin
+git --no-replace-objects log --remerge-diff --root --no-relative --ignore-submodules=none --name-status --no-renames --oneline HEAD --not --remotes=origin
 ```
 
 Then push only the current branch, with `git push --no-follow-tags --recurse-submodules=no origin HEAD:refs/heads/<branch>`. `<branch>` is the output of `git branch --show-current`. The extra flags keep tags and submodule commits out of the push.
