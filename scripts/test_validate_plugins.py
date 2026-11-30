@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -442,6 +444,7 @@ class RepoChecks(unittest.TestCase):
 
     CHECKS = [
         ("unit-test rule", vp.check_unit_test_rule),
+        ("rules for agents that edit files", vp.check_file_editing_rules),
         ("agent tool policy", lambda: vp.check_agent_tool_policy(vp.load_agents())),
         ("agent rule lines", lambda: vp.check_agent_rule_lines(vp.load_agents())),
         ("ticketing tool setting", vp.check_tracker_setting),
@@ -484,6 +487,143 @@ class TrackerSetting(unittest.TestCase):
                     mock.patch.object(vp, "rel", lambda p: p):
                 vp.check_tracker_setting()
                 self.assertTrue(any("must equal" in p for p in vp.problems), vp.problems)
+
+
+class FileEditingRules(unittest.TestCase):
+    """The stop, report and push-check rules stay in every agent that edits files (#63)."""
+
+    LINES = [line for line, _ in vp.FILE_EDITING_RULES.values()]
+
+    def run_check(self, texts):
+        with mock.patch.object(vp, "problems", []), mock.patch.object(vp, "read_or_fail", lambda p: texts(p)):
+            vp.check_file_editing_rules()
+            return list(vp.problems)
+
+    def full_text(self, path):
+        lines = self.LINES if path.parent == vp.AGENT_ROSTER / "agents" else []
+        return "\n".join([*vp.FILE_EDITING_RULE_TERMS.get(path, []), *lines]) + "\n"
+
+    def test_every_agent_with_edit_is_covered(self):
+        with_edit = {a.path.stem for a in vp.load_agents()
+                     if a.path.parent == vp.AGENT_ROSTER / "agents" and set(vp.FILE_WRITE_TOOLS) & set(a.tools)}
+        self.assertEqual(set(vp.FILE_EDITING_AGENTS), with_edit)
+
+    def test_complete_files_pass(self):
+        self.assertEqual(self.run_check(self.full_text), [])
+
+    def test_an_agent_missing_a_rule_is_reported(self):
+        for name in vp.FILE_EDITING_AGENTS:
+            for rule, (line, _) in vp.FILE_EDITING_RULES.items():
+                path = vp.AGENT_ROSTER / "agents" / f"{name}.md"
+                with self.subTest(agent=name, rule=rule):
+                    problems = self.run_check(
+                        lambda p: self.full_text(p).replace(line, "") if p == path else self.full_text(p))
+                    self.assertEqual([rule in x and str(vp.rel(path)) in x for x in problems], [True], problems)
+
+    def test_a_missing_agent_file_is_reported_without_a_crash(self):
+        path = vp.AGENT_ROSTER / "agents" / "copy-writer.md"
+        with mock.patch.object(vp, "problems", []), mock.patch.object(
+                vp, "read_or_fail", lambda p: None if p == path else self.full_text(p)):
+            vp.check_file_editing_rules()
+            self.assertEqual(vp.problems, [])
+
+    def test_a_line_that_drifts_in_case_is_reported(self):
+        path = vp.AGENT_ROSTER / "agents" / "copy-writer.md"
+        problems = self.run_check(lambda p: self.full_text(p).replace("HEAD --not", "head --not")
+                                  if p == path else self.full_text(p))
+        self.assertEqual(len(problems), 1, problems)
+
+    def test_a_missing_term_is_reported(self):
+        for path, terms in vp.FILE_EDITING_RULE_TERMS.items():
+            for term in terms:
+                with self.subTest(file=vp.rel(path), term=term):
+                    problems = self.run_check(
+                        lambda p: self.full_text(p).replace(term, "") if p == path else self.full_text(p))
+                    self.assertEqual(problems, [f"{vp.rel(path)}: must contain {term!r} (any case), "
+                                                "part of the rules for agents that edit files"])
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class PushCheckCommand(unittest.TestCase):
+    """The documented push check lists the files of every unpushed commit (#63)."""
+
+    @staticmethod
+    def env():
+        """No inherited GIT_* variable (GIT_DIR would aim the fixture at a real repo) and no user config."""
+        return {
+            **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+        }
+
+    def git(self, cwd, *args):
+        return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True,
+                              env=self.env()).stdout
+
+    def listed(self, work):
+        self.git(work, *vp.PUSH_CHECK_FETCH.split()[1:])
+        out = self.git(work, *vp.PUSH_CHECK_LOG.split()[1:])
+        return sorted(line.split("\t", 1)[1] for line in out.splitlines() if "\t" in line)
+
+    def commit(self, work, name, text="x", remove=False):
+        if remove:
+            self.git(work, "rm", "-q", name)
+        else:
+            (work / name).write_text(text)
+            self.git(work, "add", name)
+        self.git(work, "commit", "-qm", name)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.git(root, "init", "-q", "--bare", "-b", "main", "origin.git")
+        self.git(root, "clone", "-q", "origin.git", "work")
+        self.work = root / "work"
+        self.git(self.work, "checkout", "-qb", "main")
+        self.commit(self.work, "base")
+        self.git(self.work, "push", "-q", "origin", "main")
+        self.git(self.work, "checkout", "-qb", "feat")
+
+    def test_a_file_added_then_removed_is_listed(self):
+        self.commit(self.work, "secret.env")
+        self.commit(self.work, "secret.env", remove=True)
+        self.assertEqual(self.listed(self.work), ["secret.env", "secret.env"])
+
+    def test_a_pushed_commit_is_not_listed(self):
+        self.commit(self.work, "a")
+        self.git(self.work, "push", "-q", "origin", "feat")
+        self.assertEqual(self.listed(self.work), [])
+
+    def test_a_file_added_in_a_merge_commit_is_listed(self):
+        self.commit(self.work, "mine")
+        self.git(self.work, "checkout", "-q", "main")
+        self.commit(self.work, "theirs")
+        self.git(self.work, "push", "-q", "origin", "main")
+        self.git(self.work, "checkout", "-q", "feat")
+        self.git(self.work, "merge", "-q", "--no-commit", "--no-ff", "origin/main")
+        self.commit(self.work, "evil")
+        self.assertEqual(self.listed(self.work), ["evil", "mine"])
+
+    def test_a_commit_on_a_branch_deleted_on_origin_is_listed(self):
+        self.commit(self.work, "a")
+        self.git(self.work, "push", "-q", "origin", "feat")
+        self.git(Path(self.tmp.name) / "origin.git", "update-ref", "-d", "refs/heads/feat")
+        self.assertEqual(self.listed(self.work), ["a"])
+
+    def test_the_fixture_ignores_an_inherited_git_dir(self):
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(Path(self.tmp.name) / "origin.git")}):
+            self.assertNotIn("GIT_DIR", self.env())
+
+    def test_a_clean_merge_of_main_lists_nothing_of_main(self):
+        self.commit(self.work, "mine")
+        self.git(self.work, "checkout", "-q", "main")
+        self.commit(self.work, "theirs")
+        self.git(self.work, "push", "-q", "origin", "main")
+        self.git(self.work, "checkout", "-q", "feat")
+        self.git(self.work, "merge", "-q", "--no-edit", "origin/main")
+        self.assertEqual(self.listed(self.work), ["mine"])
 
 
 ASK_LINE = "- **Merge policy:** `ask`"

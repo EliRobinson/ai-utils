@@ -591,6 +591,81 @@ def check_unit_test_rule() -> None:
     check_terms(UNIT_TEST_RULE_TERMS, "unit-test rule")
 
 
+# The rules of the agents that edit files (#63), word for word in each: when to
+# stop fixing, how to report checks, and what to check before a push. The list
+# of agents is kept by hand on purpose; a test compares it with their tools.
+FILE_EDITING_AGENTS = ("implementer-engine", "implementer-ui", "mechanical-editor", "copy-writer", "pr-finisher")
+PUSH_CHECK_FETCH = "git fetch --prune origin"
+PUSH_CHECK_LOG = ("git --no-replace-objects log --remerge-diff --root --no-relative --ignore-submodules=none --name-status "
+                  "--no-renames --oneline HEAD --not --remotes=origin")
+PUSH_REFSPEC_CHECK = "git config --get-all remote.origin.fetch"
+PUSH_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
+PUSH_URL_CHECK = "git remote get-url --push --all origin"
+PUSH_COMMAND = "git push --no-follow-tags --recurse-submodules=no origin HEAD:refs/heads/<branch>"
+STAGING_RULE = ("stage only the files you mean to change, by name. A broad add (`git add -A`) can be right in "
+                "a generated sweep, but still check the file list.")
+PUSH_CHECK_RECOVERY = ("If it lists a file you did not mean to push, do not push: deleting the file in a later "
+                       "commit still publishes it.")
+PUSH_CHECK_AMEND = ("`git restore --staged --source=HEAD^ -- <file>`, then `git commit --amend --no-edit`")
+STOP_RULE_LINE = (
+    "- **Stop rule:** stop after 3 failed fixes on one problem. A fix fails when a check, a review or your own look "
+    "shows the problem is still there. Renaming the problem, undoing a fix or trying a small variation does not "
+    "reset the count. After the third, do not try a fourth on your own: end your run with a report to your "
+    "coordinator that gives the problem, what you tried, what happened each time and what you suspect, and says "
+    "what is committed, uncommitted and unpushed. Work on a fourth only if your coordinator sends a new approach. "
+    "This count is separate from the two-round review cap."
+)
+CHECKS_REPORT_LINE = (
+    "**Checks:** list every check (lint, tests, typecheck and any other), each as the command plus its result, "
+    "or `not run: <why>` (for example, the repo has none). Put no secrets in quoted commands or output."
+)
+PUSH_CHECK_LINE = (
+    f"- **Push check:** {STAGING_RULE} "
+    f"Before every push, make sure `{PUSH_REFSPEC_CHECK}` prints only `{PUSH_REFSPEC}` and `{PUSH_URL_CHECK}` "
+    "prints one URL, the repo you fetch from (quote no URL in a report). "
+    f"Then run `{PUSH_CHECK_FETCH}` (if it fails, run it once more), then `{PUSH_CHECK_LOG}` (Git 2.36 or "
+    "later), and check every file under every commit. For a conflicted merge, also read "
+    "`git diff --name-status --no-renames origin/<base>...HEAD`. "
+    f"Push only the current branch, with `{PUSH_COMMAND}` (`<branch>` is the output of "
+    "`git branch --show-current`). If a command fails or prints a warning, or a setting differs, do not push; "
+    "stop and report it, and never change the setting. "
+    f"{PUSH_CHECK_RECOVERY} If you made the commit in this run, have not pushed since, and it is the last one and "
+    f"not a merge, take the file out with {PUSH_CHECK_AMEND} (stop if it has no parent or would be empty), then "
+    "run the whole push check again and rerun the checks. Never rewrite a pushed commit or a merge, and use no "
+    "interactive git. If you cannot fix it, stop and report it."
+)
+# Lines every agent in FILE_EDITING_AGENTS carries word for word: rule name -> (line, its constant here).
+FILE_EDITING_RULES = {
+    "stop rule": (STOP_RULE_LINE, "STOP_RULE_LINE"),
+    "checks report line": (CHECKS_REPORT_LINE, "CHECKS_REPORT_LINE"),
+    "push check": (PUSH_CHECK_LINE, "PUSH_CHECK_LINE"),
+}
+PUSH_CHECK_DOC_TERMS = [STAGING_RULE, PUSH_CHECK_RECOVERY, PUSH_REFSPEC_CHECK, PUSH_REFSPEC, PUSH_URL_CHECK,
+                        PUSH_COMMAND, PUSH_CHECK_AMEND, "before every push", "every file under every commit",
+                        "if a command fails", "never rewrite a pushed commit", "run the whole push check again",
+                        f"{PUSH_CHECK_FETCH}\n{PUSH_CHECK_LOG}\n"]
+FILE_EDITING_RULE_TERMS = {
+    PR_FINISHER: ["rerun a failed reviewer once", "this single rerun is a different rule from the stop rule",
+                  "each finding is one problem", "round 2 does not reset the count",
+                  "do not open the pr, even where", "after the last fix, rerun lint, typecheck and tests"],
+    GIT_WORKFLOW: PUSH_CHECK_DOC_TERMS,
+    REVIEW_GATE: ["stop rule"],
+}
+
+
+def check_file_editing_rules() -> None:
+    check_terms(FILE_EDITING_RULE_TERMS, "rules for agents that edit files")
+    for name in FILE_EDITING_AGENTS:
+        path = AGENT_ROSTER / "agents" / f"{name}.md"
+        text = read_or_fail(path)
+        if text is None:
+            continue  # read_or_fail already failed it
+        for rule, (line, constant) in FILE_EDITING_RULES.items():
+            if line not in text:
+                fail(f"{rel(path)}: must carry the {rule} word for word; copy it from {constant} "
+                     "in scripts/validate-plugins.py")
+
+
 # Tracker-neutral agents (#25). Every agent keeps one plain tools: allow-list:
 # with none, or with only disallowedTools, it would take every MCP tool in the
 # session (mail, payments, databases). The setup's tracker copies add the
@@ -1084,6 +1159,7 @@ def main() -> int:
     check_branch_rule()
     check_cleanup_rule_stated()
     check_unit_test_rule()
+    check_file_editing_rules()
     agents = load_agents()
     check_agent_tool_policy(agents)
     check_agent_rule_lines(agents)
