@@ -44,22 +44,22 @@ cd ../<repo>-<task>
 
 Stage only the files you mean to change, by name. A broad add (`git add -A`) can be right in a generated sweep, but still check the file list.
 
-Before every push, check that `git config --get-all remote.origin.fetch` prints only `+refs/heads/*:refs/remotes/origin/*` and that `git remote get-url --push --all origin` prints one URL, the repo you fetch from. Quote no URL in a report. Then run these in your worktree and check every file under every commit:
+Before every push, check that `git config --get-all remote.origin.fetch` prints only `+refs/heads/*:refs/remotes/origin/*` and that `git remote get-url --push --all origin` prints one URL, the repo you fetch from. Quote no URL in a report. Never change these settings yourself: report which one differs, and the coordinator asks the owner to fix it (a single-branch clone, extra fetch settings or a second push URL may be deliberate). Then run these in your worktree and check every file under every commit:
 
 ```bash
 git fetch --prune origin
-git log --remerge-diff --root --no-relative --name-status --no-renames --oneline HEAD --not --remotes=origin
+git log --remerge-diff --root --no-relative --ignore-submodules=none --name-status --no-renames --oneline HEAD --not --remotes=origin
 ```
 
-Then push only the current branch, with `git push origin HEAD:refs/heads/<branch>`.
+Then push only the current branch, with `git push --no-follow-tags --recurse-submodules=no origin HEAD:refs/heads/<branch>`. `<branch>` is the output of `git branch --show-current`. The extra flags keep tags and submodule commits out of the push.
 
 - It needs Git 2.36 or later. If the fetch fails, run it once more (parallel worktrees can collide on a ref lock); a retry is not a failed fix. If a command fails or prints a warning (such as a skipped octopus merge), or a setting differs, do not push; stop and report it.
 - It lists every commit that is not on `origin` yet, so it works on a first push with no upstream branch and on every later push. `git show --stat` covers only one commit. `git diff origin/main...HEAD` misses a file that one commit adds and a later one removes, and the push still publishes that file.
-- A commit that is already on another `origin` branch is left out. Some clones list a pushed commit again, such as a single-branch clone. So never use the list to decide what to rewrite.
+- A commit that is already on another `origin` branch is left out. A branch deleted on `origin` lists its commits again. Never use the list to decide what to rewrite.
 - After `git merge origin/main`, it leaves out `main`'s own commits. The merge commit lists the files that differ from what Git merges on its own, such as a resolved conflict. A clean merge lists none. For a conflicted merge, also read `git diff --name-status --no-renames origin/main...HEAD`.
 - `--prune` matters: a stale copy of a branch deleted on GitHub would hide the commits it shares with yours.
 - If the output is cut off, read the rest before you push. The list shows file names, not contents: also look for secrets in the changes, and never quote one in a report.
-- If it lists a file you did not mean to push, do not push: deleting the file in a later commit still publishes it. If the commit is unpushed, the last one and not a merge, take the file out with `git commit --amend`. For a new file, run `git rm --cached -- <file>` first, to keep it on disk. Never rewrite a pushed commit or a merge, and use no interactive git. This is the one rewrite allowed after a first push. Check again, and rerun the tests. If you cannot fix it, stop and report it.
+- If it lists a file you did not mean to push, do not push: deleting the file in a later commit still publishes it. You may rewrite only a commit you made in this run and have not pushed since, and only the last one, and not a merge. Take the file out with `git restore --staged --source=HEAD^ -- <file>`, then `git commit --amend --no-edit`. This works for a new file and for a changed one, and keeps your copy on disk. Stop if the commit has no parent or would be empty. Never rewrite a pushed commit or a merge, and use no interactive git. This is the one rewrite allowed after a first push. Then run the whole push check again and rerun the checks. If you are unsure or cannot fix it, stop and report it.
 
 ## Merge style
 

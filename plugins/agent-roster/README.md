@@ -43,7 +43,7 @@ Every agent prompt carries the same rules: own worktree and feature branch; one 
 
 The five agents that edit files (`implementer-engine`, `implementer-ui`, `mechanical-editor`, `copy-writer` and `pr-finisher`) carry three more rules:
 
-- **Stop rule:** after 3 failed fixes on one problem, the agent stops and reports it to its coordinator: the problem, what it tried, what happened each time and what it suspects. This count is separate from the two-round review cap. `pr-finisher` counts per review finding; see [its prompt](agents/pr-finisher.md). Its one rerun of a failed reviewer does not count as a fix.
+- **Stop rule:** after 3 failed fixes on one problem, the agent stops and reports it to its coordinator: the problem, what it tried, what happened each time and what it suspects. This count is separate from the two-round review cap. `pr-finisher` counts per review finding; see [its prompt](agents/pr-finisher.md). `pr-finisher`'s one rerun of a failed reviewer does not count as a fix.
 - **Checks in the report:** each check (lint, tests, typecheck and any other) is the command plus its result, or `not run: <why>`, with no secrets in quoted commands or output.
 - **Push check:** they stage only the files they mean to change, and check the file list of every commit before each push (Git 2.36 or later). The command and why it works are in the "Staging and the push check" section of the [git-workflow.md template](skills/setup-agentic-workflow/templates/docs-agents/git-workflow.md#staging-and-the-push-check).
 
