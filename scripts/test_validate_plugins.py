@@ -893,6 +893,55 @@ class ChatAskScan(unittest.TestCase):
                           if set(vp.CHAT_ASK_TERMS) <= set(terms)}, files_that_state_the_rule)
 
 
+class ChatAskWording(unittest.TestCase):
+    """Each full-list file keeps the list, what it means and the test's link to it, and
+    both coordinator prompts keep the two board rows (#69). Edits are in memory only."""
+
+    FULL_LIST_FILES = [path for path, terms in vp.CHAT_ASK_RULE_TERMS.items() if vp.CHAT_ASK_EXAMPLES in terms]
+    # (case, text in the real file, what replaces it, the term that must be reported)
+    EVERY_FILE = [
+        ("dropped list", vp.CHAT_ASK_EXAMPLES, "", vp.CHAT_ASK_EXAMPLES),
+        ("list without one ask", "installing something, ", "", vp.CHAT_ASK_EXAMPLES),
+        ("reworded list", "creating or deleting a branch or worktree", "making a branch", vp.CHAT_ASK_EXAMPLES),
+        ("list with an added exception", "must be typed in chat.", "must be typed in chat, except a push.",
+         vp.CHAT_ASK_EXAMPLES),
+        ("dropped sentence", vp.CHAT_ASK_WHERE, "", vp.CHAT_ASK_WHERE),
+        ("reworded sentence", "does not mean a coordinator must ask", "means a coordinator must ask",
+         vp.CHAT_ASK_WHERE),
+        ("sentence that needs a new yes", "push needs no new yes", "push needs a new yes", vp.CHAT_ASK_WHERE),
+        ("test that skips the list", "if it is on the list above, ", "", vp.CHAT_ASK_ON_LIST),
+    ]
+    # The same, for each prompt and the name it uses for the owner.
+    PROMPTS = [(vp.COORDINATOR_PROMPT, "{{OWNER}}"), (vp.REPO_COORDINATOR_PROMPT, "Eli")]
+    EACH_PROMPT = [
+        ("dropped cleanup row", 'unfinished cleanup after a merge ("Cleanup after a merge" below), and ', ""),
+        ("reworded cleanup row", "unfinished cleanup after a merge", "any cleanup"),
+        ("dropped CI row", ", and a CI run {owner} approves on GitHub", ""),
+        ("reworded CI row", "a CI run {owner} approves on GitHub", "any CI run"),
+        ("row tick that is approval", "It is never approval.", "It is approval."),
+    ]
+
+    def assertEditReported(self, path, old, new, term):
+        edited = swap(old, new, path.read_text(encoding="utf-8"))
+        with mock.patch.multiple(vp, problems=[], read_or_fail=lambda _: edited):
+            vp.check_chat_asks({path: vp.CHAT_ASK_RULE_TERMS[path]})
+            self.assertEqual(vp.problems, [f"{vp.rel(path)}: must contain {term!r} (any case), "
+                                           "part of the rule for asks a board click cannot resolve"])
+
+    def test_each_edit_to_a_full_list_file_is_reported(self):
+        for path in self.FULL_LIST_FILES:
+            for case, old, new, term in self.EVERY_FILE:
+                with self.subTest(case, file=str(vp.rel(path))):
+                    self.assertEditReported(path, old, new, term)
+
+    def test_each_edit_to_the_board_row_exceptions_is_reported(self):
+        for path, owner in self.PROMPTS:
+            for case, old, new in self.EACH_PROMPT:
+                with self.subTest(case, file=str(vp.rel(path))):
+                    self.assertEditReported(path, old.replace("{owner}", owner), new,
+                                            vp.CHAT_ASK_BOARD_ROWS.replace("{owner}", owner))
+
+
 OLD_TICKET_WRITER_YES = ("Creating or editing a ticket needs the owner's yes first. File or edit only what the brief "
                          "says the owner said yes to. If it does not say so, report the drafts and file nothing.")
 

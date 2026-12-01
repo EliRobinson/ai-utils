@@ -2,6 +2,21 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.21.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils` and `claude plugin update asks-board@ai-utils` (1.5.0), then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.21.0, and merge its setup PR. It refreshes the Asks board bullet in `AGENTS.md`, `docs/agents/coordinator-prompt.md` and `docs/agents/multi-agent.md`.
+3. Start a new coordinator chat from the new prompt.
+
+**Changes:**
+
+- **The chat-only list names more asks** (#69): creating or deleting a branch or worktree, pushing, closing a ticket, installing something and changing the merge policy. Every file with the full list uses the same words, the `asks-board` skill (1.5.0) included. An ask on the list fails the "can a board click alone unblock this?" test.
+- **The list says where to ask, never whether to ask.** It adds no new approval. An agent's normal work branch, worktree or push needs no new yes. Standing yeses and the merge policy have not changed, and a board click is still never approval.
+- **Two board rows stay on the board.** Both coordinator prompt copies say that unfinished cleanup after a merge, and a CI run the owner approves on GitHub, are exceptions to the list. A tick there only says that the owner did the work outside the board. It is never approval. When those rows are added has not changed.
+- **The validator checks the wording.** `validate-plugins.py` fails when a file with the full list drops or rewords the list, the sentence that says what it means, or the test's link to it. It also fails when a coordinator prompt copy drops or rewords the two exceptions.
+
 ## 1.20.0
 
 **Upgrade steps:**
