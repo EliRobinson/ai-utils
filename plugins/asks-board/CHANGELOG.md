@@ -8,11 +8,11 @@ Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils` and `claude plugin update agent-roster@ai-utils` (1.21.0), then restart Claude Code.
 2. Rerun agent-roster's `setup-agentic-workflow` in each repo set up before agent-roster 1.21.0, and merge its setup PR.
-3. Start a new coordinator chat in each repo. The board page has not changed, so you do not need to republish it.
+3. Start a new coordinator chat in each repo. Tell it to move any open rows about installs or tracker copies to chat, as the `asks-board` skill's "A chat-only row is never the answer" says. The board page has not changed, so you do not need to republish it.
 
 **Changes:**
 
-- **The chat-only list names more asks** (#69): creating or deleting a branch or worktree, pushing, closing a ticket, installing something and changing the merge policy. The skill and README use the same words as agent-roster 1.21.0. An ask on the list fails the "can a board click alone unblock this?" test.
+- **The chat-only list names more asks** (#69): creating or deleting a branch or worktree, pushing, closing a ticket, installing something and changing the merge policy. The skill and README use the same words as agent-roster 1.21.0, and the skill's description points to the list. An ask on the list fails the "can a board click alone unblock this?" test.
 - **The list says where to ask, never whether to ask.** It adds no new approval, and an agent's normal work branch, worktree or push needs no new yes.
 
 ## 1.4.0

@@ -895,7 +895,8 @@ class ChatAskScan(unittest.TestCase):
 
 class ChatAskWording(unittest.TestCase):
     """Each full-list file keeps the list, what it means and the test's link to it, and
-    both coordinator prompts keep the two board rows (#69). Edits are in memory only."""
+    both coordinator prompts keep the two board rows (#69). Edits are in memory only.
+    Install asks stay in chat."""
 
     FULL_LIST_FILES = [path for path, terms in vp.CHAT_ASK_RULE_TERMS.items() if vp.CHAT_ASK_EXAMPLES in terms]
     # (case, text in the real file, what replaces it, the term that must be reported)
@@ -918,6 +919,8 @@ class ChatAskWording(unittest.TestCase):
         ("reworded cleanup row", "unfinished cleanup after a merge", "any cleanup"),
         ("dropped CI row", ", and a CI run {owner} approves on GitHub", ""),
         ("reworded CI row", "a CI run {owner} approves on GitHub", "any CI run"),
+        ("dropped asks-board clause", ", so the `asks-board` skill's \"A chat-only row is never the answer\" "
+         "does not apply to them", ""),
         ("row tick that is approval", "It is never approval.", "It is approval."),
     ]
 

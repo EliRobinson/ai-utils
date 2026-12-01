@@ -1,6 +1,6 @@
 ---
 name: asks-board
-description: Use whenever you need the user to do, decide or approve something that a click can settle, and at every check-in. The user's "Asks" board (a claude.ai artifact) holds every open ask they can settle with a click, one tab per project. Asks that need a typed answer (merges, tickets, PRs, a third review round) go in chat only. Coordinator chats add asks there instead of repeating them in chat, and read it to pick up the user's answers. Also holds the Board Router rules.
+description: Use whenever you need the user to do, decide or approve something that a click can settle, and at every check-in. The user's "Asks" board (a claude.ai artifact) holds every open ask they can settle with a click, one tab per project. Asks on the skill's chat-only list (such as merges, tickets, PRs, pushes and installs) go in chat only. Coordinator chats add asks there instead of repeating them in chat, and read it to pick up the user's answers. Also holds the Board Router rules.
 ---
 
 # Asks board

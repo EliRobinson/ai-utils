@@ -977,7 +977,8 @@ CHAT_ASK_TERMS = [CHAT_ASK_RULE, CHAT_ASK_EXAMPLES, CHAT_ASK_WHERE, CHAT_ASK_TES
                   CHAT_ASK_ON_LIST]
 # Only the coordinator prompts say this. {owner} is the name each one uses for the owner.
 CHAT_ASK_BOARD_ROWS = (
-    "Two board rows are exceptions to the list above and stay on the Asks board: unfinished cleanup after a merge "
+    "Two board rows are exceptions to this list everywhere it appears and stay on the Asks board, so the "
+    '`asks-board` skill\'s "A chat-only row is never the answer" does not apply to them: unfinished cleanup after a merge '
     '("Cleanup after a merge" below), and a CI run {owner} approves on GitHub. A tick on one of them only says that '
     "{owner} did the work outside the board. It is never approval.")
 NOT_APPROVAL = "a click there is not approval"
