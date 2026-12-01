@@ -357,9 +357,9 @@ A11Y_SCAN_RULES = {
         "contrast, find the background really behind the text and use `check_contrast`; check changed colors this way "
         "even when the scan is clean. For focus, look for focus styles other than `outline`. One overflow can appear "
         "at up to four viewport widths: count it once. List each unconfirmed issue as `<route>: <scan>: "
-        "<WCAG number>: <reason>`, with exactly one of these reasons: `false result` (only when the code shows it is false), `not "
-        "caused by this change` (the code shows it is real and that something else causes it) or `the code cannot "
-        "settle it: check the running page by hand` (anything else)."
+        "<WCAG number>: <reason>`, with exactly one of these reasons: `false result` (only when the code "
+        "shows it is false), `not caused by this change` (the code shows it is real and that something else causes "
+        "it) or `the code cannot settle it: check the running page by hand` (anything else)."
     ),
     "report safety": (
         "Take the route from the code or the brief, never from a scan. Everywhere in your report, leave userinfo, "
