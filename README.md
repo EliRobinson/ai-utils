@@ -101,9 +101,10 @@ by a move. It also checks that `accessibility-critic` and `implementer-ui`
 list exactly the read-only `accessibility-agents` MCP tools, that every agent
 that edits files can open that plugin's edit gate, that agent-roster declares
 the plugin at its pinned version, that every install command adds its
-marketplace at the pinned commit, and that no doc or agent file outside a
-changelog names an accessibility tool the agents dropped. It also runs the unit tests (including each
-skill's `scripts/tests/`), the skill self-checks and the CI workflow rules
+marketplace at the pinned commit, and that this README and the `.md` and
+`.json` files in `plugins/` and `docs/` name no accessibility tool the agents
+dropped (changelogs may). It also runs the unit tests (including each skill's
+`scripts/tests/`), the skill self-checks and the CI workflow rules
 ([docs/agents/ci.md](docs/agents/ci.md)).
 
 ## Using these skills in the Claude apps

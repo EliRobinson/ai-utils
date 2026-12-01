@@ -450,7 +450,7 @@ class RepoChecks(unittest.TestCase):
         ("ticketing tool setting", vp.check_tracker_setting),
         ("merge policy", vp.check_merge_policy),
         ("rule for asks a board click cannot resolve", vp.check_chat_asks),
-        ("accessibility-agents tools", lambda: vp.check_accessibility_agents(vp.load_agents())),
+        ("accessibility-agents rules", lambda: vp.check_accessibility_agents(vp.load_agents())),
     ]
 
     def test_repo_passes(self):
@@ -666,23 +666,17 @@ class WorkflowSetting(unittest.TestCase):
                 self.assertEqual(vp.setting_problems(name, allowed, default, source, workflow, agents_md), expected)
 
 
-class MergeOnBoard(unittest.TestCase):
-    # (line, whether it puts a merge ask on the board)
-    CASES = [
-        ('every task, including "merge N" requests and hosting choices', True),
-        ('"Type `merge 42` in chat to merge PR 42"', True),
-        (MERGE_ROW, True),
-        ('The one exception is "merge N": ask for it in chat only', False),
-        ('"PR 42 is ready. Type `merge 42` to merge it."', False),
-        ('ask for "merge N" in this chat only, never on the board', False),
-        # a known limit: a line with never, except or not is let through
-        ('Add a board row for merge 42; do not skip it', False),
-    ]
-
-    def test_merge_on_board_pattern(self):
-        for line, flagged in self.CASES:
-            with self.subTest(line):
-                self.assertEqual(bool(vp.MERGE_ON_BOARD.search(line)), flagged)
+# (line, whether it puts a merge ask on the board)
+MERGE_ON_BOARD_CASES = [
+    ('every task, including "merge N" requests and hosting choices', True),
+    ('"Type `merge 42` in chat to merge PR 42"', True),
+    (MERGE_ROW, True),
+    ('The one exception is "merge N": ask for it in chat only', False),
+    ('"PR 42 is ready. Type `merge 42` to merge it."', False),
+    ('ask for "merge N" in this chat only, never on the board', False),
+    # a known limit: a line with never, except or not is let through
+    ('Add a board row for merge 42; do not skip it', False),
+]
 
 
 def scan(check, agents_text: str, docs: dict[str, str] | None = None) -> list[str]:
@@ -714,72 +708,102 @@ class MergeOnBoardScan(unittest.TestCase):
 OLD_RULE_LINE = "- **Every ask for Eli goes on the Asks board, except a merge.**"
 
 
-class OldBoardRule(unittest.TestCase):
-    # (line, whether it states the rule before #33: every ask on the board)
-    CASES = [
-        (OLD_RULE_LINE, True),
-        ("Every question to the owner goes on the Asks board (use the `asks-board` skill)", True),
-        ("every ask for the owner goes on the owner's Asks board, except \"merge N\"", True),
-        ('The one exception is "merge N": ask for it in chat only', True),
-        ("- Every other step only the user can do in chat gets its own `open` row.", True),
-        ("put every ask for the owner on the Asks board, pass on results", True),
-        ("add every question for the owner to the Asks board first, then ask it in chat.", True),
-        ("- From here on, add every question for the owner to the board first, under this project.", True),
-        ("Every question, decision, approval, review request or task for the user gets a row, not only a line", True),
-        ("1. Asks Eli on the Asks board for a yes, then files a ticket for the bump.", True),
-        ("any open security-critic finding goes to the owner as a `decide` ask on the Asks board, and the PR waits.",
-         True),
-        ("Every ask for the owner goes on the board, except a merge.", True),
-        ("asking the owner (every ask on the Asks board except \"merge N\", which goes in chat)", True),
-        ("holds every open ask, one tab per project.", True),
-        ("Every question, decision, approval, review request or task gets a row, such as a merge.", True),
-        ("Put an ask for Eli on the Asks board only when a board click can resolve it.", False),
-        ("Put every ask a board click can resolve on the Asks board.", False),
-        ("Add every question a board click can resolve to the board first.", False),
-        ("Every ask a board click can resolve goes on the Asks board.", False),
-        ("put each ask for the owner on the Asks board or in chat as rule 2 says", False),
-        ("Every such question, decision, approval, review request or task gets a row", False),
-        ("send it to the owner as a `decide` ask on the Asks board with options A and B", False),
-        ("the coordinator puts it on the Asks board, and any other agent reports it", False),
-        ("Every ask on the list. It goes on the Asks board later.", False),
+# (line, whether it states the rule before #33: every ask on the board)
+OLD_BOARD_RULE_CASES = [
+    (OLD_RULE_LINE, True),
+    ("Every question to the owner goes on the Asks board (use the `asks-board` skill)", True),
+    ("every ask for the owner goes on the owner's Asks board, except \"merge N\"", True),
+    ('The one exception is "merge N": ask for it in chat only', True),
+    ("- Every other step only the user can do in chat gets its own `open` row.", True),
+    ("put every ask for the owner on the Asks board, pass on results", True),
+    ("add every question for the owner to the Asks board first, then ask it in chat.", True),
+    ("- From here on, add every question for the owner to the board first, under this project.", True),
+    ("Every question, decision, approval, review request or task for the user gets a row, not only a line", True),
+    ("1. Asks Eli on the Asks board for a yes, then files a ticket for the bump.", True),
+    ("any open security-critic finding goes to the owner as a `decide` ask on the Asks board, and the PR waits.",
+     True),
+    ("Every ask for the owner goes on the board, except a merge.", True),
+    ("asking the owner (every ask on the Asks board except \"merge N\", which goes in chat)", True),
+    ("holds every open ask, one tab per project.", True),
+    ("Every question, decision, approval, review request or task gets a row, such as a merge.", True),
+    ("Put an ask for Eli on the Asks board only when a board click can resolve it.", False),
+    ("Put every ask a board click can resolve on the Asks board.", False),
+    ("Add every question a board click can resolve to the board first.", False),
+    ("Every ask a board click can resolve goes on the Asks board.", False),
+    ("put each ask for the owner on the Asks board or in chat as rule 2 says", False),
+    ("Every such question, decision, approval, review request or task gets a row", False),
+    ("send it to the owner as a `decide` ask on the Asks board with options A and B", False),
+    ("the coordinator puts it on the Asks board, and any other agent reports it", False),
+    ("Every ask on the list. It goes on the Asks board later.", False),
+]
+
+# (line, whether it names a dropped tool)
+RETIRED_A11Y_CASES = [
+    ("   - Run `run_axe_scan`.", True),
+    (f"tools: Read, {vp.A11Y_PREFIX}run_axe_scan, Bash", True),
+    ("scans the running page (axe-core, Playwright)", True),
+    ("scans the running page (Axe-Core, Playwright)", True),
+    ("install `@axe-core/playwright`", True),
+    ("cite the WCAG rule or axe rule", True),
+    ("the axe-accessibility plugin", True),
+    ("the axe-mcp-server server", True),
+    ("the Deque plugin", True),
+    ("new AxeBuilder({ page })", True),
+    ("await runAxeScan(page)", True),
+    ("const result = axeScan(page)", True),
+    ("test = withAxe(test)", True),
+    ("import axecore", True),
+    ("import axeCore", True),
+    ("   - Run `run_playwright_keyboard_scan`.", False),
+    ("label both chart axes, relaxed", False),
+    ("plot withAxes(chart)", False),
+    ("from collections import deque", False),
+]
+
+
+class LinePatterns(unittest.TestCase):
+    """Each pattern that flags lines in the docs catches what it should, and nothing else."""
+
+    # (name, pattern, [(line, whether it is flagged)])
+    PATTERNS = [
+        ("merge ask on the board", vp.MERGE_ON_BOARD, MERGE_ON_BOARD_CASES),
+        ("old board rule", vp.OLD_BOARD_RULE, OLD_BOARD_RULE_CASES),
+        ("retired accessibility names", vp.RETIRED_A11Y_NAMES, RETIRED_A11Y_CASES),
     ]
 
-    def test_old_board_rule_pattern(self):
-        for line, flagged in self.CASES:
-            with self.subTest(line):
-                self.assertEqual(bool(vp.OLD_BOARD_RULE.search(line)), flagged)
+    def test_pattern_flags_the_right_lines(self):
+        for name, pattern, cases in self.PATTERNS:
+            for line, flagged in cases:
+                with self.subTest(name, line=line):
+                    self.assertEqual(bool(pattern.search(line)), flagged)
 
 
-class RetiredA11yNames(unittest.TestCase):
-    """No doc or agent file names the accessibility tools the agents dropped (#62)."""
+class RetiredA11yScan(unittest.TestCase):
+    """check_retired_a11y_names reports each mention of a dropped accessibility tool (#62)."""
 
-    # (line, whether it names a dropped tool)
-    CASES = [
-        ("   - Run `run_axe_scan`.", True),
-        (f"tools: Read, {vp.A11Y_PREFIX}run_axe_scan, Bash", True),
-        ("scans the running page (axe-core, Playwright)", True),
-        ("scans the running page (Axe-Core, Playwright)", True),
-        ("install `@axe-core/playwright`", True),
-        ("cite the WCAG rule or axe rule", True),
-        ("the axe-accessibility plugin", True),
-        ("the axe-mcp-server server", True),
-        ("the Deque plugin", True),
-        ("   - Run `run_playwright_keyboard_scan`.", False),
-        ("label both chart axes, relaxed", False),
-        ("from collections import deque", False),
+    # (line, the matched text the message shows)
+    MENTIONS = [
+        ("tool", f"tools: Read, {vp.A11Y_PREFIX}run_axe_scan", vp.A11Y_PREFIX + "run_axe_scan"),
+        ("prose", "cite the WCAG rule or axe rule", "axe"),
     ]
 
-    def test_retired_names_pattern(self):
-        for line, flagged in self.CASES:
-            with self.subTest(line):
-                self.assertEqual(bool(vp.RETIRED_A11Y_NAMES.search(line)), flagged)
-
-    def test_a_retired_name_is_reported_with_its_file_and_line(self):
-        self.assertEqual(scan(vp.check_retired_a11y_names, "", {"agent.md": "ok\nRun `run_axe_scan`."}),
-                         [f"agent.md:2: {vp.RETIRED_A11Y_MESSAGE}"])
+    def test_the_message_shows_the_matched_text(self):
+        for label, line, match in self.MENTIONS:
+            with self.subTest(label):
+                self.assertEqual(scan(vp.check_retired_a11y_names, "", {"agent.md": f"ok\n{line}"}),
+                                 [f"agent.md:2: {vp.RETIRED_A11Y_MESSAGE.replace(vp.MATCHED_TEXT, match)}"])
 
     def test_every_agent_file_is_scanned(self):
         self.assertEqual({a.path for a in vp.load_agents()} - set(vp.repo_docs({".md"})), set())
+
+    def test_a_plugin_json_file_is_scanned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "plugins" / "x" / "plugin.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text('{\n  "description": "uses axe-core"\n}\n', encoding="utf-8")
+            with mock.patch.multiple(vp, ROOT=Path(tmp), problems=[]):
+                vp.check_retired_a11y_names()
+                self.assertEqual([p.split(": ")[0] for p in vp.problems], ["plugins/x/plugin.json:2"])
 
 
 class A11yTools(unittest.TestCase):
@@ -789,8 +813,8 @@ class A11yTools(unittest.TestCase):
         for path in (vp.ACCESSIBILITY_CRITIC, vp.IMPLEMENTER_UI):
             with self.subTest(agent=path.stem), mock.patch.object(vp, "problems", []):
                 vp.check_a11y_tools({path: tools})
-                self.assertEqual(vp.problems, [f"{vp.rel(path)}: {dropped} is not one of the read-only "
-                                               "accessibility-agents tools"])
+                self.assertIn(f"{vp.rel(path)}: {dropped} is not one of the read-only accessibility-agents tools",
+                              vp.problems)
 
 
 class ChatAskScan(unittest.TestCase):

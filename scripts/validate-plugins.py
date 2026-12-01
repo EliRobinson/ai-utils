@@ -196,10 +196,13 @@ def read_or_fail(path: Path):
     return path.read_text(encoding="utf-8")
 
 
+MATCHED_TEXT = "{match}"  # in a fail_matching_lines message: the text the pattern matched
+
+
 def fail_matching_lines(path: Path, text: str, pattern: re.Pattern, message: str) -> None:
     for number, line in enumerate(text.splitlines(), 1):
-        if pattern.search(line):
-            fail(f"{rel(path)}:{number}: {message}")
+        if match := pattern.search(line):
+            fail(f"{rel(path)}:{number}: {message.replace(MATCHED_TEXT, match.group())}")
 
 
 def check_agent_roster_templates() -> None:
@@ -293,13 +296,17 @@ A11Y_GATE_RULE = ("The skill is a gate to open, and its checklists are reference
                   "that dispatch agents, write files (such as `.a11y-history`), run commands or touch the network.")
 # What the critic must say when the plugin or a scan is missing.
 CRITIC_PHRASES = ("BLOCKED:", "If you cannot scan", "not scanned:")
-# The plugin that accessibility-agents replaced, and axe itself, which the agents
-# dropped (#62): axe-core, `run_axe_scan` and any other name with "axe" as a word.
-# Only a changelog may name them. "Deque" is matched capitalised, so Python's
-# deque passes.
-RETIRED_A11Y_NAMES = re.compile(r"(?i:(?<![a-z])axe(?![a-z]))|\bDeque\b")
-RETIRED_A11Y_MESSAGE = ("names axe or the plugin accessibility-agents replaced; use accessibility-agents' "
-                        "`run_playwright_*` and `check_*` tools (only a CHANGELOG.md may keep the old names)")
+# Accessibility tools the agents dropped (#62): axe as a word in any case (so
+# axe-core and `run_axe_scan` too), the joined names its tools and wrappers use,
+# and Deque, its vendor. The \w parts only widen the text the message shows.
+# "Deque" is matched capitalised, so Python's deque passes.
+RETIRED_A11Y_NAMES = re.compile(
+    r"[\w@/-]*(?:(?i:(?<![a-z])axe(?![a-z]))|AxeBuilder|runAxeScan|axeScan|withAxe(?![a-z])|axe[cC]ore)[\w/-]*"
+    r"|\bDeque\b"
+)
+RETIRED_A11Y_MESSAGE = (f"`{MATCHED_TEXT}` names an accessibility tool the agents dropped. Delete or reword it; for a "
+                        "tool or step, use one listed in A11Y_READ_ONLY_TOOLS in scripts/validate-plugins.py. "
+                        "Only a CHANGELOG.md may keep the name")
 
 
 def check_a11y_tools(agents: dict) -> None:
@@ -396,7 +403,7 @@ def fail_in_rule_docs(pattern: re.Pattern, message: str) -> None:
 
 
 def check_retired_a11y_names() -> None:
-    """No doc or agent file names a dropped accessibility tool."""
+    """No .md or .json file that repo_docs lists names a dropped accessibility tool."""
     for path in repo_docs({".md", ".json"}):
         fail_matching_lines(path, path.read_text(encoding="utf-8"), RETIRED_A11Y_NAMES, RETIRED_A11Y_MESSAGE)
 
