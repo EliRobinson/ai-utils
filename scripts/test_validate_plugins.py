@@ -810,11 +810,28 @@ class A11yTools(unittest.TestCase):
     def test_a_tool_outside_the_list_is_reported(self):
         dropped = vp.A11Y_PREFIX + "run_axe_scan"
         tools = [vp.A11Y_PREFIX + tool for tool in vp.A11Y_READ_ONLY_TOOLS] + [dropped]
-        for path in (vp.ACCESSIBILITY_CRITIC, vp.IMPLEMENTER_UI):
+        for path in vp.A11Y_SCANNING_AGENTS:
             with self.subTest(agent=path.stem), mock.patch.object(vp, "problems", []):
                 vp.check_a11y_tools({path: tools})
                 self.assertIn(f"{vp.rel(path)}: {dropped} is not one of the read-only accessibility-agents tools",
                               vp.problems)
+
+
+class A11yScanRules(unittest.TestCase):
+    """Both agents that scan pages carry every shared scan rule (#62)."""
+
+    ALL_RULES = "\n".join(vp.A11Y_SCAN_RULES.values())
+
+    def test_an_agent_missing_a_rule_is_reported(self):
+        for agent in vp.A11Y_SCANNING_AGENTS:
+            for rule, line in vp.A11Y_SCAN_RULES.items():
+                texts = dict.fromkeys(vp.A11Y_SCANNING_AGENTS, self.ALL_RULES)
+                texts[agent] = self.ALL_RULES.replace(line, "")
+                with self.subTest(agent=agent.stem, rule=rule), \
+                        mock.patch.multiple(vp, problems=[], read_or_fail=texts.get):
+                    vp.check_a11y_scan_rules()
+                    self.assertEqual(vp.problems, [f"{vp.rel(agent)}: must carry the {rule} rule word for word; copy "
+                                                   "it from A11Y_SCAN_RULES in scripts/validate-plugins.py"])
 
 
 class ChatAskScan(unittest.TestCase):

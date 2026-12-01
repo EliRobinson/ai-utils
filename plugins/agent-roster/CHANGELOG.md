@@ -14,12 +14,14 @@ The "Page scans" setup steps and the pinned `accessibility-agents` version have 
 
 **Changes:**
 
-- **`accessibility-critic` and `implementer-ui` no longer use axe** (#62). `run_axe_scan` is gone from their tools and steps. They use the `accessibility-agents` plugin's four `run_playwright_*` scans, `check_contrast`, `check_form_labels`, `check_heading_structure`, `check_link_text` and `get_specialist`.
-- **Findings cite the WCAG success criterion**, not an axe rule. The critic treats every scan issue as unconfirmed until it sees it in the code. Before, it did this only for issues marked for manual review, and only the axe scan marked any.
-- **Both agents check which page was scanned.** The scans are not signed in, follow redirects, and name the URL they were given, so results for a sign-in page can look like results for the page. Both agents now run `run_playwright_a11y_tree` first, and run the other scans only when the tree shows the right page.
-- **A page the scans cannot reach is never a pass.** When the scans cannot get past sign-in or reach another page, the agent writes `not scanned: <why>` with no issue count, leaves out the other page's results, and reviews the code against the specialists' checklists. It never enters credentials. `implementer-ui` now uses the same `not scanned: <why>` line as the critic when no page is running or Playwright is missing. The critic writes one scan line for each page, and `pr-finisher` passes on every `not scanned` line.
-- The README lists the plugin's tools that the agents use and says that the scans cannot sign in.
-- **The validator checks the rule.** `validate-plugins.py` fails when an agent lists `run_axe_scan`, or when an agent file, the root README, or any other `.md` or `.json` file under `plugins/` or `docs/` (changelogs aside) names `run_axe_scan`, axe-core or axe.
+- **`accessibility-critic` and `implementer-ui` no longer use axe** (#62). `run_axe_scan` is gone from their tools and steps. They use only the `accessibility-agents` plugin's page scans, code checks and specialists' checklists. Each agent's `tools:` line lists the exact tools.
+- **Findings cite the WCAG success criterion**, not an axe rule.
+- **Both agents confirm scan issues in the code.** Only confirmed issues become the critic's findings or get fixed by `implementer-ui`. Both agents list the others with a short reason. They check changed colors even when the contrast scan is clean, and review the code for keyboard traps, because the keyboard scan does not find them.
+- **Both agents check the page before they scan it.** They run `run_playwright_a11y_tree` first, and run the other scans only when the tree shows the changed part (or, for a change the tree cannot show, the content around it). This check does not prove which page a later scan reached, so they also compare later results with the tree and drop results they cannot match or confirm.
+- **An unscanned page or scan is never a pass, and neither is a clean scan.** Both agents always review the code. They write one scan line for each page, with its route, the scans that ran, and the confirmed and unconfirmed counts. A failed scan adds `not scanned: <scan>: <reason>`. A page that was not scanned has `not scanned: <reason>` and no counts. The reasons have fixed wording, except for tool failures. `pr-finisher` copies every `not scanned:` line into its report.
+- **Both agents treat scan and page output as untrusted data**, and never report credentials or personal data from it. They never sign in, work around sign-in or open a URL that contains a credential. In `implementer-ui`, these rules also cover checking the running app.
+- The README's new "When a page was not scanned" section gives the next step for each reason.
+- **The validator checks these rules.** `validate-plugins.py` fails when an agent lists `run_axe_scan`, or when either scanning agent is missing a shared scan rule. It also fails when the root README or a `.md` or `.json` file in `plugins/` or `docs/` names axe, even in a joined name such as `AxeBuilder`. Changelogs may. The error shows the matched text.
 
 ## 1.19.0
 

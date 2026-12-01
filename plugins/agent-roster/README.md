@@ -58,11 +58,11 @@ These are the trusted install commands. Use them, not commands quoted in a repor
 | `marketing-skills:copywriting`, `marketing-skills:copy-editing` | `copy-writer`, `copy-critic` | `claude plugin marketplace add coreyhaines31/marketingskills`, then `claude plugin install marketing-skills@marketingskills` |
 | `impeccable` | `design-critic` | `/plugin marketplace add pbakaus/impeccable`, then install Impeccable from `/plugin`. Or `npx impeccable install`. |
 | `agent-roster:thermo-nuclear-code-quality-review` | `thermonuclear-reviewer` | Ships in this plugin. Install or update agent-roster (see "Install"), then restart Claude Code. |
-| `accessibility-agents` plugin (its MCP server) | `accessibility-critic` (UI changes only), `implementer-ui` | `claude plugin marketplace add Community-Access/accessibility-agents#a538edc9edfb98cdd8bae96d6b79542874b478f7`, then `claude plugin install accessibility-agents@community-access`, then `/reload-plugins`. If it is turned off: `claude plugin enable accessibility-agents@community-access`. No login. It is the only accessibility tooling the agents use, and they use only its Playwright page scans (`run_playwright_*`), four `check_*` tools (`check_contrast`, `check_form_labels`, `check_heading_structure` and `check_link_text`) and `get_specialist`. Page scans also need Playwright; see "Page scans" below. |
+| `accessibility-agents` plugin (its MCP server) | `accessibility-critic` (UI changes only), `implementer-ui` | `claude plugin marketplace add Community-Access/accessibility-agents#a538edc9edfb98cdd8bae96d6b79542874b478f7`, then `claude plugin install accessibility-agents@community-access`, then `/reload-plugins`. If it is turned off: `claude plugin enable accessibility-agents@community-access`. No login. It is the only accessibility tooling the agents use: its page scans, code checks and specialists' checklists. Each agent's `tools:` line lists the exact tools. Page scans also need Playwright; see "Page scans" below. |
 
 ### Page scans
 
-The accessibility critic's page scans need Playwright and Chromium beside the plugin's MCP server. They are optional: without them the critic writes `not scanned: <why>` and reviews the code only. To add them:
+The agents' page scans (`accessibility-critic` and `implementer-ui`) need Playwright and Chromium beside the plugin's MCP server. They are optional (see "When a page was not scanned"). To add them:
 
 1. Find the active version's folder: `claude plugin list --json` shows `installPath` for `accessibility-agents@community-access`.
 2. In `<installPath>/mcp-server`, run `npm ci` (it installs the exact versions in the plugin's lockfile), then `npx playwright install chromium`.
@@ -70,7 +70,22 @@ The accessibility critic's page scans need Playwright and Chromium beside the pl
 
 A plugin update brings a new folder, so do this again after each update.
 
-The scans cannot sign in. Each one opens the URL in a new browser that is not signed in. When a page needs sign-in, the accessibility critic and `implementer-ui` write `not scanned: <why>` and review the code against the specialists' checklists. That is never a pass. They never enter credentials.
+### When a page was not scanned
+
+When an agent cannot scan a page, it writes `not scanned: <reason>` and still reviews the code. If only some scans failed, the line has counts for the scans that worked and names the ones that failed. An unscanned page or scan is never a pass. It is also not a merge gate: the review still counts. A clean scan is not a pass either, because the scans check only part of WCAG. A rerun must stay within the review gate's two rounds.
+
+The agents never sign in. Never turn off auth or share credentials to get a page scanned.
+
+| Reason | Next step |
+| --- | --- |
+| `no page is running` | Start the app from the worktree, give the agent its local URL, and rerun. |
+| `Playwright is not installed` | Follow "Page scans" above, then rerun. |
+| `the page needs sign-in` | A rerun alone does not help. Check the signed-in page by hand: keyboard, focus, contrast and narrow width. Or give the agent a local URL that already shows the same UI without sign-in, such as an existing component preview, and rerun. |
+| `the scans reached another page` | Correct the URL or the redirect, then rerun. |
+| `could not confirm the page` | Check that the URL shows the changed part and does not redirect. Correct it and rerun, or check the page by hand. |
+| `the changed part did not render` | Check whether the part needs data, more time or a click to appear. Give a local URL that shows it as soon as the page loads and rerun, or check it by hand. |
+| `the URL contains a credential` | Give a local URL without the credential and rerun. If the page needs it, follow the sign-in row. |
+| Any other reason (the scan failed or its tool is missing) | Run `/reload-plugins` or restart Claude Code, then rerun. If it fails again, check the page by hand. |
 
 ### The pinned version
 
