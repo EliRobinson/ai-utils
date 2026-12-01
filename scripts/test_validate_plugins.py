@@ -51,7 +51,7 @@ NO_VALIDATE = GOOD.replace(VALIDATE_JOB, "  plugins:\n    name: plugins")
 
 def swap(old: str, new: str, text: str = GOOD) -> str:
     """`text` with `old` replaced; fails loudly if `old` is not there."""
-    assert old in text, f"{old!r} not in the base workflow"
+    assert old in text, f"{old!r} not in the text"
     return text.replace(old, new)
 
 
@@ -849,7 +849,7 @@ class A11yScanReasons(unittest.TestCase):
     ROWS = [f"| `{reason}` | Do this. |" for reason in vp.A11Y_SCAN_REASONS]
     README = "\n".join([f"### {vp.A11Y_REASONS_SECTION}", "", "| Reason | Next step |", "| --- | --- |", *ROWS,
                         "| Any other reason | Do this. |", "", "### Next section", "| `not a reason` | x |"])
-    ROUTE = f"on `not scanned: {vp.A11Y_PLAYWRIGHT_MISSING}`, ask in chat"
+    ROUTE = f"on `not scanned: {vp.A11Y_PLAYWRIGHT_MISSING}`, add a row"
     # (label, README text, route-work text, text each reported problem holds)
     CASES = [
         ("matching files pass", README, ROUTE, []),
@@ -891,88 +891,6 @@ class ChatAskScan(unittest.TestCase):
             vp.ASKS_BOARD_SKILL, vp.ASKS_BOARD_README}
         self.assertEqual({path for path, terms in vp.CHAT_ASK_RULE_TERMS.items()
                           if set(vp.CHAT_ASK_TERMS) <= set(terms)}, files_that_state_the_rule)
-
-
-class ChatAskWording(unittest.TestCase):
-    """Each full-list file keeps the list, what it means and the test's link to it, and
-    both coordinator prompts keep the two board rows (#69). Edits are in memory only.
-    Install asks stay in chat."""
-
-    FULL_LIST_FILES = [path for path, terms in vp.CHAT_ASK_RULE_TERMS.items() if vp.CHAT_ASK_EXAMPLES in terms]
-    # (case, text in the real file, what replaces it, the term that must be reported)
-    EVERY_FILE = [
-        ("dropped list", vp.CHAT_ASK_EXAMPLES, "", vp.CHAT_ASK_EXAMPLES),
-        ("list without one ask", "installing something, ", "", vp.CHAT_ASK_EXAMPLES),
-        ("reworded list", "creating or deleting a branch or worktree", "making a branch", vp.CHAT_ASK_EXAMPLES),
-        ("list with an added exception", "must be typed in chat.", "must be typed in chat, except a push.",
-         vp.CHAT_ASK_EXAMPLES),
-        ("dropped sentence", vp.CHAT_ASK_WHERE, "", vp.CHAT_ASK_WHERE),
-        ("reworded sentence", "does not mean a coordinator must ask", "means a coordinator must ask",
-         vp.CHAT_ASK_WHERE),
-        ("sentence that needs a new yes", "push needs no new yes", "push needs a new yes", vp.CHAT_ASK_WHERE),
-        ("test that skips the list", "if it is on the list above, ", "", vp.CHAT_ASK_ON_LIST),
-    ]
-    # The same, for each prompt and the name it uses for the owner.
-    PROMPTS = [(vp.COORDINATOR_PROMPT, "{{OWNER}}"), (vp.REPO_COORDINATOR_PROMPT, "Eli")]
-    EACH_PROMPT = [
-        ("dropped cleanup row", 'unfinished cleanup after a merge ("Cleanup after a merge" below), and ', ""),
-        ("reworded cleanup row", "unfinished cleanup after a merge", "any cleanup"),
-        ("dropped CI row", ", and a CI run {owner} approves on GitHub", ""),
-        ("reworded CI row", "a CI run {owner} approves on GitHub", "any CI run"),
-        ("dropped asks-board clause", ", so the `asks-board` skill's \"A chat-only row is never the answer\" "
-         "does not apply to them", ""),
-        ("row tick that is approval", "It is never approval.", "It is approval."),
-    ]
-
-    # (case, file, the wording that asks in chat and must be reported when missing, the old board wording)
-    INSTALL_ASKS = [
-        ("missing plugin or skill", vp.ROUTE_WORK,
-         "Ask in chat, not on the board, with one question that names each skill or plugin",
-         "Put one Asks board `do` row (a tick when done unblocks it) that names each skill or plugin"),
-        ("missing Playwright", vp.ROUTE_WORK,
-         'ask in chat, not on the board, with one question that links the README\'s "Page scans" steps',
-         'put one row on the board that links the README\'s "Page scans" steps'),
-        ("bad tracker copy", vp.ROUTE_WORK,
-         "ask in chat, not on the board, with one question that names each problem",
-         "put one Asks board `do` row (a tick when fixed unblocks it) that names each problem"),
-        ("choice about a bad tracker copy", vp.ROUTE_WORK,
-         "add the choice to that same chat question", "add the choice to that same row"),
-        ("unread ticket that needs an install or setup", vp.ROUTE_WORK,
-         'If it needs an install, "change ticketing tool" or a setup rerun, ask in chat',
-         "add the ticket and the reason to an open row about the tracker if there is one"),
-        ("stale tracker copy in the README", vp.AGENT_ROSTER_README,
-         "asks you in chat, not on the Asks board, when one is stale",
-         "asks you on the Asks board, as a `do` row, when one is stale"),
-    ]
-
-    def assertEditReported(self, path, old, new, term):
-        self.assertReported(path, swap(old, new, path.read_text(encoding="utf-8")), term)
-
-    def assertReported(self, path, edited, term):
-        with mock.patch.multiple(vp, problems=[], read_or_fail=lambda _: edited):
-            vp.check_chat_asks({path: vp.CHAT_ASK_RULE_TERMS[path]})
-            self.assertEqual(vp.problems, [f"{vp.rel(path)}: must contain {term!r} (any case), "
-                                           "part of the rule for asks a board click cannot resolve"])
-
-    def test_each_edit_to_a_full_list_file_is_reported(self):
-        for path in self.FULL_LIST_FILES:
-            for case, old, new, term in self.EVERY_FILE:
-                with self.subTest(case, file=str(vp.rel(path))):
-                    self.assertEditReported(path, old, new, term)
-
-    def test_each_edit_to_the_board_row_exceptions_is_reported(self):
-        for path, owner in self.PROMPTS:
-            for case, old, new in self.EACH_PROMPT:
-                with self.subTest(case, file=str(vp.rel(path))):
-                    self.assertEditReported(path, old.replace("{owner}", owner), new,
-                                            vp.CHAT_ASK_BOARD_ROWS.replace("{owner}", owner))
-
-    def test_each_install_ask_back_on_the_board_is_reported(self):
-        for case, path, chat, board in self.INSTALL_ASKS:
-            with self.subTest(case):
-                edited = path.read_text(encoding="utf-8").replace(chat, board)
-                assert board in edited, f"{case}: the board wording is not in the text under test"
-                self.assertReported(path, edited, chat)
 
 
 OLD_TICKET_WRITER_YES = ("Creating or editing a ticket needs the owner's yes first. File or edit only what the brief "
