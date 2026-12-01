@@ -328,14 +328,13 @@ A11Y_SCAN_RULES = {
     ),
     "page check": (
         "Before any other scan of a page, call `run_playwright_a11y_tree` with no `root`. Scans are not signed in, "
-        "and their results name the URL you gave, not the page they reached. "
-        "Checking the page and choosing a "
-        "`not scanned:` reason are the only other uses you may make of scan output. The tree must show the changed "
-        "part or, for a style-only change, a removed part or a part kept out of the tree on purpose, the content it "
-        "styles, sat in or sits in. A shell, an unrelated heading or a loading "
-        "state alone is not enough. If the tree does not show it, or you cannot tell, run no other scan on that page, "
-        "choose the reason, then discard what the tree returned. A good tree is a sanity check: it does not prove which page a later "
-        "scan reaches."
+        "and their results name the URL you gave, not the page they reached. Checking the page and "
+        "choosing a `not scanned:` reason are the only other uses you may make of scan output. The tree must show the "
+        "changed part or, for a style-only change, a removed part or a part kept out of the tree on purpose, the "
+        "content it styles, sat in or sits in. A shell, an unrelated heading or a loading state alone is not enough. "
+        "If the tree does not show it, or you cannot tell, run no other scan on that page, choose the reason, then "
+        "discard what the tree returned. A good tree is a sanity check: it does not prove which page a later scan "
+        "reaches."
     ),
     "result check": (
         "Compare what each keyboard and contrast result lists with the tree, and drop the whole result if its "
@@ -350,16 +349,15 @@ A11Y_SCAN_RULES = {
         "checklists. The scans are partial, and none checks ARIA validity or accessible names. The keyboard scan "
         "presses only Tab. Once it has listed more than two elements, it stops at the first repeated tag, id and "
         "label, so its tab order can be incomplete. Use it for tab order and possible focus-style issues, ignore its "
-        "trap result, and review the code for focus order and keyboard traps. The contrast scan samples at most 100 elements and gets transparent backgrounds "
-        "wrong."
+        "trap result, and review the code for focus order and keyboard traps. The contrast scan "
+        "samples at most 100 elements and gets transparent backgrounds wrong."
     ),
     "scan issues": (
         "Every scan issue is unconfirmed until the code shows that it is real and that this change causes it. For "
         "contrast, find the background really behind the text and use `check_contrast`; check changed colors this way "
         "even when the scan is clean. For focus, look for focus styles other than `outline`. One overflow can appear "
-        "at up to four viewport widths: count it once. "
-        "List each unconfirmed issue as `<route>: <scan>: <WCAG number>: "
-        "<reason>`, with exactly one of these reasons: `false result` (only when the code shows it is false), `not "
+        "at up to four viewport widths: count it once. List each unconfirmed issue as `<route>: <scan>: "
+        "<WCAG number>: <reason>`, with exactly one of these reasons: `false result` (only when the code shows it is false), `not "
         "caused by this change` (the code shows it is real and that something else causes it) or `the code cannot "
         "settle it: check the running page by hand` (anything else)."
     ),
@@ -383,7 +381,8 @@ A11Y_SCAN_RULES = {
         "page is unknown."
     ),
     "scan reason": (
-        "Write each `not scanned:` reason exactly as one of these: " + ", ".join(f"`{reason}`" for reason in A11Y_SCAN_REASONS) +
+        "Write each `not scanned:` reason exactly as one of these: " +
+        ", ".join(f"`{reason}`" for reason in A11Y_SCAN_REASONS) +
         f". `{A11Y_PLAYWRIGHT_MISSING}` covers Chromium too. `the changed part did not render` is only for the right "
         "page. Evidence of sign-in always means `the page needs sign-in`, and evidence of any other page means `the "
         "scans reached another page`, for the tree too. For any other tool failure, use your own short words, such as "
