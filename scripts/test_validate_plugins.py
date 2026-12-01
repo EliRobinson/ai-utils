@@ -477,7 +477,7 @@ class TrackerSetting(unittest.TestCase):
                 others = "\n".join(other for other, _ in vp.AGENT_RULE_LINES.values() if other != line)
                 path = vp.AGENT_ROSTER / "agents" / "lookup.md"
                 vp.check_agent_rule_lines([vp.Agent(path, f"No {rule} here.\n{others}\n", "", [])])
-                self.assertEqual([rule in p for p in vp.problems], [True], vp.problems)
+                self.assertEqual([rule in p and line in p for p in vp.problems], [True], vp.problems)
 
     def test_repo_issue_tracker_that_drifts_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -519,7 +519,8 @@ class FileEditingRules(unittest.TestCase):
                 with self.subTest(agent=name, rule=rule):
                     problems = self.run_check(
                         lambda p: self.full_text(p).replace(line, "") if p == path else self.full_text(p))
-                    self.assertEqual([rule in x and str(vp.rel(path)) in x for x in problems], [True], problems)
+                    self.assertEqual([rule in x and line in x and str(vp.rel(path)) in x for x in problems], [True],
+                                     problems)
 
     def test_a_missing_agent_file_is_reported_without_a_crash(self):
         path = vp.AGENT_ROSTER / "agents" / "copy-writer.md"
@@ -833,8 +834,48 @@ class A11yScanRules(unittest.TestCase):
                 with self.subTest(agent=agent.stem, rule=rule), \
                         mock.patch.multiple(vp, problems=[], read_or_fail=texts.get):
                     vp.check_a11y_scan_rules()
-                    self.assertEqual(vp.problems, [f"{vp.rel(agent)}: must carry the {rule} rule word for word; copy "
-                                                   "it from A11Y_SCAN_RULES in scripts/validate-plugins.py"])
+                    self.assertEqual(vp.problems, [
+                        f"{vp.rel(agent)}: must carry the {rule} rule word for word. Copy this text into it:\n{line}\n"
+                        "If the change is intended, update A11Y_SCAN_RULES in scripts/validate-plugins.py and every "
+                        "file that carries the rule."])
+
+    def test_the_scanning_agents_are_the_critic_and_implementer_ui(self):
+        self.assertEqual([path.stem for path in vp.A11Y_SCANNING_AGENTS], ["accessibility-critic", "implementer-ui"])
+
+
+class A11yScanReasons(unittest.TestCase):
+    """The README explains exactly the fixed reasons, and route-work finds the missing-Playwright one (#62)."""
+
+    ROWS = [f"| `{reason}` | Do this. |" for reason in vp.A11Y_SCAN_REASONS]
+    README = "\n".join([f"### {vp.A11Y_REASONS_SECTION}", "", "| Reason | Next step |", "| --- | --- |", *ROWS,
+                        "| Any other reason | Do this. |", "", "### Next section", "| `not a reason` | x |"])
+    ROUTE = f"on `not scanned: {vp.A11Y_PLAYWRIGHT_MISSING}`, add a row"
+    # (label, README text, route-work text, text each reported problem holds)
+    CASES = [
+        ("matching files pass", README, ROUTE, []),
+        ("missing key", README.replace(ROWS[1] + "\n", ""), ROUTE, ["must list exactly"]),
+        ("extra key", README.replace(ROWS[1], ROWS[1] + "\n| `a new reason` | x |"), ROUTE, ["must list exactly"]),
+        ("missing heading", README.replace(f"### {vp.A11Y_REASONS_SECTION}", "### Other"), ROUTE, ["must have the"]),
+        ("missing route-work phrase", README, "no phrase here", ["must contain"]),
+    ]
+
+    def test_each_mismatch_is_reported(self):
+        for label, readme, route, needles in self.CASES:
+            texts = {vp.AGENT_ROSTER_README: readme, vp.ROUTE_WORK: route}
+            with self.subTest(label), mock.patch.multiple(vp, problems=[], read_or_fail=texts.get):
+                vp.check_a11y_scan_reasons()
+                self.assertEqual([any(needle in p for needle in needles) for p in vp.problems],
+                                 [True] * len(needles), vp.problems)
+
+
+class A11yChecksRun(unittest.TestCase):
+    CHECKS = ["check_a11y_scan_rules", "check_a11y_scan_reasons", "check_retired_a11y_names"]
+
+    def test_the_gate_runs_each_check(self):
+        for name in self.CHECKS:
+            with self.subTest(name), mock.patch.object(vp, "problems", []), mock.patch.object(vp, name) as check:
+                vp.check_accessibility_agents(vp.load_agents())
+                check.assert_called_once_with()
 
 
 class ChatAskScan(unittest.TestCase):

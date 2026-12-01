@@ -72,7 +72,15 @@ A plugin update brings a new folder, so do this again after each update.
 
 ### When a page was not scanned
 
-When an agent cannot scan a page, it writes `not scanned: <reason>` and still reviews the code. If only some scans failed, the line has counts for the scans that worked and names the ones that failed. An unscanned page or scan is never a pass. It is also not a merge gate: the review still counts. A clean scan is not a pass either, because the scans check only part of WCAG. A rerun must stay within the review gate's two rounds.
+When an agent cannot scan a page, it writes `not scanned: <reason>` and still reviews the code. If only some scans failed, the line has counts for the scans that worked and names the ones that failed. An unscanned page or scan is never a pass. It is also not a merge gate: the review still counts. A clean scan is not a pass either, because the scans check only part of WCAG.
+
+In a scan line, `confirmed` counts the issues from the named scans that the code shows are real and that this change causes. `unconfirmed` counts their other issues, which are not findings. Neither count includes issues that `implementer-ui` fixes only because the ticket asks for it. The agents list each unconfirmed issue with its route, scan, WCAG number and one of these reasons:
+
+- `false result`: the code shows that the issue is false. Nothing to do.
+- `not caused by this change`: the code shows that the issue is real and that something else causes it. Decide whether to fix it separately.
+- `the code cannot settle it: check the running page by hand`: check that issue on the running page by hand.
+
+For every row in the table, these steps do not allow an extra review. `implementer-ui` can scan again while it works on its ticket. The accessibility critic is rerun only when the review gate already allows it. Otherwise, check the page by hand (keyboard, focus, contrast and narrow width), and use the setup fix next time.
 
 The agents never sign in. Never turn off auth or share credentials to get a page scanned.
 
