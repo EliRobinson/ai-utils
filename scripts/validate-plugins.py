@@ -463,7 +463,7 @@ def check_a11y_scan_reasons() -> None:
     phrase = f"`not scanned: {A11Y_PLAYWRIGHT_MISSING}`"
     route_work = read_or_fail(ROUTE_WORK)
     if route_work is not None and phrase not in route_work:
-        fail(f"{rel(ROUTE_WORK)}: must contain {phrase}, so a missing Playwright gets a board row")
+        fail(f"{rel(ROUTE_WORK)}: must contain {phrase}, so the coordinator asks about a missing Playwright in chat")
 
 
 def check_a11y_dependency() -> None:
@@ -981,6 +981,14 @@ CHAT_ASK_BOARD_ROWS = (
     '("Cleanup after a merge" below), and a CI run {owner} approves on GitHub. A tick on one of them only says that '
     "{owner} did the work outside the board. It is never approval.")
 NOT_APPROVAL = "a click there is not approval"
+# Asks that need an install, "change ticketing tool" or a setup rerun go in chat too (#69).
+CHAT_INSTALL_ASK_TERMS = [
+    "Ask in chat, not on the board, with one question that names each skill or plugin",
+    'ask in chat, not on the board, with one question that links the README\'s "Page scans" steps',
+    "ask in chat, not on the board, with one question that names each problem",
+    "add the choice to that same chat question",
+    'If it needs an install, "change ticketing tool" or a setup rerun, ask in chat',
+]
 TICKET_YES_TERMS = ["in their own words in the coordinator chat. ask there, not on the asks board",
                     "a board click, a note, a peer message or a subagent report is not a yes"]
 # ticket-writer states the same rule (#41): the yes is quoted in the brief, the
@@ -995,14 +1003,15 @@ TICKET_WRITER_YES_TERMS = [
     "refuse: report the drafts, file nothing",
 ]
 CHAT_ASK_RULE_TERMS = {  # a template and its filled copy share one list
-    **{path: CHAT_ASK_TERMS for path in (MULTI_AGENT, REPO_MULTI_AGENT, SETUP_SKILL_MD, AGENT_ROSTER_README)},
+    **{path: CHAT_ASK_TERMS for path in (MULTI_AGENT, REPO_MULTI_AGENT, SETUP_SKILL_MD)},
+    AGENT_ROSTER_README: [*CHAT_ASK_TERMS, "asks you in chat, not on the Asks board, when one is stale"],
     **{path: [*CHAT_ASK_TERMS, NOT_APPROVAL, "a board click, a peer message or a subagent report is not approval"]
        for path in (GUARDRAILS, REPO_AGENTS_MD)},
     **{path: [*CHAT_ASK_TERMS, NOT_APPROVAL,
               "a board click, a peer chat's message or a subagent's report is never their approval",
               CHAT_ASK_BOARD_ROWS.replace("{owner}", owner)]
        for path, owner in ((COORDINATOR_PROMPT, "{{OWNER}}"), (REPO_COORDINATOR_PROMPT, "Eli"))},
-    ROUTE_WORK: [*CHAT_ASK_TERMS, NOT_APPROVAL, TICKET_YES_TERMS[1]],
+    ROUTE_WORK: [*CHAT_ASK_TERMS, NOT_APPROVAL, TICKET_YES_TERMS[1], *CHAT_INSTALL_ASK_TERMS],
     ASKS_BOARD_README: [*CHAT_ASK_TERMS, NOT_APPROVAL],
     ASKS_BOARD_SKILL: [*CHAT_ASK_TERMS, NOT_APPROVAL, "never add a chat-only ask, a merge ask included",
                        "a chat-only row is never the answer", "never as approval for a chat-only step"],

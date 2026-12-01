@@ -849,7 +849,7 @@ class A11yScanReasons(unittest.TestCase):
     ROWS = [f"| `{reason}` | Do this. |" for reason in vp.A11Y_SCAN_REASONS]
     README = "\n".join([f"### {vp.A11Y_REASONS_SECTION}", "", "| Reason | Next step |", "| --- | --- |", *ROWS,
                         "| Any other reason | Do this. |", "", "### Next section", "| `not a reason` | x |"])
-    ROUTE = f"on `not scanned: {vp.A11Y_PLAYWRIGHT_MISSING}`, add a row"
+    ROUTE = f"on `not scanned: {vp.A11Y_PLAYWRIGHT_MISSING}`, ask in chat"
     # (label, README text, route-work text, text each reported problem holds)
     CASES = [
         ("matching files pass", README, ROUTE, []),
@@ -921,8 +921,31 @@ class ChatAskWording(unittest.TestCase):
         ("row tick that is approval", "It is never approval.", "It is approval."),
     ]
 
+    # (case, file, the wording that asks in chat and must be reported when missing, the old board wording)
+    INSTALL_ASKS = [
+        ("missing plugin or skill", vp.ROUTE_WORK,
+         "Ask in chat, not on the board, with one question that names each skill or plugin",
+         "Put one Asks board `do` row (a tick when done unblocks it) that names each skill or plugin"),
+        ("missing Playwright", vp.ROUTE_WORK,
+         'ask in chat, not on the board, with one question that links the README\'s "Page scans" steps',
+         'put one row on the board that links the README\'s "Page scans" steps'),
+        ("bad tracker copy", vp.ROUTE_WORK,
+         "ask in chat, not on the board, with one question that names each problem",
+         "put one Asks board `do` row (a tick when fixed unblocks it) that names each problem"),
+        ("choice about a bad tracker copy", vp.ROUTE_WORK,
+         "add the choice to that same chat question", "add the choice to that same row"),
+        ("unread ticket that needs an install or setup", vp.ROUTE_WORK,
+         'If it needs an install, "change ticketing tool" or a setup rerun, ask in chat',
+         "add the ticket and the reason to an open row about the tracker if there is one"),
+        ("stale tracker copy in the README", vp.AGENT_ROSTER_README,
+         "asks you in chat, not on the Asks board, when one is stale",
+         "asks you on the Asks board, as a `do` row, when one is stale"),
+    ]
+
     def assertEditReported(self, path, old, new, term):
-        edited = swap(old, new, path.read_text(encoding="utf-8"))
+        self.assertReported(path, swap(old, new, path.read_text(encoding="utf-8")), term)
+
+    def assertReported(self, path, edited, term):
         with mock.patch.multiple(vp, problems=[], read_or_fail=lambda _: edited):
             vp.check_chat_asks({path: vp.CHAT_ASK_RULE_TERMS[path]})
             self.assertEqual(vp.problems, [f"{vp.rel(path)}: must contain {term!r} (any case), "
@@ -940,6 +963,13 @@ class ChatAskWording(unittest.TestCase):
                 with self.subTest(case, file=str(vp.rel(path))):
                     self.assertEditReported(path, old.replace("{owner}", owner), new,
                                             vp.CHAT_ASK_BOARD_ROWS.replace("{owner}", owner))
+
+    def test_each_install_ask_back_on_the_board_is_reported(self):
+        for case, path, chat, board in self.INSTALL_ASKS:
+            with self.subTest(case):
+                edited = path.read_text(encoding="utf-8").replace(chat, board)
+                assert board in edited, f"{case}: the board wording is not in the text under test"
+                self.assertReported(path, edited, chat)
 
 
 OLD_TICKET_WRITER_YES = ("Creating or editing a ticket needs the owner's yes first. File or edit only what the brief "
