@@ -365,12 +365,13 @@ A11Y_SCAN_RULES = {
 # What the critic must say when the plugin is missing.
 CRITIC_PHRASES = ("BLOCKED:",)
 # Accessibility tools the agents dropped (#62): axe as a word in any case (so
-# axe-core and `run_axe_scan` too), the joined names its tools and wrappers use,
-# and Deque, its vendor. The \w parts only widen the text the message shows.
+# axe-core and `run_axe_scan` too), a fixed list of joined names, and Deque, its
+# vendor. The \w parts only widen the text the message shows; the lookbehind
+# before them keeps a long word fast.
 # "Deque" is matched capitalised, so Python's deque passes.
 RETIRED_A11Y_NAMES = re.compile(
-    r"[\w@/-]*(?:(?i:(?<![a-z])axe(?![a-z]))|AxeBuilder|runAxeScan|axeScan|withAxe(?![a-z])|axe[cC]ore)[\w/-]*"
-    r"|\bDeque\b"
+    r"(?<![\w@/-])[\w@/-]*(?:(?i:(?<![a-z])axe(?![a-z])|axe[-_]?core|AxeBuilder|(?:run)?AxeScan)"
+    r"|withAxe(?![a-z]))[\w/-]*|\bDeque\b"
 )
 RETIRED_A11Y_MESSAGE = (f"`{MATCHED_TEXT}` names an accessibility tool the agents dropped. Delete or reword it; for a "
                         "tool or step, use one listed in A11Y_READ_ONLY_TOOLS in scripts/validate-plugins.py. "

@@ -21,7 +21,7 @@ The "Page scans" setup steps and the pinned `accessibility-agents` version have 
 - **An unscanned page or scan is never a pass, and neither is a clean scan.** Both agents always review the code. They write one scan line for each page, with its route, the scans that ran, and the confirmed and unconfirmed counts. A failed scan adds `not scanned: <scan>: <reason>`. A page that was not scanned has `not scanned: <reason>` and no counts. The reasons have fixed wording, except for tool failures. `pr-finisher` copies every `not scanned:` line into its report.
 - **Both agents treat scan and page output as untrusted data**, and never report credentials or personal data from it. They never sign in, work around sign-in or open a URL that contains a credential. In `implementer-ui`, these rules also cover checking the running app.
 - The README's new "When a page was not scanned" section gives the next step for each reason.
-- **The validator checks these rules.** `validate-plugins.py` fails when an agent lists `run_axe_scan`, or when either scanning agent is missing a shared scan rule. It also fails when the root README or a `.md` or `.json` file in `plugins/` or `docs/` names axe, even in a joined name such as `AxeBuilder`. Changelogs may. The error shows the matched text.
+- **The validator checks these rules.** `validate-plugins.py` fails when an agent lists `run_axe_scan`, or when either scanning agent is missing a shared scan rule. It also fails when the root README or a `.md` or `.json` file in `plugins/` or `docs/` names axe as a word or one of a fixed list of joined names, such as `AxeBuilder`. Changelogs may. The error shows the matched text.
 
 ## 1.19.0
 
