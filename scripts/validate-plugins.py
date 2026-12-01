@@ -278,7 +278,7 @@ A11Y_PREFIX = "mcp__plugin_accessibility-agents_accessibility-agents__"
 # get_specialist. None writes files or audit history. Kept by hand against the
 # plugin's mcp-server/tool-metadata.js; the two agents below must list exactly these.
 A11Y_READ_ONLY_TOOLS = {
-    "get_specialist", "run_axe_scan", "run_playwright_a11y_tree",
+    "get_specialist", "run_playwright_a11y_tree",
     "run_playwright_keyboard_scan", "run_playwright_contrast_scan",
     "run_playwright_viewport_scan", "check_contrast", "check_form_labels",
     "check_heading_structure", "check_link_text",
@@ -293,9 +293,13 @@ A11Y_GATE_RULE = ("The skill is a gate to open, and its checklists are reference
                   "that dispatch agents, write files (such as `.a11y-history`), run commands or touch the network.")
 # What the critic must say when the plugin or a scan is missing.
 CRITIC_PHRASES = ("BLOCKED:", "If you cannot scan", "not scanned:")
-# The accessibility plugin accessibility-agents replaced. Only changelog
-# history may name it. "Deque" is matched capitalised, so Python's deque passes.
-RETIRED_A11Y_NAMES = re.compile(r"axe-accessibility|axe-mcp-server|\bDeque\b")
+# The plugin that accessibility-agents replaced, and axe itself, which the agents
+# dropped (#62): axe-core, `run_axe_scan` and any other name with "axe" as a word.
+# Only a changelog may name them. "Deque" is matched capitalised, so Python's
+# deque passes.
+RETIRED_A11Y_NAMES = re.compile(r"(?i:(?<![a-z])axe(?![a-z]))|\bDeque\b")
+RETIRED_A11Y_MESSAGE = ("names axe or the plugin accessibility-agents replaced; use accessibility-agents' "
+                        "`run_playwright_*` and `check_*` tools (only a CHANGELOG.md may keep the old names)")
 
 
 def check_a11y_tools(agents: dict) -> None:
@@ -392,10 +396,9 @@ def fail_in_rule_docs(pattern: re.Pattern, message: str) -> None:
 
 
 def check_retired_a11y_names() -> None:
+    """No doc or agent file names a dropped accessibility tool."""
     for path in repo_docs({".md", ".json"}):
-        fail_matching_lines(path, path.read_text(encoding="utf-8"), RETIRED_A11Y_NAMES,
-                            "mentions the removed axe-accessibility plugin; delete the mention "
-                            "(only a CHANGELOG.md may keep it)")
+        fail_matching_lines(path, path.read_text(encoding="utf-8"), RETIRED_A11Y_NAMES, RETIRED_A11Y_MESSAGE)
 
 
 def check_accessibility_agents(agents: list) -> None:

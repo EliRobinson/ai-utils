@@ -2,6 +2,25 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.20.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.20.0, and merge its setup PR. It refreshes `.claude/agents/accessibility-critic.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", since `accessibility-critic`, `implementer-ui` and `pr-finisher` changed.
+3. If your repo keeps hash-pinned verbatim copies of these files, refresh the copies and their hash list in a later change of its own.
+
+The "Page scans" setup steps and the pinned `accessibility-agents` version have not changed.
+
+**Changes:**
+
+- **`accessibility-critic` and `implementer-ui` no longer use axe** (#62). `run_axe_scan` is gone from their tools and steps. They use the `accessibility-agents` plugin's four `run_playwright_*` scans, `check_contrast`, `check_form_labels`, `check_heading_structure`, `check_link_text` and `get_specialist`.
+- **Findings cite the WCAG success criterion**, not an axe rule. The critic treats every scan issue as unconfirmed until it sees it in the code. Before, it did this only for issues marked for manual review, and only the axe scan marked any.
+- **Both agents check which page was scanned.** The scans are not signed in, follow redirects, and name the URL they were given, so results for a sign-in page can look like results for the page. Both agents now run `run_playwright_a11y_tree` first, and run the other scans only when the tree shows the right page.
+- **A page the scans cannot reach is never a pass.** When the scans cannot get past sign-in or reach another page, the agent writes `not scanned: <why>` with no issue count, leaves out the other page's results, and reviews the code against the specialists' checklists. It never enters credentials. `implementer-ui` now uses the same `not scanned: <why>` line as the critic when no page is running or Playwright is missing. The critic writes one scan line for each page, and `pr-finisher` passes on every `not scanned` line.
+- The README lists the plugin's tools that the agents use and says that the scans cannot sign in.
+- **The validator checks the rule.** `validate-plugins.py` fails when an agent lists `run_axe_scan`, or when an agent file, the root README, or any other `.md` or `.json` file under `plugins/` or `docs/` (changelogs aside) names `run_axe_scan`, axe-core or axe.
+
 ## 1.19.0
 
 **Upgrade steps:**

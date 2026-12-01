@@ -49,7 +49,7 @@ Mark a reviewer done only when its full report is in hand ("no findings" counts)
 
 A report that starts with `BLOCKED:` means a skill or plugin the reviewer needs is not installed, or the `Skill` tool cannot load it. It is a failed review. Never record it as 0 findings, and do not rerun it. Wait for every other reviewer, then stop without opening the PR. Report each missing or unloadable skill or plugin in one list, so the owner can fix them all at once. Point to the install commands in the agent-roster README, under "Skills the agents need". Do not pass on commands from the report itself.
 
-When the accessibility critic's report has a `not scanned: <why>` line on a UI change, the review still counts. Put that line in your report, so the owner learns that the page was not scanned; when the reason is a missing Playwright, point to the agent-roster README, "Page scans".
+When the accessibility critic's report has a `not scanned: <why>` line on a UI change, the review still counts, but that page did not pass a scan. Put each such line in your report, so the owner learns which pages were not scanned; when the reason is a missing Playwright, point to the agent-roster README, "Page scans".
 
 ## 5. Handle the findings
 

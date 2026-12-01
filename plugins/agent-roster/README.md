@@ -58,7 +58,7 @@ These are the trusted install commands. Use them, not commands quoted in a repor
 | `marketing-skills:copywriting`, `marketing-skills:copy-editing` | `copy-writer`, `copy-critic` | `claude plugin marketplace add coreyhaines31/marketingskills`, then `claude plugin install marketing-skills@marketingskills` |
 | `impeccable` | `design-critic` | `/plugin marketplace add pbakaus/impeccable`, then install Impeccable from `/plugin`. Or `npx impeccable install`. |
 | `agent-roster:thermo-nuclear-code-quality-review` | `thermonuclear-reviewer` | Ships in this plugin. Install or update agent-roster (see "Install"), then restart Claude Code. |
-| `accessibility-agents` plugin (its MCP server) | `accessibility-critic` (UI changes only), `implementer-ui` | `claude plugin marketplace add Community-Access/accessibility-agents#a538edc9edfb98cdd8bae96d6b79542874b478f7`, then `claude plugin install accessibility-agents@community-access`, then `/reload-plugins`. If it is turned off: `claude plugin enable accessibility-agents@community-access`. No login. It is the only accessibility tool the agents use. Page scans also need Playwright; see "Page scans" below. |
+| `accessibility-agents` plugin (its MCP server) | `accessibility-critic` (UI changes only), `implementer-ui` | `claude plugin marketplace add Community-Access/accessibility-agents#a538edc9edfb98cdd8bae96d6b79542874b478f7`, then `claude plugin install accessibility-agents@community-access`, then `/reload-plugins`. If it is turned off: `claude plugin enable accessibility-agents@community-access`. No login. It is the only accessibility tooling the agents use, and they use only its Playwright page scans (`run_playwright_*`), four `check_*` tools (`check_contrast`, `check_form_labels`, `check_heading_structure` and `check_link_text`) and `get_specialist`. Page scans also need Playwright; see "Page scans" below. |
 
 ### Page scans
 
@@ -69,6 +69,8 @@ The accessibility critic's page scans need Playwright and Chromium beside the pl
 3. Run `/reload-plugins` (or restart Claude Code). The server remembers a missing Playwright until it restarts.
 
 A plugin update brings a new folder, so do this again after each update.
+
+The scans cannot sign in. Each one opens the URL in a new browser that is not signed in. When a page needs sign-in, the accessibility critic and `implementer-ui` write `not scanned: <why>` and review the code against the specialists' checklists. That is never a pass. They never enter credentials.
 
 ### The pinned version
 
@@ -102,7 +104,7 @@ A repo set up with an older version has an older hook, older docs and older agen
 
 ### Upgrading to 1.8.0
 
-From 1.8.0 the accessibility critic uses `accessibility-agents@community-access`, not the Axe plugin. In this order:
+From 1.8.0 the accessibility critic uses `accessibility-agents@community-access` instead of the plugin it used before. In this order:
 
 1. Add the `community-access` marketplace and install the plugin ("Skills the agents need"), then update agent-roster ("Install").
 2. Rerun `setup-agentic-workflow` in each repo set up before 1.8.0 and merge its setup PR. `grep -L accessibility-agents <repo>/.claude/agents/accessibility-critic.md` prints the file when that repo still needs it. "No such file" means the repo has no copy of the critic and needs nothing.

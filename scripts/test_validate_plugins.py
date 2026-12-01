@@ -450,6 +450,7 @@ class RepoChecks(unittest.TestCase):
         ("ticketing tool setting", vp.check_tracker_setting),
         ("merge policy", vp.check_merge_policy),
         ("rule for asks a board click cannot resolve", vp.check_chat_asks),
+        ("accessibility-agents tools", lambda: vp.check_accessibility_agents(vp.load_agents())),
     ]
 
     def test_repo_passes(self):
@@ -747,6 +748,49 @@ class OldBoardRule(unittest.TestCase):
         for line, flagged in self.CASES:
             with self.subTest(line):
                 self.assertEqual(bool(vp.OLD_BOARD_RULE.search(line)), flagged)
+
+
+class RetiredA11yNames(unittest.TestCase):
+    """No doc or agent file names the accessibility tools the agents dropped (#62)."""
+
+    # (line, whether it names a dropped tool)
+    CASES = [
+        ("   - Run `run_axe_scan`.", True),
+        (f"tools: Read, {vp.A11Y_PREFIX}run_axe_scan, Bash", True),
+        ("scans the running page (axe-core, Playwright)", True),
+        ("scans the running page (Axe-Core, Playwright)", True),
+        ("install `@axe-core/playwright`", True),
+        ("cite the WCAG rule or axe rule", True),
+        ("the axe-accessibility plugin", True),
+        ("the axe-mcp-server server", True),
+        ("the Deque plugin", True),
+        ("   - Run `run_playwright_keyboard_scan`.", False),
+        ("label both chart axes, relaxed", False),
+        ("from collections import deque", False),
+    ]
+
+    def test_retired_names_pattern(self):
+        for line, flagged in self.CASES:
+            with self.subTest(line):
+                self.assertEqual(bool(vp.RETIRED_A11Y_NAMES.search(line)), flagged)
+
+    def test_a_retired_name_is_reported_with_its_file_and_line(self):
+        self.assertEqual(scan(vp.check_retired_a11y_names, "", {"agent.md": "ok\nRun `run_axe_scan`."}),
+                         [f"agent.md:2: {vp.RETIRED_A11Y_MESSAGE}"])
+
+    def test_every_agent_file_is_scanned(self):
+        self.assertEqual({a.path for a in vp.load_agents()} - set(vp.repo_docs({".md"})), set())
+
+
+class A11yTools(unittest.TestCase):
+    def test_a_tool_outside_the_list_is_reported(self):
+        dropped = vp.A11Y_PREFIX + "run_axe_scan"
+        tools = [vp.A11Y_PREFIX + tool for tool in vp.A11Y_READ_ONLY_TOOLS] + [dropped]
+        for path in (vp.ACCESSIBILITY_CRITIC, vp.IMPLEMENTER_UI):
+            with self.subTest(agent=path.stem), mock.patch.object(vp, "problems", []):
+                vp.check_a11y_tools({path: tools})
+                self.assertEqual(vp.problems, [f"{vp.rel(path)}: {dropped} is not one of the read-only "
+                                               "accessibility-agents tools"])
 
 
 class ChatAskScan(unittest.TestCase):
