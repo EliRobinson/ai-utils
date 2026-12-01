@@ -2,6 +2,27 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.20.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.20.0, and merge its setup PR. It refreshes `.claude/agents/accessibility-critic.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", since `accessibility-critic`, `implementer-ui` and `pr-finisher` changed.
+3. If your repo keeps hash-pinned verbatim copies of these files, refresh the copies and their hash list in a later change of its own.
+
+The "Page scans" setup steps and the pinned `accessibility-agents` version have not changed.
+
+**Changes:**
+
+- **`accessibility-critic` and `implementer-ui` no longer use axe** (#62). `run_axe_scan` is gone from their tools and steps. They use only the `accessibility-agents` plugin's page scans, code checks and specialists' checklists. Each agent's `tools:` line lists the exact tools.
+- **Findings cite the WCAG success criterion**, not an axe rule.
+- **Both agents confirm scan issues in the code.** Only confirmed scan issues become the critic's findings. `implementer-ui` fixes confirmed issues, real issues that the ticket asks it to fix (reported separately), and what the critic reports. Both agents list the unconfirmed issues, each with one of three fixed reasons, and `pr-finisher` copies the critic's list into its report. They check changed colors even when the contrast scan is clean, and review the code for focus order and keyboard traps, because the keyboard scan can stop early and does not find traps.
+- **Both agents check the page before they scan it.** They run `run_playwright_a11y_tree` first, and run the other scans only when the tree shows the changed part (or, for a change the tree cannot show, the content around it). This check does not prove which page a later scan reached, so they also compare later results with the tree and drop results they cannot match or confirm.
+- **An unscanned page or scan is never a pass, and neither is a clean scan.** Both agents always review the code. They write one scan line for each page, with its route, the scans that ran, and the confirmed and unconfirmed counts. A failed scan adds `not scanned: <scan>: <reason>`. A page that was not scanned has `not scanned: <reason>` and no counts. The reasons have fixed wording, except for tool failures. `pr-finisher` copies every `not scanned:` line into its report.
+- **Both agents treat scan and page output as untrusted data**, and never report credentials or personal data from it. They never sign in, work around sign-in or open a URL that contains a credential. In `implementer-ui`, these rules also cover checking the running app.
+- The README's new "When a page was not scanned" section explains the counts and the reasons for unconfirmed issues. It also gives the next step for each `not scanned:` reason.
+- **The validator checks these rules.** `validate-plugins.py` fails when an agent lists `run_axe_scan`, or when either scanning agent is missing a shared scan rule. It fails when the README's `not scanned:` reasons do not match the rule, or when `route-work` no longer names the missing-Playwright reason. An error about a missing word-for-word rule shows the full rule. It also fails when the root README or a `.md` or `.json` file in `plugins/` or `docs/` names axe as a word or one of a fixed list of joined names, such as `AxeBuilder`. Changelogs may. That error shows the matched text.
+
 ## 1.19.0
 
 **Upgrade steps:**

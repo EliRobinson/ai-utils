@@ -58,17 +58,42 @@ These are the trusted install commands. Use them, not commands quoted in a repor
 | `marketing-skills:copywriting`, `marketing-skills:copy-editing` | `copy-writer`, `copy-critic` | `claude plugin marketplace add coreyhaines31/marketingskills`, then `claude plugin install marketing-skills@marketingskills` |
 | `impeccable` | `design-critic` | `/plugin marketplace add pbakaus/impeccable`, then install Impeccable from `/plugin`. Or `npx impeccable install`. |
 | `agent-roster:thermo-nuclear-code-quality-review` | `thermonuclear-reviewer` | Ships in this plugin. Install or update agent-roster (see "Install"), then restart Claude Code. |
-| `accessibility-agents` plugin (its MCP server) | `accessibility-critic` (UI changes only), `implementer-ui` | `claude plugin marketplace add Community-Access/accessibility-agents#a538edc9edfb98cdd8bae96d6b79542874b478f7`, then `claude plugin install accessibility-agents@community-access`, then `/reload-plugins`. If it is turned off: `claude plugin enable accessibility-agents@community-access`. No login. It is the only accessibility tool the agents use. Page scans also need Playwright; see "Page scans" below. |
+| `accessibility-agents` plugin (its MCP server) | `accessibility-critic` (UI changes only), `implementer-ui` | `claude plugin marketplace add Community-Access/accessibility-agents#a538edc9edfb98cdd8bae96d6b79542874b478f7`, then `claude plugin install accessibility-agents@community-access`, then `/reload-plugins`. If it is turned off: `claude plugin enable accessibility-agents@community-access`. No login. It is the only accessibility tooling the agents use: its page scans, code checks and specialists' checklists. Each agent's `tools:` line lists the exact tools. Page scans also need Playwright; see "Page scans" below. |
 
 ### Page scans
 
-The accessibility critic's page scans need Playwright and Chromium beside the plugin's MCP server. They are optional: without them the critic writes `not scanned: <why>` and reviews the code only. To add them:
+The agents' page scans (`accessibility-critic` and `implementer-ui`) need Playwright and Chromium beside the plugin's MCP server. They are optional (see "When a page was not scanned"). To add them:
 
 1. Find the active version's folder: `claude plugin list --json` shows `installPath` for `accessibility-agents@community-access`.
 2. In `<installPath>/mcp-server`, run `npm ci` (it installs the exact versions in the plugin's lockfile), then `npx playwright install chromium`.
 3. Run `/reload-plugins` (or restart Claude Code). The server remembers a missing Playwright until it restarts.
 
 A plugin update brings a new folder, so do this again after each update.
+
+### When a page was not scanned
+
+When an agent cannot scan a page, it writes `not scanned: <reason>` and still reviews the code. If only some scans failed, the line has counts for the scans that worked and names the ones that failed. An unscanned page or scan is never a pass. It is also not a merge gate: the review still counts. A clean scan is not a pass either, because the scans check only part of WCAG.
+
+In a scan line, `confirmed` counts the issues from the named scans that the code shows are real and that this change causes. `unconfirmed` counts their other issues, which are not findings. Neither count includes issues that `implementer-ui` fixes only because the ticket asks for it. The agents list each unconfirmed issue with its route, scan, WCAG number and one of these reasons:
+
+- `false result`: the code shows that the issue is false. Nothing to do.
+- `not caused by this change`: the code shows that the issue is real and that something else causes it. Decide whether to fix it separately.
+- `the code cannot settle it: check the running page by hand`: check that issue on the running page by hand.
+
+For every row in the table, these steps do not allow an extra review. `implementer-ui` can scan again while it works on its ticket. The accessibility critic is rerun only when the review gate already allows it. Otherwise, check the page by hand (keyboard, focus, contrast and narrow width), and use the setup fix next time.
+
+The agents never sign in. Never turn off auth or share credentials to get a page scanned.
+
+| Reason | Next step |
+| --- | --- |
+| `no page is running` | Start the app from the worktree, give the agent its local URL, and rerun. |
+| `Playwright is not installed` | Follow "Page scans" above, then rerun. |
+| `the page needs sign-in` | A rerun alone does not help. Check the signed-in page by hand: keyboard, focus, contrast and narrow width. Or give the agent a local URL that already shows the same UI without sign-in, such as an existing component preview, and rerun. |
+| `the scans reached another page` | Correct the URL or the redirect, then rerun. |
+| `could not confirm the page` | Check that the URL shows the changed part and does not redirect. Correct it and rerun, or check the page by hand. |
+| `the changed part did not render` | Check whether the part needs data, more time or a click to appear. Give a local URL that shows it as soon as the page loads and rerun, or check it by hand. |
+| `the URL contains a credential` | Give a local URL without the credential and rerun. If the page needs it, follow the sign-in row. |
+| Any other reason (the scan failed or its tool is missing) | Run `/reload-plugins` or restart Claude Code, then rerun. If it fails again, check the page by hand. |
 
 ### The pinned version
 
@@ -102,7 +127,7 @@ A repo set up with an older version has an older hook, older docs and older agen
 
 ### Upgrading to 1.8.0
 
-From 1.8.0 the accessibility critic uses `accessibility-agents@community-access`, not the Axe plugin. In this order:
+From 1.8.0 the accessibility critic uses `accessibility-agents@community-access` instead of the plugin it used before. In this order:
 
 1. Add the `community-access` marketplace and install the plugin ("Skills the agents need"), then update agent-roster ("Install").
 2. Rerun `setup-agentic-workflow` in each repo set up before 1.8.0 and merge its setup PR. `grep -L accessibility-agents <repo>/.claude/agents/accessibility-critic.md` prints the file when that repo still needs it. "No such file" means the repo has no copy of the critic and needs nothing.
