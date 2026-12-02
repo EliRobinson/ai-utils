@@ -1140,7 +1140,7 @@ TICKET_CHAT_RULE_TERMS = {
 # The rules before #75: a builder resumed for a fourth fix, one message per report.
 OLD_RESUME_RULE = re.compile(r"work on a fourth only if|sends a new approach|pass on results|answer the owner promptly"
                              r"|every item goes to a new agent or subagent|ask only when the choice is real"
-                             r"|talk to peers directly|(?<!never )(?<!not )resume (?:a|the) (?:builder|implementer)"
+                             r"|talk to peers directly|(?<!never )(?<!not )(?<!n't )resume (?:an?|the) (?:builder|implementer)"
                              r"|message (?:a|the) builder again", re.I)
 OLD_RESUME_RULE_MESSAGE = ("brings back a resume-a-builder or message-per-report rule; a builder does one round, and "
                            "a chat acts once per group of reports (route-work, \"Ticket chats\")")
