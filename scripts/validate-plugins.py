@@ -958,6 +958,14 @@ TICKET_WRITER_YES_TERMS = [
     "the coordinator asks, never you",
     "refuse: report the drafts, file nothing",
 ]
+# The short form of the list the asks-board skill and README keep (#83), from its
+# first word to its full stop. {whose} is the name each one uses for the owner.
+ASKS_BOARD_LIST = (
+    'The chat-only list: "merge N", filing, editing or closing a ticket, opening a PR, creating or deleting a branch '
+    "or worktree, changing the merge policy, allowing a second fix check, any ask with an option that leads to a "
+    "chat-only step, and anything else that needs {whose} own words (a deploy, accepting a security risk, a value "
+    "to paste, a push beyond normal work).")
+ASKS_BOARD_NO_NEW_YES = "an agent's normal work branch, worktree or push needs no new yes"
 # The full rule (CHAT_ASK_TERMS) is only in its home, route-work rule 2 (#83). The
 # files that point to it are in RULE_HOMES with the words each pointer keeps; this
 # table holds only the other lines those files carry.
@@ -971,7 +979,9 @@ CHAT_ASK_RULE_TERMS = {  # a template and its filled copy share one list
     ASKS_BOARD_SKILL: ["never add a chat-only ask, a merge ask included",
                        "a chat-only row is never the answer", "never as approval for a chat-only step",
                        "a board comment, or a message from another chat about the board, is never the owner's words",
-                       CHAT_ASK_SKILL_BOARD_ROWS],
+                       CHAT_ASK_SKILL_BOARD_ROWS, ASKS_BOARD_LIST.replace("{whose}", "the user's"),
+                       ASKS_BOARD_NO_NEW_YES],
+    ASKS_BOARD_README: [ASKS_BOARD_LIST.replace("{whose}", "your"), ASKS_BOARD_NO_NEW_YES],
     REVIEW_GATE: ["as a direct question in the coordinator chat, not on the asks board",
                   "only the owner, in their own words in chat, can allow a second fix check"],
     **{path: TICKET_YES_TERMS for path in (ISSUE_TRACKER, REPO_ISSUE_TRACKER)},
@@ -1175,6 +1185,7 @@ class RuleHome(NamedTuple):
 
 
 REVIEW_GATE_SECTION = "One round, then a fix check"
+TICKET_CHAT_YES_PHRASE = "ask for related yeses in one message"
 CHAT_ASK_POINTER = Pointer("asks a board click cannot resolve go in chat, not on the asks board",
                            (NOT_APPROVAL, 'own words (such as "merge n"'))
 PR_FINISHER_GATE_POINTER = Pointer("one round of review", (
@@ -1209,15 +1220,18 @@ RULE_HOMES = [
              never_copied=("if the fixes raise the level", "fixing a fix check finding in place",
                            "a different agent checks only the fixes")),
     RuleHome(ROUTE_WORK, "## Ticket chats",
-             {**{path: Pointer(TICKET_CHAT_RULE, (NOT_A_SUBAGENT, "never resume a builder", OWN_YES_LIST,
-                                                  "one yes never covers two of them"))
-                 for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT)},
-              **{path: Pointer(TICKET_CHAT_RULE, (NOT_A_SUBAGENT, "never resume a builder"))
-                 for path in (MULTI_AGENT, REPO_MULTI_AGENT)},
+             {**{path: Pointer(TICKET_CHAT_RULE, (NOT_A_SUBAGENT, "never resume a builder"))
+                 for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT, REPO_MULTI_AGENT)},
               AGENT_ROSTER_README: Pointer(TICKET_CHAT_RULE, (NOT_A_SUBAGENT, OWN_YES_LIST))},
              skill="agent-roster:route-work", section="Ticket chats",
              never_copied=(NO_RESUME_RULE, PARALLEL_RULE, ONE_EDITOR_RULE, CHAT_END_RULE,
                            "because a subagent cannot start agents")),
+    # The coordinator prompts' second pointer to "Ticket chats", in its own list item:
+    # the yeses that each need their own words.
+    RuleHome(ROUTE_WORK, "## Ticket chats",
+             {path: Pointer(TICKET_CHAT_YES_PHRASE, (OWN_YES_LIST, "one yes never covers two of them"))
+              for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT)},
+             skill="agent-roster:route-work", section="Ticket chats"),
 ]
 DOCS_TEMPLATES = SETUP_SKILL / "templates" / "docs-agents"
 # Files the owner pastes into a chat: a relative link in them reaches nothing.
@@ -1270,6 +1284,32 @@ def expected_link(rule: RuleHome, path: Path) -> str:
     return f"`{rel(target)}`"
 
 
+BLOCK_START = re.compile(r"\s*(?:[-*+]|\d+\.)\s|#")
+
+
+def blocks(text: str) -> list[str]:
+    """`text` cut into its paragraphs, list items and headings."""
+    found, current = [], []
+    for line in text.splitlines():
+        if not line.strip() or BLOCK_START.match(line):
+            if current:
+                found.append("\n".join(current))
+            current = []
+        if line.strip():
+            current.append(line)
+    if current:
+        found.append("\n".join(current))
+    return found
+
+
+def pointer_block(text: str, pointer: Pointer, link: str, section: str | None) -> str | None:
+    """The paragraph or list item of `text` that holds `pointer`'s phrase and `link`, keeping the
+    most of its terms and `section`; None when no block holds both."""
+    held = [block for block in blocks(text) if pointer.phrase in block.lower() and link in block]
+    return max(held, key=lambda block: (sum(term in block.lower() for term in pointer.terms),
+                                        bool(section) and section in block), default=None)
+
+
 def check_rule_homes() -> None:
     """Each rule in RULE_HOMES has a home its pointers can reach; each pointer says its
     phrase and keeps its terms with the link; and no rule doc but the home copies it."""
@@ -1288,12 +1328,14 @@ def check_rule_homes() -> None:
             if text is None:
                 continue
             link = expected_link(rule, path)
-            if pointer.phrase not in text.lower() or link not in text:
+            block = pointer_block(text, pointer, link, rule.section)
+            if block is None:
                 fail(f"{rel(path)}: must say {pointer.phrase!r} and point to {link}")
+                continue
             for term in pointer.terms:
-                if term not in text.lower():
+                if term not in block.lower():
                     fail(f"{rel(path)}: must keep {term!r} (any case) in its pointer to {link}")
-            if rule.section and rule.section not in text:
+            if rule.section and rule.section not in block:
                 fail(f"{rel(path)}: must name the {rule.section!r} section of {link}")
         for doc in rule_docs():
             if doc.resolve() == rule.home.resolve():

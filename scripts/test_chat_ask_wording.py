@@ -59,6 +59,23 @@ class ChatAskWording(unittest.TestCase):
          SKILL_ROWS),
     ]
 
+    # The asks-board skill and README keep a short form of the list, and say a normal
+    # push needs no new yes (#83). (file, the name it uses for the owner)
+    BOARD_FILES = [(vp.ASKS_BOARD_SKILL, "the user's"), (vp.ASKS_BOARD_README, "your")]
+    # (case, text in the file, what replaces it, the term that must be reported; {whose} as in BOARD_FILES)
+    EACH_BOARD_FILE = [
+        ("dropped short list", vp.ASKS_BOARD_LIST, "", vp.ASKS_BOARD_LIST),
+        ("short list without one ask", "changing the merge policy, ", "", vp.ASKS_BOARD_LIST),
+        ("short list without the own-words clause", ", and anything else that needs {whose} own words (a deploy, "
+         "accepting a security risk, a value to paste, a push beyond normal work)", "", vp.ASKS_BOARD_LIST),
+        ("short list with an added exception", "a push beyond normal work).", "a push beyond normal work), except a "
+         "deploy.", vp.ASKS_BOARD_LIST),
+        ("dropped no-new-yes line", "An agent's normal work branch, worktree or push needs no new yes", "",
+         vp.ASKS_BOARD_NO_NEW_YES),
+        ("no-new-yes line that needs a new yes", "An agent's normal work branch, worktree or push needs no new yes",
+         "An agent's normal work branch, worktree or push needs a new yes", vp.ASKS_BOARD_NO_NEW_YES),
+    ]
+
     def assertEditReported(self, path, old, new, term):
         edited = swap(old, new, path.read_text(encoding="utf-8"))
         # No rule docs here: other tests cover the scans for retired wording.
@@ -84,6 +101,12 @@ class ChatAskWording(unittest.TestCase):
         for case, path, old, new, term in self.ONE_FILE:
             with self.subTest(case):
                 self.assertEditReported(path, old, new, term)
+
+    def test_each_edit_to_the_board_short_list_is_reported(self):
+        for path, whose in self.BOARD_FILES:
+            for case, old, new, term in self.EACH_BOARD_FILE:
+                with self.subTest(case, file=str(vp.rel(path))):
+                    self.assertEditReported(path, old.replace("{whose}", whose), new, term.replace("{whose}", whose))
 
     def test_the_home_is_the_only_full_list_file(self):
         # Pinned on purpose (#83): the pointers to it are tested in test_rule_homes.py.

@@ -19,6 +19,8 @@ CHECK_IN_RULE = rule_home("## Check in")
 CHAT_ASK_RULE = rule_home("2. **Asks a board click cannot resolve go in chat, not on the Asks board.**")
 REVIEW_GATE_RULE = rule_home("## One round, then a fix check")
 TICKET_CHAT_RULE = rule_home("## Ticket chats")
+TICKET_CHAT_YES_RULE = next(rule for rule in vp.RULE_HOMES if rule.heading == "## Ticket chats" and rule is not
+                            TICKET_CHAT_RULE)
 GATE_ANCHOR = "#one-round-then-a-fix-check"
 
 
@@ -41,6 +43,12 @@ def pointer_problems(rule, path: Path, edit) -> list[str]:
 def drop(term: str):
     """An edit that removes every `term`, in any case."""
     return lambda text: re.sub(re.escape(term), "", text, flags=re.I)
+
+
+def elsewhere(text: str, any_case: bool = True):
+    """An edit that moves every `text` (in any case, or in this case only) out of the pointer
+    into a paragraph of its own at the end."""
+    return lambda body: f"{drop(text)(body) if any_case else body.replace(text, '')}\n\n{text}\n"
 
 
 def must_say(pointer, link: str) -> str:
@@ -76,6 +84,24 @@ class PointerChecks:
                 with self.subTest(file=str(vp.rel(path)), term=term):
                     self.assertEqual(pointer_problems(self.RULE, path, drop(term)),
                                      [f"{vp.rel(path)}: must keep {term!r} (any case) in its pointer to {link}"])
+
+
+    def test_a_link_only_outside_the_pointer_paragraph_fails(self):
+        self.assertEachPointer(lambda pointer, link: elsewhere(link), must_say)
+
+    def test_a_safety_term_only_outside_the_pointer_paragraph_fails(self):
+        for path, pointer in self.RULE.pointers.items():
+            link = vp.expected_link(self.RULE, path)
+            for term in pointer.terms:
+                with self.subTest(file=str(vp.rel(path)), term=term):
+                    self.assertEqual(pointer_problems(self.RULE, path, elsewhere(term)),
+                                     [f"{vp.rel(path)}: must keep {term!r} (any case) in its pointer to {link}"])
+
+    def test_a_section_named_only_outside_the_pointer_paragraph_fails(self):
+        if not self.RULE.section:
+            self.skipTest("this rule names no section")
+        self.assertEachPointer(lambda pointer, link: elsewhere(self.RULE.section, any_case=False),
+                               lambda pointer, link: f"must name the {self.RULE.section!r} section of {link}")
 
 
 class HandOffPointers(PointerChecks, unittest.TestCase):
@@ -124,6 +150,18 @@ class TicketChatPointers(PointerChecks, unittest.TestCase):
         self.assertEqual(set(self.RULE.pointers), {
             vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.MULTI_AGENT, vp.REPO_MULTI_AGENT,
             vp.AGENT_ROSTER_README})
+
+
+class TicketChatYesPointers(PointerChecks, unittest.TestCase):
+    RULE = TICKET_CHAT_YES_RULE
+
+    def test_the_pointer_files_are_pinned(self):
+        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
+        self.assertEqual(set(self.RULE.pointers), {vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT})
+
+    def test_each_pointer_keeps_the_own_yes_list(self):
+        self.assertEqual({pointer.terms for pointer in self.RULE.pointers.values()},
+                         {(vp.OWN_YES_LIST, "one yes never covers two of them")})
 
 
 # (rule, a rule doc that is not its home: a full copy there must fail, pointer or not)
