@@ -451,6 +451,7 @@ class RepoChecks(unittest.TestCase):
         ("merge policy", vp.check_merge_policy),
         ("rule for asks a board click cannot resolve", vp.check_chat_asks),
         ("review level rule", vp.check_review_levels),
+        ("status scripts and model rule", vp.check_status_scripts_and_models),
         ("accessibility-agents rules", lambda: vp.check_accessibility_agents(vp.load_agents())),
     ]
 

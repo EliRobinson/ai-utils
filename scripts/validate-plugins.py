@@ -1084,6 +1084,25 @@ def check_review_levels() -> None:
     fail_in_rule_docs(OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_MESSAGE)
 
 
+
+# Handoff notes and counts (#73): this repo links the two new scripts and their
+# self-checks, as the setup copies them, and route-work keeps the model table
+# and rule 4, which replaced "omit `model`".
+STATUS_SCRIPTS = ("status-note.mjs", "check-status-note.mjs", "token-count.mjs", "check-token-count.mjs")
+REPO_STATUS_SCRIPT_LINKS = {ROOT / "scripts" / name: SETUP_SKILL / "scripts" / name for name in STATUS_SCRIPTS}
+MODEL_RULE_TERMS = {
+    ROUTE_WORK: ["## models by task", "4. **pass `model` on every agent call**",
+                 "the table never applies to reviewers in the review gate", "5. **never use fable**"],
+}
+
+
+def check_status_scripts_and_models() -> None:
+    check_terms(MODEL_RULE_TERMS, "model rule")
+    for link, target in REPO_STATUS_SCRIPT_LINKS.items():
+        read_or_fail(target)
+        if not link.is_symlink() or link.resolve() != target.resolve():
+            fail(f"{rel(link)}: must be a link to {rel(target)}")
+
 VENDORED_SKILL = AGENT_ROSTER / "skills" / "thermo-nuclear-code-quality-review"
 REMOVED_LINE = "disable-model-invocation: true"  # the last frontmatter key upstream
 PINNED_COMMIT = re.compile(r"^- Commit: `([0-9a-f]{40})`$", re.M)
@@ -1361,6 +1380,7 @@ def main() -> int:
     check_merge_policy()
     check_chat_asks()
     check_review_levels()
+    check_status_scripts_and_models()
     check_vendored_thermonuclear()
     check_accessibility_agents(agents)
     check_workflows()
