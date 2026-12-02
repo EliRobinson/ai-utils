@@ -2,6 +2,24 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.23.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.23.0, and merge its setup PR. It creates the status folder next to the ownership registry (`~/.claude/projects/<slug>/status`), copies four new files into `scripts/` (`status-note.mjs`, `token-count.mjs`, `check-status-note.mjs`, `check-token-count.mjs`), and refreshes `docs/agents/coordinator-prompt.md` and `docs/agents/multi-agent.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", since every agent's `## Report` section changed.
+3. Start a new coordinator chat from the new prompt, so it passes `model` from the table, keeps handoff notes and records the counts at each merge. Before the old chat ends, have it write a handoff note for each ticket in flight.
+4. If your repo keeps hash-pinned verbatim copies of these files, refresh the copies and their hash list in a later change of its own.
+
+**Changes:**
+
+- **Handoff notes** (#73). Every coordinator or ticket chat keeps one note per ticket in the status folder, at most one page, with seven sections: goal and ticket, current state, branch and last commit, choices made, open questions for the owner, next step, known risks. A chat reads it when it starts and writes it before it ends, with no secrets or personal details. `status-note.mjs` fails when a section is missing; `templates/status-note.md` is an empty note. The setup skill creates the folder.
+- **Models by task.** `route-work` has a "Models by task" table: Haiku for lookups, script results and formatting; Sonnet for most builds, fixes, docs, tickets, and Small or Normal reviews; Opus for planning, risky code, risky security reviews, and final reviews of Normal or Risky PRs. Never Fable. The coordinator passes `model` on every Agent call from it, in place of rule 4's "Omit `model`". Each agent file's `model:` is the fallback when no model is passed. Reviewer models in the review gate stay as `review-level.mjs` says, and `pr-finisher` still sets them.
+- **Word limits.** Reviewer reports are up to 300 words, other agents' reports up to 400, and briefs about 400 words plus links. Only a security problem or a blocker may go over. A limit never cuts a report off mid-finding: every finding is listed in short form, and a cut-off review still fails. The limits are in every agent's `## Report` section and in `route-work`'s "Briefing an agent".
+- **Token count at merge.** A new step 7 in the coordinator prompt's "Merging" runs `token-count.mjs`. It reads the session logs in the folder it is given and keeps only agent ids, agent types, models, call counts and token counts, never message text. It saves them as `<ticket>-tokens.json` in the status folder, writes nothing else and makes no network call. The cleanup is now step 8 and the message to the owner step 9.
+- **Quality counts.** The same step adds the PR's row to `quality.md` in the status folder: its level, the new problems its fix check found, and the bugs found after the merge. After the first 5 PRs under these rules, the coordinator compares them with the 5 before, and if problems go up for one kind of change, asks the owner for a yes to file a ticket that raises it one review level.
+- `check-status-note.mjs` and `check-token-count.mjs` are table-driven self-checks, which `validate-plugins.py` runs with the others.
+
 ## 1.22.0
 
 **Upgrade steps:**
