@@ -51,7 +51,7 @@ NO_VALIDATE = GOOD.replace(VALIDATE_JOB, "  plugins:\n    name: plugins")
 
 def swap(old: str, new: str, text: str = GOOD) -> str:
     """`text` with `old` replaced; fails loudly if `old` is not there."""
-    assert old in text, f"{old!r} not in the base workflow"
+    assert old in text, f"{old!r} not in the text"
     return text.replace(old, new)
 
 

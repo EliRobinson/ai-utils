@@ -2,6 +2,20 @@
 
 Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-board`; 1.2.0 (chat-only asks) is described under agent-roster 1.14.0 in `plugins/agent-roster/CHANGELOG.md`.
 
+## 1.5.0
+
+**Upgrade steps:**
+
+1. Update both plugins together. `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils` and `claude plugin update agent-roster@ai-utils` (1.21.0), then restart Claude Code. Until step 3 is done in a repo, tell its running coordinator to keep two kinds of rows on the board: unfinished cleanup after a merge, and CI runs you approve on GitHub. Its old prompt does not name these exceptions. A click or note on one is still never approval.
+2. Rerun agent-roster's `setup-agentic-workflow` in each repo set up before agent-roster 1.21.0, and merge its setup PR. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", because this agent-roster update makes the old copies stale. Then restart Claude Code before you start the new coordinator chat.
+3. Start a new coordinator chat in each repo. Tell it to move its open rows for asks now on the chat-only list to chat, as the `asks-board` skill's "A chat-only row is never the answer" says. These include asks about branches, worktrees, pushes, closing tickets and the merge policy. Keep rows for unfinished cleanup after a merge, or for a CI run you approve on GitHub, on the board. The board page has not changed, so you do not need to republish it.
+
+**Changes:**
+
+- **The chat-only list names more asks** (#69): creating or deleting a branch or worktree, pushing, closing a ticket and changing the merge policy. The skill and README use the same words as agent-roster 1.21.0, and the skill's description points to the list. An ask on the list fails the "can a board click alone unblock this?" test.
+- **The list says where to ask, never whether to ask.** It adds no new approval, and an agent's normal work branch, worktree or push needs no new yes.
+- **Two kinds of row stay on the board.** The skill and both agent-roster coordinator prompt copies say that unfinished cleanup after a merge, and a CI run you approve on GitHub, are exceptions to the list. A click or note on one of them is never approval. The rules for when to add those rows have not changed.
+
 ## 1.4.0
 
 **Upgrade steps:**

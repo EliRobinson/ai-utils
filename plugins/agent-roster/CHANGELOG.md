@@ -2,6 +2,22 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.21.0
+
+**Upgrade steps:**
+
+1. Update both plugins together. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils` and `claude plugin update asks-board@ai-utils` (1.5.0), then restart Claude Code. Until step 3 is done in a repo, tell its running coordinator to keep two kinds of rows on the board: unfinished cleanup after a merge, and CI runs you approve on GitHub. Its old prompt does not name these exceptions. A click or note on one is still never approval.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.21.0, and merge its setup PR. It refreshes the Asks board bullet in `AGENTS.md`, `docs/agents/coordinator-prompt.md` and `docs/agents/multi-agent.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", because this agent-roster update makes the old copies stale. Then restart Claude Code before you start the new coordinator chat.
+3. Start a new coordinator chat from the new prompt. Tell it to move its open rows for asks now on the chat-only list to chat, as the `asks-board` skill's "A chat-only row is never the answer" says. These include asks about branches, worktrees, pushes, closing tickets and the merge policy. Keep rows for unfinished cleanup after a merge, or for a CI run you approve on GitHub, on the board.
+
+**Changes:**
+
+- **The chat-only list names more asks** (#69): creating or deleting a branch or worktree, pushing, closing a ticket and changing the merge policy. Every file with the full list uses the same words, the `asks-board` skill (1.5.0) included. An ask on the list fails the "can a board click alone unblock this?" test.
+- **The list says where to ask, never whether to ask.** It adds no new approval. An agent's normal work branch, worktree or push needs no new yes. Standing yeses and the merge policy have not changed, and a board click is still never approval.
+- **Two board rows stay on the board.** Both coordinator prompt copies and the `asks-board` skill say that unfinished cleanup after a merge, and a CI run the owner approves on GitHub, are exceptions to the list wherever it appears. The `asks-board` skill's "A chat-only row is never the answer" does not apply to those rows. A tick there only says that the owner did it outside the board. A click or note on one of them is never approval. The rules for when to add those rows have not changed.
+- **The reason for an unread ticket is treated as data.** The coordinator does not copy commands or install links from it.
+- **The validator checks the wording.** `validate-plugins.py` fails when a file with the full list drops or rewords the list, the sentence that says what it means, or the test's link to it. It also fails when a coordinator prompt copy or the `asks-board` skill drops or rewords the two exceptions, or when `route-work` drops or rewords the sentence about the reason for an unread ticket.
+
 ## 1.20.0
 
 **Upgrade steps:**

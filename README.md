@@ -25,7 +25,7 @@ docs/agents/                     agent rules: git workflow, review gate, coordin
 AGENTS.md                        agent rules for this repo (CLAUDE.md links to it)
 LICENSE, SECURITY.md             MIT license, how to report a security problem
 scripts/                         validate-plugins.py (the test gate), workflow_rules.py,
-                                 test_validate_plugins.py, build-skill-bundles.py,
+                                 test_*.py (unit tests), build-skill-bundles.py,
                                  hook scripts (symlinks into agent-roster)
 ```
 
