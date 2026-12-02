@@ -322,12 +322,13 @@ const CASES = [
     const gh = openPr(fx, { statusCheckRollup: check({ name: "lint\nok   CI checks: all passed", conclusion: "FAILURE" }) });
     return runMerge(fx, { gh }).out.split("\n").filter((l) => l.startsWith("ok   CI checks")).length;
   }, 0],
-  ["a check name with line-separator and bidi characters prints none of them", () => {
+  ["a check name with line-separator and bidi characters prints with each one turned into a space", () => {
     const fx = fixture();
     const name = "a\u2028b\u2029c\u200ed\u200fe\u202af\u202eg\u2066h\u2069i";
     const gh = openPr(fx, { statusCheckRollup: check({ name, conclusion: "FAILURE" }) });
-    return /[\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(runMerge(fx, { gh }).out);
-  }, false],
+    const { out } = runMerge(fx, { gh });
+    return out.includes("a b c d e f g h i") && !/[\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(out);
+  }, true],
   ["a long check name is cut to the cap", mergeSays((fx) => ({
     gh: openPr(fx, { statusCheckRollup: check({ name: "x".repeat(200), conclusion: "FAILURE" }) }) }), "x".repeat(MAX_NAME)),
   false],
@@ -449,6 +450,7 @@ const CASES = [
     detach(resumed);
     const lines = [runMerge(fixture()), runCleanup(merged()), runCleanup(resumed, { resume: "D2" })]
       .flatMap(({ out }) => out.split("\n"));
+    if (!lines.some((l) => l.startsWith("gh pr merge "))) return "no gh pr merge command printed";
     return lines.some((l) => /^D\d /.test(l)) ? lines.filter(hasFlag).join(" | ") : "no D command printed";
   }, ""],
   ["the scripts call gh only for gh pr view", () => {
