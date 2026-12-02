@@ -744,10 +744,10 @@ PUSH_CHECK_AMEND = ("`git restore --staged --source=HEAD^ -- <file>`, then `git 
 STOP_RULE_LINE = (
     "- **Stop rule:** stop after 3 failed fixes on one problem. A fix fails when a check, a review or your own look "
     "shows the problem is still there. Renaming the problem, undoing a fix or trying a small variation does not "
-    "reset the count. After the third, do not try a fourth on your own: end your run with a report to your "
-    "coordinator that gives the problem, what you tried, what happened each time and what you suspect, and says "
-    "what is committed, uncommitted and unpushed. Work on a fourth only if your coordinator sends a new approach. "
-    "This count is separate from the two-round review cap."
+    "reset the count. After the third, do not try a fourth: end your run with a report to your coordinator that "
+    "gives the problem, what you tried, what happened each time and what you suspect, and says what is committed, "
+    "uncommitted and unpushed. A builder does one round, reports and stops: a new approach after your report comes "
+    "as a new, short brief to a new agent. This count is separate from the review round and its fix check."
 )
 CHECKS_REPORT_LINE = (
     "**Checks:** list every check (lint, tests, typecheck and any other), each as the command plus its result, "
@@ -1103,6 +1103,47 @@ def check_status_scripts_and_models() -> None:
         if not link.is_symlink() or link.resolve() != target.resolve():
             fail(f"{rel(link)}: must be a link to {rel(target)}")
 
+
+# One chat per ticket (#75): the coordinator starts and tracks one Opus chat per
+# ticket and does not build; a builder does one round; a chat acts once per
+# group of reports; related yeses go in one message, but four asks still need
+# their own yes. Terms are lowercase and name no owner, so a filled copy keeps them.
+TICKET_CHAT_RULE = "one opus chat per ticket, in its own worktree"
+TICKET_CHAT_NO_BUILD = "the coordinator starts and tracks each ticket chat, and does not build"
+PARALLEL_RULE = "parallel agents only for parts that can really run at the same time"
+CHAT_END_RULE = ("a ticket chat ends at merge, or when its context passes about 150k tokens, after it writes "
+                 "its handoff note")
+ONE_ROUND_RULE = "a builder does one round, reports and stops"
+NO_RESUME_RULE = "never resume a builder or message it for more work; new work after a report is a new, short brief"
+GROUP_RULE = "act once per group of related reports"
+OWNER_MESSAGE_RULE = "only to decide something, for a block or a security problem, or when a main step is done"
+GROUPED_YES_RULE = "ask for related yeses in one message"
+OWN_YES_LIST = 'a security risk, creating or editing a ticket, a delete and "merge n" each still need their own yes'
+TICKET_CHAT_TERMS = [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, PARALLEL_RULE, CHAT_END_RULE, ONE_ROUND_RULE,
+                     NO_RESUME_RULE, GROUP_RULE, OWNER_MESSAGE_RULE, GROUPED_YES_RULE, OWN_YES_LIST]
+TICKET_CHAT_RULE_TERMS = {
+    ROUTE_WORK: TICKET_CHAT_TERMS,
+    COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
+    REPO_COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
+    **{path: [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, CHAT_END_RULE, NO_RESUME_RULE]
+       for path in (MULTI_AGENT, REPO_MULTI_AGENT)},
+    AGENT_ROSTER_README: [TICKET_CHAT_RULE, CHAT_END_RULE, ONE_ROUND_RULE, GROUP_RULE, GROUPED_YES_RULE],
+}  # the builders carry ONE_ROUND_RULE in STOP_RULE_LINE, word for word
+# The rules before #75: a builder resumed for a fourth fix, one message per report.
+OLD_RESUME_RULE = re.compile(r"work on a fourth only if|sends a new approach|pass on results|answer the owner promptly"
+                             r"|every item goes to a new agent or subagent|ask only when the choice is real"
+                             r"|talk to peers directly|(?<!never )resume (?:a|the) builder", re.I)
+OLD_RESUME_RULE_MESSAGE = ("brings back a resume-a-builder or message-per-report rule; a builder does one round, and "
+                           "a chat acts once per group of reports (route-work, \"Ticket chats\")")
+
+
+def check_ticket_chats(terms: dict[Path, list[str]] | None = None) -> None:
+    """The rule's words stay in each file (`terms`, the table by default), and no doc
+    brings back a resumed builder or a message per report."""
+    check_terms(TICKET_CHAT_RULE_TERMS if terms is None else terms, "one-chat-per-ticket rule")
+    fail_in_rule_docs(OLD_RESUME_RULE, OLD_RESUME_RULE_MESSAGE)
+
+
 VENDORED_SKILL = AGENT_ROSTER / "skills" / "thermo-nuclear-code-quality-review"
 REMOVED_LINE = "disable-model-invocation: true"  # the last frontmatter key upstream
 PINNED_COMMIT = re.compile(r"^- Commit: `([0-9a-f]{40})`$", re.M)
@@ -1381,6 +1422,7 @@ def main() -> int:
     check_chat_asks()
     check_review_levels()
     check_status_scripts_and_models()
+    check_ticket_chats()
     check_vendored_thermonuclear()
     check_accessibility_agents(agents)
     check_workflows()
