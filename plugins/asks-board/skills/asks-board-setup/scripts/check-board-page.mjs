@@ -338,6 +338,9 @@ each("tripwire: the Show older click writes nothing and only redraws", [
   [/older\.hidden = !mine\.older;/],
   [/older\.setAttribute\("aria-expanded", toggle\.expanded\);/],
   [/\$\("closed-wrap"\)\.hidden = !mine\.recent && !mine\.older;/],
+  [/\$\("n-closed"\)\.textContent = closedCounts\(/],
+  [/toggle = olderToggle\(mine\.older, showOlder\);[\s\S]*?older\.textContent = toggle\.label;/],
+  [/say\(olderToggle\(0, showOlder\)\.said\)/],
 ], (re) => (re.test(page) ? null : "missing " + re));
 
 // Tripwires: the page itself must use the helpers, not a copy of the old logic.
