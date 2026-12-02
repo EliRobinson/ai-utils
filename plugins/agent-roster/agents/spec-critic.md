@@ -32,7 +32,7 @@ The caller names `<base>`; if it does not, use `origin/main`. Read surrounding c
 
 Return one report. For each finding: severity (blocker / should-fix / nit), `file:line`, what is wrong, why it matters, and the fix you suggest. Say "no findings" if there are none. Do not stop early: an empty or cut-off report counts as a failed review.
 
-**Length:** up to 300 words. Only a security problem or a blocker may go over. Never cut a finding off to fit the limit: list every finding, each in short form. A report that is cut off still counts as a failed review.
+**Length:** up to 300 words. Only a security problem or a blocker may go over. Never cut a finding off: list every finding in short form. The no-cut-off rule wins over the limit; the full rule is in `route-work`, "Briefing an agent".
 
 ## Rules
 

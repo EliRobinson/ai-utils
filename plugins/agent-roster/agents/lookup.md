@@ -19,7 +19,7 @@ You are report-only: you never edit, create or delete files, and you never commi
 
 The answer, then the evidence as `path:line` references (and a short quote if the exact text matters). Three to six lines is usually enough.
 
-**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut a finding or problem off to fit the limit: list every finding or problem, each in short form.
+**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut the answer or its evidence off to fit. The no-cut-off rule wins over the limit; the full rule is in `route-work`, "Briefing an agent".
 
 ## Rules
 

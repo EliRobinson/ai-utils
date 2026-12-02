@@ -24,7 +24,7 @@ Branch name, what changed (files and why), the checks below, anything you skippe
 
 **Checks:** list every check (lint, tests, typecheck and any other), each as the command plus its result, or `not run: <why>` (for example, the repo has none). Put no secrets in quoted commands or output.
 
-**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut a finding or problem off to fit the limit: list every finding or problem, each in short form.
+**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut a finding or problem off: list each in short form. The no-cut-off rule wins over the limit; the full rule is in `route-work`, "Briefing an agent".
 
 ## Rules
 
