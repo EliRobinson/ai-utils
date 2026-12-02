@@ -2,6 +2,25 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.27.0
+
+The rule text moved; nothing changed in what any rule means (#83).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils` and `claude plugin update asks-board@ai-utils` (to 2.0.1), then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `AGENTS.md`, `docs/agents/multi-agent.md`, `docs/agents/coordinator-prompt.md` and `docs/agents/review-gate.md` with the shorter pointers.
+3. Start a new coordinator chat from the new prompt.
+
+**Changes:**
+
+- **One full home per long rule.** Three rules are now stated in full in one file each, and every other file holds a short pointer that names the rule, keeps its safety words ("a click there is not approval", the owner's own words, "never a subagent", "never resume a builder", the four own-yes asks) and links the home:
+  - asks a board click cannot resolve go in chat: `route-work` rule 2. The guardrails template, both coordinator prompts, `multi-agent.md`, the setup skill, the agent-roster README and the `asks-board` skill and README point to it as `agent-roster:route-work` rule 2. The `asks-board` skill and README keep a one-line chat-only list that ends with anything else that needs the owner's own words (a deploy, accepting a security risk, a value to paste, a push beyond normal work), and say that a normal work branch, worktree or push needs no new yes. `route-work` calls that list a short form of its own;
+  - one round of review, then a fix check: "One round, then a fix check" in `docs/agents/review-gate.md`. `pr-finisher` no longer carries its own copy for a repo without the file: it reads the plugin's `templates/docs-agents/review-gate.md` there, for the catch-up rule too. Its pointer keeps that an open blocker or security-critic finding goes to the owner, the PR is not opened, and it is never filed as a ticket unless the owner chooses that;
+  - ticket chats and builder rules: `route-work`, "Ticket chats". The handoff-notes lines in `multi-agent.md` and the agent-roster README point there for when a ticket chat ends.
+- `review-gate.md` names `pr-finisher`'s standing yes for filing open non-blocker findings, which `pr-finisher` stated before. The coordinator prompts' board-rows line says "wherever the chat-only list appears".
+- **Validator.** The three rules are in `RULE_HOMES`, now one list. The full terms are checked only in each home. Each pointer must say its phrase, keep its safety words (each chat-only pointer keeps "own words") and give the link the validator computes from the home: the installed skill's name, or a link to a file the setup writes that works where the pointer is read. The link, the safety words and any section name must be in the same paragraph or list item as the phrase. The coordinator prompts' own-yes list is a second pointer to "Ticket chats", in its own list item. Any rule doc but the home that holds a full copy fails. The `asks-board` skill and README must keep their short chat-only list and the no-new-yes line.
+
 ## 1.26.0
 
 **Upgrade steps:**

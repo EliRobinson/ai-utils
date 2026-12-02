@@ -938,15 +938,11 @@ class ChatAskScan(unittest.TestCase):
     def test_the_old_rule_is_reported(self):
         self.assertIn(f"AGENTS.md:1: {vp.OLD_BOARD_RULE_MESSAGE}", scan_chat_asks(OLD_RULE_LINE))
 
-    def test_the_rule_files_are_all_checked(self):
-        # Pins the files that state the rule in full, on purpose: a file dropped
-        # from CHAT_ASK_RULE_TERMS by mistake would otherwise go unchecked.
-        files_that_state_the_rule = {
-            vp.GUARDRAILS, vp.REPO_AGENTS_MD, vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.ROUTE_WORK,
-            vp.MULTI_AGENT, vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README,
-            vp.ASKS_BOARD_SKILL, vp.ASKS_BOARD_README}
+    def test_only_the_home_states_the_rule_in_full(self):
+        # Pinned on purpose (#83): the full rule lives in route-work rule 2, and
+        # every other file points to it (ChatAskPointers in test_rule_homes.py).
         self.assertEqual({path for path, terms in vp.CHAT_ASK_RULE_TERMS.items()
-                          if set(vp.CHAT_ASK_TERMS) <= set(terms)}, files_that_state_the_rule)
+                          if set(vp.CHAT_ASK_TERMS) <= set(terms)}, {vp.ROUTE_WORK})
 
 
 class BoardRouterScan(unittest.TestCase):
@@ -957,7 +953,12 @@ class BoardRouterScan(unittest.TestCase):
                          [f"doc.md:2: {vp.OLD_BOARD_ROUTER_MESSAGE}"])
 
 
-BOARD_RULE = next(rule for rule in vp.RULE_HOMES if rule.home == vp.ASKS_BOARD_SKILL)
+def rule_home(heading: str):
+    """The rule in RULE_HOMES whose home has `heading`."""
+    return next(rule for rule in vp.RULE_HOMES if rule.heading == heading)
+
+
+BOARD_RULE = rule_home("## Check in")
 
 
 class BoardCheckInRule(unittest.TestCase):
@@ -973,16 +974,16 @@ class BoardCheckInRule(unittest.TestCase):
             vp.MULTI_AGENT, vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README})
 
     def test_every_pointer_says_check_board(self):
-        self.assertEqual(set(BOARD_RULE.pointers.values()), {vp.BOARD_WAKE_PHRASE})
+        self.assertEqual({pointer.phrase for pointer in BOARD_RULE.pointers.values()}, {vp.BOARD_WAKE_PHRASE})
 
     def test_a_pointer_without_the_wake_phrase_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             pointer = Path(tmp) / "pointer.md"
             pointer.write_text('Check the board when you start, as the `asks-board` skill\'s "Check in" section says.\n')
-            rule = BOARD_RULE._replace(pointers={pointer: vp.BOARD_WAKE_PHRASE})
-            with mock.patch.multiple(vp, problems=[], RULE_HOMES=[rule],
+            rule = BOARD_RULE._replace(pointers={pointer: vp.Pointer(vp.BOARD_WAKE_PHRASE)})
+            with mock.patch.multiple(vp, problems=[], RULE_HOMES=[rule], rule_docs=lambda: [],
                                      rel=lambda path: path.name if path == pointer else path):
-                vp.check_agent_roster_templates()
+                vp.check_rule_homes()
                 self.assertEqual(vp.problems,
                                  [f"pointer.md: must say {vp.BOARD_WAKE_PHRASE!r} and point to `asks-board`"])
 

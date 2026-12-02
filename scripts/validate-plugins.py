@@ -159,37 +159,6 @@ COPIED_BOARD_STEPS = ["close it with `ackat`", "the row is the truth"]
 BOARD_WAKE_PHRASE = 'opens it and says "check board"'
 
 
-class RuleHome(NamedTuple):
-    """A rule's one home, and the files that must point to it.
-
-    A pointer states the rule in a phrase and names the skill (and, when
-    `section` is set, the home's section); it never copies the home's steps.
-    """
-
-    home: Path
-    heading: str  # the home's heading line
-    skill: str  # the skill name the pointers must give, in backticks
-    pointers: dict  # pointer file -> the phrase it must say (lowercase)
-    section: str | None = None  # the heading text every pointer must quote
-    never_copied: tuple = ()
-
-
-RULE_HOMES = [
-    RuleHome(ROUTE_WORK, "## Hand off every task", "`route-work`",
-             {COORDINATOR_PROMPT: "hand off every task", GUARDRAILS: "hands off every task",
-              MULTI_AGENT: "hands off every task"}),
-    # When a chat checks the board (#77): at start and on each owner message, and
-    # "check board" wakes a closed chat. No router, watch, ping or timed sweep.
-    RuleHome(ASKS_BOARD_SKILL, "## Check in", "`asks-board`",
-             {path: BOARD_WAKE_PHRASE
-              for path in (COORDINATOR_PROMPT, ROUTE_WORK, GUARDRAILS, MULTI_AGENT,
-                           SETUP_SKILL_MD, AGENT_ROSTER_README,
-                           REPO_COORDINATOR_PROMPT, REPO_AGENTS_MD, REPO_MULTI_AGENT)},
-             section="Check in",
-             never_copied=tuple(COPIED_BOARD_STEPS)),
-]
-
-
 def rel(path: Path) -> Path:
     return path.relative_to(ROOT)
 
@@ -258,23 +227,6 @@ def check_agent_roster_templates() -> None:
             text = re.sub(r"[^\n]", "", text[: comment.end()]) + text[comment.end():]
         fail_matching_lines(path, text, HARD_CODED_TRACKER,
                             "names a ticketing tool; point to the ticketing tool setting instead")
-
-    for rule in RULE_HOMES:
-        if rule.heading not in (read_or_fail(rule.home) or ""):
-            fail(f"{rel(rule.home)}: no {rule.heading!r} section, the home of the rule {rule.skill} points to")
-        if rule.section and rule.section not in rule.heading:
-            fail(f"validate-plugins.py: {rule.section!r} is not part of the heading {rule.heading!r}")
-        for path, phrase in rule.pointers.items():
-            text = read_or_fail(path)
-            if text is None:
-                continue
-            if phrase not in text.lower() or rule.skill not in text:
-                fail(f"{rel(path)}: must say {phrase!r} and point to {rule.skill}")
-            if rule.section and rule.section not in text:
-                fail(f"{rel(path)}: must name the {rule.section!r} section of {rule.skill}")
-            for step in rule.never_copied:
-                if step in text.lower():
-                    fail(f"{rel(path)}: copies the step {step!r}; point to {rule.skill} instead")
 
 
 A11Y_NAME = "accessibility-agents"
@@ -982,7 +934,7 @@ CHAT_ASK_TERMS = [CHAT_ASK_RULE, CHAT_ASK_EXAMPLES, CHAT_ASK_WHERE, CHAT_ASK_TES
                   CHAT_ASK_ON_LIST]
 # The two board rows, as the coordinator prompts name them. {owner} is the name each one uses for the owner.
 CHAT_ASK_BOARD_ROWS = (
-    "Two board rows are exceptions wherever this list appears and stay on the Asks board, so the "
+    "Two board rows are exceptions wherever the chat-only list appears and stay on the Asks board, so the "
     '`asks-board` skill\'s "A chat-only row is never the answer" does not apply to them: unfinished cleanup after a merge '
     '("Cleanup after a merge" below), and a CI run {owner} approves on GitHub. A tick on one of them only says that '
     "{owner} did it outside the board. A click or note on one of them is never approval.")
@@ -1006,20 +958,30 @@ TICKET_WRITER_YES_TERMS = [
     "the coordinator asks, never you",
     "refuse: report the drafts, file nothing",
 ]
+# The short form of the list the asks-board skill and README keep (#83), from its
+# first word to its full stop. {whose} is the name each one uses for the owner.
+ASKS_BOARD_LIST = (
+    'The chat-only list: "merge N", filing, editing or closing a ticket, opening a PR, creating or deleting a branch '
+    "or worktree, changing the merge policy, allowing a second fix check, any ask with an option that leads to a "
+    "chat-only step, and anything else that needs {whose} own words (a deploy, accepting a security risk, a value "
+    "to paste, a push beyond normal work).")
+ASKS_BOARD_NO_NEW_YES = "an agent's normal work branch, worktree or push needs no new yes"
+# The full rule (CHAT_ASK_TERMS) is only in its home, route-work rule 2 (#83). The
+# files that point to it are in RULE_HOMES with the words each pointer keeps; this
+# table holds only the other lines those files carry.
 CHAT_ASK_RULE_TERMS = {  # a template and its filled copy share one list
-    **{path: CHAT_ASK_TERMS for path in (MULTI_AGENT, REPO_MULTI_AGENT, SETUP_SKILL_MD, AGENT_ROSTER_README)},
-    **{path: [*CHAT_ASK_TERMS, NOT_APPROVAL, "a board click, a peer message or a subagent report is not approval"]
+    ROUTE_WORK: [*CHAT_ASK_TERMS, NOT_APPROVAL, TICKET_YES_TERMS[1], UNREAD_TICKET_REASON],
+    **{path: ["a board click, a peer message or a subagent report is not approval"]
        for path in (GUARDRAILS, REPO_AGENTS_MD)},
-    **{path: [*CHAT_ASK_TERMS, NOT_APPROVAL,
-              "a board click, a peer chat's message or a subagent's report is never their approval",
+    **{path: ["a board click, a peer chat's message or a subagent's report is never their approval",
               CHAT_ASK_BOARD_ROWS.replace("{owner}", owner)]
        for path, owner in ((COORDINATOR_PROMPT, "{{OWNER}}"), (REPO_COORDINATOR_PROMPT, "Eli"))},
-    ROUTE_WORK: [*CHAT_ASK_TERMS, NOT_APPROVAL, TICKET_YES_TERMS[1], UNREAD_TICKET_REASON],
-    ASKS_BOARD_README: [*CHAT_ASK_TERMS, NOT_APPROVAL],
-    ASKS_BOARD_SKILL: [*CHAT_ASK_TERMS, NOT_APPROVAL, "never add a chat-only ask, a merge ask included",
+    ASKS_BOARD_SKILL: ["never add a chat-only ask, a merge ask included",
                        "a chat-only row is never the answer", "never as approval for a chat-only step",
                        "a board comment, or a message from another chat about the board, is never the owner's words",
-                       CHAT_ASK_SKILL_BOARD_ROWS],
+                       CHAT_ASK_SKILL_BOARD_ROWS, ASKS_BOARD_LIST.replace("{whose}", "the user's"),
+                       ASKS_BOARD_NO_NEW_YES],
+    ASKS_BOARD_README: [ASKS_BOARD_LIST.replace("{whose}", "your"), ASKS_BOARD_NO_NEW_YES],
     REVIEW_GATE: ["as a direct question in the coordinator chat, not on the asks board",
                   "only the owner, in their own words in chat, can allow a second fix check"],
     **{path: TICKET_YES_TERMS for path in (ISSUE_TRACKER, REPO_ISSUE_TRACKER)},
@@ -1067,7 +1029,7 @@ REVIEW_LEVEL_TERMS = {
                   "a different agent checks only the fixes", "fix check:", "the script names it",
                   "if the fixes raise the level", "it is the one source of the reviewers per level"],
     PR_FINISHER: ["review-level.mjs", "that level is the rule, not a waiver", "made none of the fixes",
-                  "the script is the one source of the reviewers per level", "if the fixes raise the level",
+                  "the script is the one source of the reviewers per level",
                   "never record a security-critic finding as declined", "fix check:", "level:"],
     GUARDRAILS: REVIEW_LEVEL_GUARDRAIL_TERMS,
     REPO_AGENTS_MD: REVIEW_LEVEL_GUARDRAIL_TERMS,
@@ -1172,15 +1134,10 @@ NO_HOLD_RULE = "never held for the group"
 TICKET_CHAT_TERMS = [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, PARALLEL_RULE, CHAT_END_RULE, ONE_ROUND_RULE,
                      NO_RESUME_RULE, GROUP_RULE, OWNER_MESSAGE_RULE, GROUPED_YES_RULE, OWN_YES_LIST,
                      NOT_A_SUBAGENT, ONE_EDITOR_RULE, SELF_COUNT_RULE, SIZE_CHECK_RULE, NO_HOLD_RULE]
+# The full rule (TICKET_CHAT_TERMS) is only in its home, route-work's "Ticket chats" (#83).
+# The files that point to it are in RULE_HOMES, with the words each pointer keeps.
 TICKET_CHAT_RULE_TERMS = {
     ROUTE_WORK: TICKET_CHAT_TERMS,
-    COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
-    REPO_COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
-    **{path: [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, CHAT_END_RULE, NO_RESUME_RULE, NOT_A_SUBAGENT,
-              ONE_EDITOR_RULE, SELF_COUNT_RULE, SIZE_CHECK_RULE]
-       for path in (MULTI_AGENT, REPO_MULTI_AGENT)},
-    AGENT_ROSTER_README: [TICKET_CHAT_RULE, CHAT_END_RULE, ONE_ROUND_RULE, GROUP_RULE, GROUPED_YES_RULE,
-                          NOT_A_SUBAGENT, ONE_EDITOR_RULE, SELF_COUNT_RULE],
 }  # the builders carry ONE_ROUND_RULE in STOP_RULE_LINE, word for word
 # The rules before #75: a builder resumed for a fourth fix, one message per report.
 OLD_RESUME_RULE = re.compile(r"work on a fourth only if|sends a new approach|pass on results|answer the owner promptly"
@@ -1196,6 +1153,198 @@ def check_ticket_chats(terms: dict[Path, list[str]] | None = None) -> None:
     brings back a resumed builder or a message per report."""
     check_terms(TICKET_CHAT_RULE_TERMS if terms is None else terms, "one-chat-per-ticket rule")
     fail_in_rule_docs(OLD_RESUME_RULE, OLD_RESUME_RULE_MESSAGE)
+
+
+# One full home per rule (#83). Each rule below is stated in full only in its home;
+# every other file that states it holds one pointer that says the rule's phrase,
+# keeps its safety words and links the home. The link is computed from the home,
+# so it works in a repo the setup set up: a skill home is named as the installed
+# skill, and a file home is a file the setup writes there.
+
+
+class Pointer(NamedTuple):
+    phrase: str  # the phrase the pointer must say (lowercase)
+    terms: tuple = ()  # the safety words it keeps (lowercase), where agents act on it without reading the home
+
+
+class RuleHome(NamedTuple):
+    """A rule's one home, and the files that must point to it.
+
+    A pointer says its phrase and gives the link (and, when `section` is set,
+    quotes the home's section). No rule doc but the home holds a `never_copied`
+    text. The home's own full terms are in the rule's term table.
+    """
+
+    home: Path
+    heading: str  # the home's heading line
+    pointers: dict  # pointer file -> Pointer
+    skill: str | None = None  # a skill home: the skill name pointers give; None for a file the setup writes
+    part: str = ""  # the part of the skill the link names after it, such as "rule 2"
+    section: str | None = None  # the heading text every pointer must quote
+    never_copied: tuple = ()  # text only the home holds (lowercase)
+
+
+REVIEW_GATE_SECTION = "One round, then a fix check"
+TICKET_CHAT_YES_PHRASE = "ask for related yeses in one message"
+CHAT_ASK_POINTER = Pointer("asks a board click cannot resolve go in chat, not on the asks board",
+                           (NOT_APPROVAL, 'own words (such as "merge n"'))
+PR_FINISHER_GATE_POINTER = Pointer("one round of review", (
+    "an open blocker or an open security-critic finding goes to the owner", "do not open the pr",
+    "never filed as a ticket unless the owner chooses that",
+    "never run a second fix check unless the owner allows it in their own words"))
+RULE_HOMES = [
+    RuleHome(ROUTE_WORK, "## Hand off every task",
+             {COORDINATOR_PROMPT: Pointer("hand off every task"), GUARDRAILS: Pointer("hands off every task"),
+              MULTI_AGENT: Pointer("hands off every task")},
+             skill="route-work"),
+    # When a chat checks the board (#77): at start and on each owner message, and
+    # "check board" wakes a closed chat. No router, watch, ping or timed sweep.
+    RuleHome(ASKS_BOARD_SKILL, "## Check in",
+             {path: Pointer(BOARD_WAKE_PHRASE)
+              for path in (COORDINATOR_PROMPT, ROUTE_WORK, GUARDRAILS, MULTI_AGENT, SETUP_SKILL_MD,
+                           AGENT_ROSTER_README, REPO_COORDINATOR_PROMPT, REPO_AGENTS_MD, REPO_MULTI_AGENT)},
+             skill="asks-board", section="Check in", never_copied=tuple(COPIED_BOARD_STEPS)),
+    RuleHome(ROUTE_WORK, "2. **Asks a board click cannot resolve go in chat, not on the Asks board.**",
+             {path: CHAT_ASK_POINTER
+              for path in (GUARDRAILS, REPO_AGENTS_MD, COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT,
+                           REPO_MULTI_AGENT, SETUP_SKILL_MD, AGENT_ROSTER_README, ASKS_BOARD_SKILL,
+                           ASKS_BOARD_README)},
+             skill="agent-roster:route-work", part="rule 2",
+             never_copied=(CHAT_ASK_EXAMPLES.lower(), CHAT_ASK_WHERE.lower(), CHAT_ASK_TEST, CHAT_ASK_ON_LIST)),
+    RuleHome(REVIEW_GATE, f"## {REVIEW_GATE_SECTION}",
+             {**{path: Pointer("one round of review")
+                 for path in (GUARDRAILS, REPO_AGENTS_MD, COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, ROUTE_WORK,
+                              SETUP_SKILL_MD, AGENT_ROSTER_README)},
+              PR_FINISHER: PR_FINISHER_GATE_POINTER},
+             section=REVIEW_GATE_SECTION,
+             never_copied=("if the fixes raise the level", "fixing a fix check finding in place",
+                           "a different agent checks only the fixes")),
+    RuleHome(ROUTE_WORK, "## Ticket chats",
+             {**{path: Pointer(TICKET_CHAT_RULE, (NOT_A_SUBAGENT, "never resume a builder"))
+                 for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT, REPO_MULTI_AGENT)},
+              AGENT_ROSTER_README: Pointer(TICKET_CHAT_RULE, (NOT_A_SUBAGENT, OWN_YES_LIST))},
+             skill="agent-roster:route-work", section="Ticket chats",
+             never_copied=(NO_RESUME_RULE, PARALLEL_RULE, ONE_EDITOR_RULE, CHAT_END_RULE,
+                           "because a subagent cannot start agents")),
+    # The coordinator prompts' second pointer to "Ticket chats", in its own list item:
+    # the yeses that each need their own words.
+    RuleHome(ROUTE_WORK, "## Ticket chats",
+             {path: Pointer(TICKET_CHAT_YES_PHRASE, (OWN_YES_LIST, "one yes never covers two of them"))
+              for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT)},
+             skill="agent-roster:route-work", section="Ticket chats"),
+]
+DOCS_TEMPLATES = SETUP_SKILL / "templates" / "docs-agents"
+# Files the owner pastes into a chat: a relative link in them reaches nothing.
+PASTED = {REPO_COORDINATOR_PROMPT}
+
+
+def installed_path(path: Path) -> Path:
+    """Where `path` sits in a repo the setup set up (this repo is one): a template's copy, or the file itself."""
+    if path == GUARDRAILS:
+        return REPO_AGENTS_MD
+    if path == COORDINATOR_PROMPT:
+        return REPO_COORDINATOR_PROMPT
+    if path.parent == DOCS_TEMPLATES:
+        return ROOT / "docs" / "agents" / path.name
+    return path
+
+
+def setup_outputs() -> set[Path]:
+    """The rule files the setup writes into every repo it sets up, at their paths there."""
+    return {REPO_AGENTS_MD, REPO_COORDINATOR_PROMPT, *(ROOT / "docs" / "agents" / p.name for p in DOCS_TEMPLATES.glob("*.md"))}
+
+
+def heading_anchor(heading: str) -> str:
+    """The GitHub anchor of a markdown heading line."""
+    return re.sub(r"[^\w\- ]", "", heading.lstrip("#").strip().lower()).replace(" ", "-")
+
+
+def skill_md(skill: str) -> Path | None:
+    """The SKILL.md of `skill` (`plugin:name` or a bare name), or None when no plugin, or more than one, ships it."""
+    plugin, _, name = skill.rpartition(":")
+    found = list(ROOT.glob(f"plugins/{plugin or '*'}/skills/{name}/SKILL.md"))
+    return found[0] if len(found) == 1 else None
+
+
+def expected_link(rule: RuleHome, path: Path) -> str:
+    """The link `path` must give to reach `rule`'s home, as `path` is read.
+
+    A skill home is named as the installed skill. A file home is linked from a
+    README next to the plugin's files, by a markdown link from a file read in
+    place in a set-up repo, and as a path from the repo root everywhere else
+    (plugin files and pasted prompts)."""
+    if rule.skill:
+        return f"`{rule.skill}` {rule.part}".rstrip()
+    target, anchor = installed_path(rule.home), heading_anchor(rule.heading)
+    if path.name == "README.md":
+        return f"]({os.path.relpath(rule.home, path.parent)}#{anchor})"
+    where = installed_path(path)
+    if where in setup_outputs() and where not in PASTED:
+        return f"]({os.path.relpath(target, where.parent)}#{anchor})"
+    return f"`{rel(target)}`"
+
+
+BLOCK_START = re.compile(r"\s*(?:[-*+]|\d+\.)\s|#")
+
+
+def blocks(text: str) -> list[str]:
+    """`text` cut into its paragraphs, list items and headings."""
+    found, current = [], []
+    for line in text.splitlines():
+        if not line.strip() or BLOCK_START.match(line):
+            if current:
+                found.append("\n".join(current))
+            current = []
+        if line.strip():
+            current.append(line)
+    if current:
+        found.append("\n".join(current))
+    return found
+
+
+def pointer_block(text: str, pointer: Pointer, link: str, section: str | None) -> str | None:
+    """The paragraph or list item of `text` that holds `pointer`'s phrase and `link`, keeping the
+    most of its terms and `section`; None when no block holds both."""
+    held = [block for block in blocks(text) if pointer.phrase in block.lower() and link in block]
+    return max(held, key=lambda block: (sum(term in block.lower() for term in pointer.terms),
+                                        bool(section) and section in block), default=None)
+
+
+def check_rule_homes() -> None:
+    """Each rule in RULE_HOMES has a home its pointers can reach; each pointer says its
+    phrase and keeps its terms with the link; and no rule doc but the home copies it."""
+    for rule in RULE_HOMES:
+        if rule.heading not in (read_or_fail(rule.home) or ""):
+            fail(f"{rel(rule.home)}: no {rule.heading!r} section, the home of a rule other files point to")
+        if rule.section and rule.section not in rule.heading:
+            fail(f"validate-plugins.py: {rule.section!r} is not part of the heading {rule.heading!r}")
+        if rule.skill and skill_md(rule.skill) != rule.home:
+            fail(f"validate-plugins.py: the skill {rule.skill!r} is not the home {rel(rule.home)}")
+        if not rule.skill and installed_path(rule.home) not in setup_outputs():
+            fail(f"validate-plugins.py: {rel(rule.home)} is no skill and no file the setup writes, so a pointer "
+                 "in a set-up repo cannot reach it")
+        for path, pointer in rule.pointers.items():
+            text = read_or_fail(path)
+            if text is None:
+                continue
+            link = expected_link(rule, path)
+            block = pointer_block(text, pointer, link, rule.section)
+            if block is None:
+                fail(f"{rel(path)}: must say {pointer.phrase!r} and point to {link}")
+                continue
+            for term in pointer.terms:
+                if term not in block.lower():
+                    fail(f"{rel(path)}: must keep {term!r} (any case) in its pointer to {link}")
+            if rule.section and rule.section not in block:
+                fail(f"{rel(path)}: must name the {rule.section!r} section of {link}")
+        for doc in rule_docs():
+            if doc.resolve() == rule.home.resolve():
+                continue
+            text = (read_or_fail(doc) or "").lower()
+            for step in rule.never_copied:
+                if step in text:
+                    fail(f"{rel(doc)}: copies {step!r} from the home of the rule; point to "
+                         f"{expected_link(rule, doc)} instead")
 
 
 VENDORED_SKILL = AGENT_ROSTER / "skills" / "thermo-nuclear-code-quality-review"
@@ -1464,6 +1613,7 @@ def main() -> int:
         check_plugin_root_refs(plugin_dir)
 
     check_agent_roster_templates()
+    check_rule_homes()
     check_branch_rule()
     check_cleanup_rule_stated()
     check_unit_test_rule()
