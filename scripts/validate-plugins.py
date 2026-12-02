@@ -1125,6 +1125,29 @@ def check_status_scripts_and_models() -> None:
             fail(f"{rel(link)}: must be a link to {rel(target)}")
 
 
+# Merge and cleanup check scripts (#79): this repo links them and their
+# self-check, as the setup copies them; the setup copies all three; and both
+# coordinator prompts call them. run_self_checks runs check-merge-scripts.mjs.
+MERGE_SCRIPTS = ("merge-check.mjs", "cleanup-check.mjs", "check-merge-scripts.mjs")
+REPO_MERGE_SCRIPT_LINKS = {ROOT / "scripts" / name: SETUP_SKILL / "scripts" / name for name in MERGE_SCRIPTS}
+MERGE_SCRIPT_PROMPT_TERMS = ["node scripts/merge-check.mjs --pr n --sha <sha> --worktree '<wt>' --repo",
+                             "node scripts/cleanup-check.mjs --pr n --branch '<branch>' --worktree '<wt>' --repo",
+                             "--resume d<n>"]
+MERGE_SCRIPT_TERMS = {
+    COORDINATOR_PROMPT: MERGE_SCRIPT_PROMPT_TERMS,
+    REPO_COORDINATOR_PROMPT: MERGE_SCRIPT_PROMPT_TERMS,
+    SETUP_SKILL_MD: [f"`{name}`" for name in MERGE_SCRIPTS] + ["`node scripts/check-merge-scripts.mjs`"],
+}
+
+
+def check_merge_scripts() -> None:
+    check_terms(MERGE_SCRIPT_TERMS, "merge and cleanup check scripts")
+    for link, target in REPO_MERGE_SCRIPT_LINKS.items():
+        read_or_fail(target)
+        if not link.is_symlink() or link.resolve() != target.resolve():
+            fail(f"{rel(link)}: must be a link to {rel(target)}")
+
+
 # One chat per ticket (#75): the coordinator starts and tracks one Opus chat per
 # ticket and does not build; a builder does one round; a chat acts once per
 # group of reports; related yeses go in one message, but four asks still need
@@ -1453,6 +1476,7 @@ def main() -> int:
     check_board_router_retired()
     check_review_levels()
     check_status_scripts_and_models()
+    check_merge_scripts()
     check_ticket_chats()
     check_vendored_thermonuclear()
     check_accessibility_agents(agents)

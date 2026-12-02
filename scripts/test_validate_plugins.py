@@ -453,6 +453,7 @@ class RepoChecks(unittest.TestCase):
         ("no Board Router, pings or chatWaiting", vp.check_board_router_retired),
         ("review level rule", vp.check_review_levels),
         ("status scripts and model rule", vp.check_status_scripts_and_models),
+        ("merge and cleanup check scripts", vp.check_merge_scripts),
         ("one-chat-per-ticket rule", vp.check_ticket_chats),
         ("accessibility-agents rules", lambda: vp.check_accessibility_agents(vp.load_agents())),
     ]
@@ -462,6 +463,20 @@ class RepoChecks(unittest.TestCase):
             with self.subTest(label), mock.patch.object(vp, "problems", []):
                 check()
                 self.assertEqual(vp.problems, [])
+
+
+class MergeScriptLinks(unittest.TestCase):
+    """Each repo copy of a merge script must be a link to the setup skill's file."""
+
+    def test_copy_that_is_not_a_link_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "merge-check.mjs"
+            copy.write_text("")
+            links = {copy: vp.SETUP_SKILL / "scripts" / "merge-check.mjs"}
+            with mock.patch.multiple(vp, problems=[], REPO_MERGE_SCRIPT_LINKS=links, MERGE_SCRIPT_TERMS={},
+                                     rel=lambda path: path):
+                vp.check_merge_scripts()
+                self.assertEqual(vp.problems, [f"{copy}: must be a link to {links[copy]}"])
 
 
 ROSTER_AGENT_NAMES = {p.stem for p in (vp.AGENT_ROSTER / "agents").glob("*.md")}
