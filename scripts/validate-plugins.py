@@ -561,7 +561,7 @@ BRANCH_RULE_LINE = ("- Never force push. Keep one branch and one PR. Catch up wi
 # filled copy share one list.
 GUARDRAIL_TERMS = ["keep one branch and one pr", "never force push", "git merge origin/main"]
 CLEAN_MERGE_CHECK = "git show --remerge-diff --format= <merge>"
-COORDINATOR_TERMS = ["catch up on the same branch", "git log --merges --format=%h origin/main..origin/<branch>",
+COORDINATOR_TERMS = ["catch up on the same branch", "git log --merges --format=%h origin/main..<sha>",
                      "merges reviewed:"]
 BRANCH_RULE_TERMS = {
     GUARDRAILS: GUARDRAIL_TERMS,

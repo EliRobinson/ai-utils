@@ -247,7 +247,7 @@ When the owner asks, in their own words in this chat, to change the merge policy
 - [ ] With `mcp`, tracker copies written only by `tracker-copies.mjs write`, after the owner said yes to its plan, and `tracker-copies.mjs check` passes
 - [ ] Registry and status folder exist; ticket filed in the configured tool and row added before the worktree (option A)
 - [ ] Branch named `<username>/<ticket>/agentic-workflow`
-- [ ] Ten script files in `scripts/`, all four self-checks passed before wiring
+- [ ] Thirteen script files in `scripts/`, all five self-checks passed before wiring
 - [ ] Hooks merged into `.claude/settings.json` after a yes, nothing else changed
 - [ ] Every reviewer agent in `.claude/agents/`, none on Fable
 - [ ] `docs/agents/` git-workflow, review-gate, multi-agent, issue-tracker and coordinator-prompt; with another tool, none of them files tickets with `gh issue`
