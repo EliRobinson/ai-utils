@@ -37,11 +37,15 @@ const lone = path.join(tmp, "lone");
 const noLevel = path.join(tmp, "nolevel");
 // The worktree's branch, and a PR head sha, for the cleanup cases.
 const BRANCH = "task";
+const MANIFEST = ".claude-plugin/plugin.json";
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 const named = path.join(tmp, "named");
 try {
   fs.mkdirSync(path.join(main, "scripts"), { recursive: true });
   for (const file of Object.values(FILES)) fs.copyFileSync(path.join(source, file), path.join(main, "scripts", file));
+  // A plugin manifest, so the bump and manifest branches change it.
+  fs.mkdirSync(path.join(main, ".claude-plugin"));
+  fs.writeFileSync(path.join(main, MANIFEST), '{ "name": "x", "version": "1.0.0" }\n');
   git(main, "init", "-q", "-b", "main");
   git(main, "add", "-A");
   git(main, "commit", "-qm", "init");
@@ -50,7 +54,8 @@ try {
   // is empty: review-level.mjs gives Normal. Each LEVEL_BRANCHES branch adds
   // one file, for a known level.
   const LEVEL_BRANCHES = { small: ["docs/notes.md", "one\ntwo\n"], risky: [".github/ci.yml", "on: push\n"],
-    ui: ["web/app.css", "a { color: red; }\n"] };
+    ui: ["web/app.css", "a { color: red; }\n"], bump: [MANIFEST, '{ "name": "x", "version": "1.1.0" }\n'],
+    manifest: [MANIFEST, '{ "name": "y", "version": "1.0.0" }\n'] };
   const scratch = path.join(tmp, "levels");
   git(main, "worktree", "add", "-q", "--detach", scratch);
   for (const [name, [file, text]] of Object.entries(LEVEL_BRANCHES)) {
@@ -131,9 +136,13 @@ try {
     "## Review", "", `Level: ${level}`, fixCheck, "", "| Reviewer | Model | Findings | Disposition |", "| --- | --- | --- | --- |",
     ...Object.keys(AGENTS).map((name) => `| ${name} | ${models[name] ?? "not needed"} | 0 | none |`), "",
   ].join("\n");
-  const SMALL = { Thermonuclear: "Sonnet" };
-  const RISKY = { Thermonuclear: "Opus", "Copy critic": "Sonnet", "Security critic": "Opus", "Correctness critic": "Opus" };
-  const UI = { Thermonuclear: "Opus", "Copy critic": "Sonnet", "Design critic": "Opus", "Accessibility critic": "Sonnet" };
+  const SMALL = { "Spec critic": "Sonnet" };
+  const RISKY = { Thermonuclear: "Opus", "Spec critic": "Opus", "Copy critic": "Sonnet", "Security critic": "Opus",
+    "Correctness critic": "Opus" };
+  const UI = { "Spec critic": "Opus", "Correctness critic": "Opus", "Copy critic": "Sonnet", "Design critic": "Opus",
+    "Accessibility critic": "Sonnet" };
+  // A code change: the spec, correctness and copy critics.
+  const CODE = { "Spec critic": "Opus", "Correctness critic": "Opus", "Copy critic": "Sonnet" };
   const FIXED_BY = "Fix check: correctness-critic, Sonnet, 0 findings";
   fs.writeFileSync(path.join(tree, "good.md"), good);
   fs.writeFileSync(path.join(tree, "fable.md"), fable);
@@ -284,10 +293,12 @@ try {
       ["an old record with Rounds and no Level", good.replace("Level: Normal", "Rounds: 1"), null, "no `Level: Normal` line"],
       ["Small on a Small head", recordAt("Small", SMALL), "small"],
       ["Small on a Normal head", recordAt("Small", SMALL), null, "but review-level.mjs gives Normal"],
-      ["Small with Thermonuclear on Haiku", recordAt("Small", { Thermonuclear: "Haiku" }), "small", "Thermonuclear ran on Haiku"],
-      ["Small with Thermonuclear not needed", recordAt("Small", { "Spec critic": "Sonnet" }), "small", "Thermonuclear says not needed"],
+      ["Small with the spec critic on Haiku", recordAt("Small", { "Spec critic": "Haiku" }), "small", "Spec critic ran on Haiku"],
+      ["Small with the spec critic not needed", recordAt("Small", { Thermonuclear: "Sonnet" }), "small", "Spec critic says not needed"],
       ["Risky on a Risky head", recordAt("Risky", RISKY), "risky"],
       ["Risky without the security critic", recordAt("Risky", { ...RISKY, "Security critic": "not needed" }), "risky", "Security critic says not needed"],
+      ["Risky without the spec critic", recordAt("Risky", { ...RISKY, "Spec critic": "not needed" }), "risky", "Spec critic says not needed"],
+      ["Risky without Thermonuclear", recordAt("Risky", { ...RISKY, Thermonuclear: "not needed" }), "risky", "Thermonuclear says not needed"],
       ["Risky without the correctness critic", recordAt("Risky", { ...RISKY, "Correctness critic": "not needed" }), "risky", "Correctness critic says not needed"],
       ["Risky with the correctness critic on Sonnet", recordAt("Risky", { ...RISKY, "Correctness critic": "Sonnet" }), "risky", "Correctness critic ran on Sonnet"],
       ["Risky with a Sonnet fix check", recordAt("Risky", RISKY, "Fix check: dry-critic, Sonnet, 0 findings"), "risky", "Fix check ran on Sonnet"],
@@ -296,9 +307,16 @@ try {
       ["UI without the design critic", recordAt("Normal", { ...UI, "Design critic": "not needed" }), "ui", "Design critic says not needed"],
       ["UI without the accessibility critic", recordAt("Normal", { ...UI, "Accessibility critic": "not needed" }), "ui", "Accessibility critic says not needed"],
       ["text without the copy critic", recordAt("Normal", { ...UI, "Copy critic": "not needed" }), "ui", "Copy critic says not needed"],
+      ["code without the correctness critic", recordAt("Normal", { ...UI, "Correctness critic": "not needed" }), "ui", "Correctness critic says not needed"],
+      // A manifest change that only bumps a version is Normal; any other is Risky.
+      ["a version bump at Normal", recordAt("Normal", CODE), "bump"],
+      ["a version bump called Risky", recordAt("Risky", RISKY), "bump", "but review-level.mjs gives Normal"],
+      ["another manifest change at Normal", recordAt("Normal", CODE), "manifest", "but review-level.mjs gives Risky"],
       // "not needed" only for a reviewer the level skips, with no findings.
-      ["a skipped reviewer not needed", good.replace("| Spec critic | Opus |", "| Spec critic | not needed |"), null],
-      ["Normal with Thermonuclear on Sonnet", good.replace("| Thermonuclear | Opus |", "| Thermonuclear | Sonnet |"), null, "Thermonuclear ran on Sonnet"],
+      ["a skipped reviewer not needed", good.replace("| DRY critic | Opus |", "| DRY critic | not needed |"), null],
+      ["Normal with the spec critic on Sonnet", good.replace("| Spec critic | Opus |", "| Spec critic | Sonnet |"), null, "Spec critic ran on Sonnet"],
+      ["Normal with Thermonuclear not needed", good.replace("| Thermonuclear | Opus | 1 | 1 fixed |", "| Thermonuclear | not needed | 0 | none |")
+        .replace("- Thermonuclear: a long function [fixed]\n", ""), null],
       ["a not needed reviewer with a finding", filedAs("#123").replace("| DRY critic | Opus |", "| DRY critic | not needed |"), null, "its row has Findings 0"],
       // The fix check: one, by a named agent on a named model, unless nothing was fixed.
       ["no Fix check line", good.replace(`${FIXED_BY}\n`, ""), null, "no `Fix check:` line"],

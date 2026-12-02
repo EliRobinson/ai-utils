@@ -23,8 +23,13 @@ export const SMALL_LINES = 50;
 const base = (p) => p.slice(p.lastIndexOf("/") + 1);
 const ext = (p) => (base(p).includes(".") ? base(p).slice(base(p).lastIndexOf(".") + 1) : "");
 
+// A plugin manifest folder. A change there is Risky unless it only bumps versions.
+const MANIFEST = (p) => /(^|\/)\.claude-plugin\//.test(p);
+const MANIFEST_CLASS = "plugin manifest";
+
 // Paths that make a PR Risky, each with the name the reasons give it.
 const SENSITIVE = [
+  [MANIFEST_CLASS, MANIFEST],
   ["hook script", (p) => /(^|\/)(\.husky|\.githooks|hooks)\//.test(p) || base(p).includes("hook")],
   ["review gate", (p) => base(p).startsWith("review-gate")],
   ["review level script", (p) => base(p).includes("review-level")],
@@ -34,7 +39,7 @@ const SENSITIVE = [
   ["auth", (p) => /auth|login|passw|credential|session|token|permission/.test(p)],
   ["secrets", (p) => /secret|(^|\/)\.env|\.pem$|\.key$|\.p12$|id_rsa|keystore/.test(p)],
   ["dependencies", (p) => DEPENDENCY_FILES.has(base(p)) || /^requirements.*\.txt$|\.gemspec$/.test(base(p))
-    || /(^|\/)(\.claude-plugin|node_modules|vendor)\//.test(p)],
+    || /(^|\/)(node_modules|vendor)\//.test(p)],
   ["CI", (p) => CI_FILES.has(base(p)) || base(p).startsWith("docker-compose")
     || /(^|\/)(\.circleci|\.buildkite|\.gitlab)\//.test(p)],
 ];
@@ -55,11 +60,11 @@ const UI_EXTS = new Set(["html", "htm", "css", "scss", "sass", "less", "styl", "
   "astro", "erb", "hbs", "ejs", "njk", "liquid", "twig", "xib", "storyboard", "xaml", "svg", "png", "jpg", "jpeg",
   "gif", "webp", "ico"]);
 
-// What one path is: { sensitive: name or null, agentRule, doc, test, ui }.
+// What one path is: { sensitive: every sensitive class it is in, agentRule, doc, test, ui }.
 export function classifyPath(path) {
   const p = path.toLowerCase();
   return {
-    sensitive: SENSITIVE.find(([, test]) => test(p))?.[0] ?? null,
+    sensitive: SENSITIVE.filter(([, test]) => test(p)).map(([name]) => name),
     agentRule: AGENT_RULE(p),
     doc: DOC_EXTS.has(ext(p)),
     test: TEST(p),
@@ -78,10 +83,37 @@ export function parseNumstat(text) {
   });
 }
 
+// True only when a manifest's text before and after differs in nothing but
+// release versions: plugin.json's own "version", and marketplace.json's
+// top-level, metadata and plugin entry "version". A dependency's version,
+// an added or deleted file, or text that is not JSON is never version-only.
+export function versionOnly(path, before, after) {
+  const name = base(path.toLowerCase());
+  if (typeof before !== "string" || typeof after !== "string") return false;
+  if (name !== "plugin.json" && name !== "marketplace.json") return false;
+  const strip = (text) => {
+    const json = JSON.parse(text);
+    if (json === null || typeof json !== "object" || Array.isArray(json)) throw new Error("not an object");
+    delete json.version;
+    if (name === "marketplace.json") {
+      if (json.metadata && typeof json.metadata === "object") delete json.metadata.version;
+      if (!Array.isArray(json.plugins)) throw new Error("no plugins list");
+      for (const entry of json.plugins) if (entry && typeof entry === "object") delete entry.version;
+    }
+    return JSON.stringify(json);
+  };
+  try {
+    return strip(before) === strip(after);
+  } catch {
+    return false;
+  }
+}
+
 // The level for a numstat diff: { level, reasons, required, fixCheck }.
 // required maps each reviewer the level needs to the weakest model it may run on;
-// fixCheck is the weakest model for the fix check.
-export function levelOf(numstat) {
+// fixCheck is the weakest model for the fix check. bumps holds the manifest
+// paths whose change versionOnly() found to be a version bump only.
+export function levelOf(numstat, bumps = new Set()) {
   const entries = parseNumstat(numstat);
   const reasons = [];
   let rank = 0;
@@ -92,6 +124,7 @@ export function levelOf(numstat) {
   if (entries.length === 0) atLeast("Normal", "the diff is empty, so the script is unsure");
   let total = 0;
   let text = false;
+  let code = false;
   let ui = false;
   for (const entry of entries) {
     if (entry.unreadable !== undefined) {
@@ -99,44 +132,69 @@ export function levelOf(numstat) {
       continue;
     }
     const kind = classifyPath(entry.path);
-    if (kind.sensitive) atLeast("Risky", `${entry.path} is a sensitive path (${kind.sensitive})`);
+    const bumpOnly = bumps.has(entry.path) && kind.sensitive.length === 1 && kind.sensitive[0] === MANIFEST_CLASS;
+    if (bumpOnly) atLeast("Normal", `${entry.path} only bumps a version`);
+    else if (kind.sensitive.length) atLeast("Risky", `${entry.path} is a sensitive path (${kind.sensitive.join(", ")})`);
     if (kind.agentRule) atLeast("Normal", `${entry.path} is an agent rule`);
     if (!kind.doc && !kind.test) atLeast("Normal", `${entry.path} is not docs or tests`);
     if (entry.lines === null) atLeast("Normal", `${entry.path} is binary, so its lines cannot be counted`);
     else total += entry.lines;
     text ||= !kind.test;
+    code ||= !kind.doc;
     ui ||= kind.ui;
   }
   if (total >= SMALL_LINES) atLeast("Normal", `${total} changed lines, ${SMALL_LINES} or more`);
   const level = LEVELS[rank];
-  return { level, reasons, ...reviewersFor(level, { text, ui }) };
+  return { level, reasons, ...reviewersFor(level, { text, code, ui }) };
 }
 
 // The reviewers a level needs, with the weakest model each may run on.
-// Copy needs user-facing text (any file but a test); design and accessibility need UI.
-export function reviewersFor(level, { text, ui }) {
-  if (level === "Small") return { required: { Thermonuclear: "Sonnet" }, fixCheck: "Sonnet" };
-  const required = { Thermonuclear: "Opus" };
+// The spec critic is the main reviewer. Correctness needs a code or test file
+// (any file but docs); copy needs user-facing text (any file but a test);
+// design and accessibility need UI. Risky needs its full set whatever changed.
+export function reviewersFor(level, { text, code, ui }) {
+  if (level === "Small") return { required: { "Spec critic": "Sonnet" }, fixCheck: "Sonnet" };
+  const required = { "Spec critic": "Opus" };
+  if (code) required["Correctness critic"] = "Opus";
   if (text) required["Copy critic"] = "Sonnet";
   if (ui) Object.assign(required, { "Design critic": "Sonnet", "Accessibility critic": "Sonnet" });
-  if (level === "Risky") Object.assign(required, { "Security critic": "Opus", "Correctness critic": "Opus" });
+  if (level === "Risky") {
+    Object.assign(required, { Thermonuclear: "Opus", "Security critic": "Opus", "Correctness critic": "Opus" });
+  }
   return { required, fixCheck: level === "Risky" ? "Opus" : "Sonnet" };
 }
+
+const gitText = (cwd, args) => execFileSync("git", ["-C", cwd, ...args], {
+  encoding: "utf8",
+  timeout: 15000,
+  stdio: ["ignore", "pipe", "pipe"],
+  maxBuffer: 64 * 1024 * 1024,
+});
+// A file's text at a commit, or null when git cannot give it (added or deleted).
+const textAt = (cwd, commit, path) => {
+  try {
+    return gitText(cwd, ["show", `${commit}:${path}`]);
+  } catch {
+    return null;
+  }
+};
 
 // The level of head against base, read with git in cwd. Throws when git fails.
 export function headLevel(cwd, head = "HEAD", baseRef = "origin/main") {
   let numstat;
+  let fork;
   try {
-    numstat = execFileSync("git", ["-C", cwd, "diff", "--numstat", "--no-renames", "-z", `${baseRef}...${head}`], {
-      encoding: "utf8",
-      timeout: 15000,
-      stdio: ["ignore", "pipe", "pipe"],
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    numstat = gitText(cwd, ["diff", "--numstat", "--no-renames", "-z", `${baseRef}...${head}`]);
+    fork = gitText(cwd, ["merge-base", baseRef, head]).trim();
   } catch (error) {
     throw new Error(`cannot read the diff ${baseRef}...${head} for the review level (fetch it first): ${String(error.stderr ?? error.message).trim()}`);
   }
-  return levelOf(numstat);
+  // The three-dot diff is from the merge base, so compare the manifests there.
+  const bumps = new Set(parseNumstat(numstat)
+    .filter((e) => e.path && MANIFEST(e.path.toLowerCase()))
+    .filter((e) => versionOnly(e.path, textAt(cwd, fork, e.path), textAt(cwd, head, e.path)))
+    .map((e) => e.path));
+  return levelOf(numstat, bumps);
 }
 
 function main(args) {

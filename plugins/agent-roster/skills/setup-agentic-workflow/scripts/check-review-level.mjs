@@ -6,7 +6,7 @@
 // Exit 0 when every case passes. Pure: reads no repo. Installed by the
 // setup-agentic-workflow skill.
 
-import { levelOf } from "./review-level.mjs";
+import { levelOf, versionOnly } from "./review-level.mjs";
 
 // A numstat line: lines added, lines deleted, path.
 const stat = (path, added = 1, deleted = 0) => `${added}\t${deleted}\t${path}`;
@@ -48,6 +48,7 @@ const CASES = [
     ["dependencies", "package-lock.json"],
     ["python requirements", "requirements-dev.txt"],
     ["plugin manifest", ".claude-plugin/marketplace.json"],
+    ["plugin manifest that is not a bump", "plugins/p/.claude-plugin/plugin.json"],
     ["CI", ".gitlab-ci.yml"],
     ["container", "Dockerfile"],
   ].map(([what, p]) => [`${what} (${p}) is Risky`, diff(stat(p)), level, "Risky"]),
@@ -57,10 +58,15 @@ const CASES = [
   ["a binary docs file is Normal", diff("-\t-\tdocs/diagram.pdf"), level, "Normal"],
   ["a line it cannot read is Risky", diff("garbage"), level, "Risky"],
   ["NUL-separated numstat is read", `1\t0\tdocs/a.md\0`, level, "Small"],
-  // Reviewers per level.
-  ["Small needs Thermonuclear on Sonnet", diff(stat("README.md")), needs("Thermonuclear"), "Sonnet"],
+  // Reviewers per level: the spec critic is the main one.
+  ["Small needs the spec critic on Sonnet", diff(stat("README.md")), needs("Spec critic"), "Sonnet"],
+  ["Small needs no Thermonuclear", diff(stat("README.md")), needs("Thermonuclear"), "not needed"],
   ["Small needs no copy critic", diff(stat("README.md")), needs("Copy critic"), "not needed"],
-  ["Normal needs Thermonuclear on Opus", diff(stat("src/a.py")), needs("Thermonuclear"), "Opus"],
+  ["Normal needs the spec critic on Opus", diff(stat("src/a.py")), needs("Spec critic"), "Opus"],
+  ["Normal needs no Thermonuclear", diff(stat("src/a.py")), needs("Thermonuclear"), "not needed"],
+  ["Normal with code needs the correctness critic on Opus", diff(stat("src/a.py")), needs("Correctness critic"), "Opus"],
+  ["Normal with tests needs the correctness critic on Opus", diff(stat("tests/a.py", 60)), needs("Correctness critic"), "Opus"],
+  ["Normal with only docs needs no correctness critic", diff(stat("docs/agents/a.md")), needs("Correctness critic"), "not needed"],
   ["Normal with text needs the copy critic", diff(stat("src/a.py")), needs("Copy critic"), "Sonnet"],
   ["Normal with only tests needs no copy critic", diff(stat("tests/a.py", 60)), needs("Copy critic"), "not needed"],
   ["Normal without UI needs no design critic", diff(stat("src/a.py")), needs("Design critic"), "not needed"],
@@ -69,19 +75,59 @@ const CASES = [
   ["Normal needs no security critic", diff(stat("src/a.py")), needs("Security critic"), "not needed"],
   ["Risky needs the security critic on Opus", diff(stat("Dockerfile")), needs("Security critic"), "Opus"],
   ["Risky needs the correctness critic on Opus", diff(stat("Dockerfile")), needs("Correctness critic"), "Opus"],
-  ["Risky never needs the spec critic", diff(stat("Dockerfile")), needs("Spec critic"), "not needed"],
+  ["Risky needs the spec critic on Opus", diff(stat("Dockerfile")), needs("Spec critic"), "Opus"],
+  ["Risky needs Thermonuclear on Opus", diff(stat("Dockerfile")), needs("Thermonuclear"), "Opus"],
+  ["Risky with only docs still needs the correctness critic", diff(stat(".github/a.md")), needs("Correctness critic"), "Opus"],
+  ["Risky never needs the DRY critic", diff(stat("Dockerfile")), needs("DRY critic"), "not needed"],
   // The fix check.
   ["Small's fix check runs on Sonnet", diff(stat("README.md")), (r) => r.fixCheck, "Sonnet"],
   ["Normal's fix check runs on Sonnet", diff(stat("src/a.py")), (r) => r.fixCheck, "Sonnet"],
   ["Risky's fix check runs on Opus", diff(stat("Dockerfile")), (r) => r.fixCheck, "Opus"],
 ];
 
+// Version bumps in plugin manifests: [behaviour, path, before, after, version-only].
+const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const PLUGIN = { name: "p", version: "1.0.0", optionalDependencies: [{ name: "d", version: "=1.0.0" }] };
+const MARKET = { name: "m", metadata: { version: "2.0.0" }, plugins: [{ name: "p", source: "./p", version: "1.0.0" }] };
+const BUMPS = [
+  ["plugin.json version only", "p/.claude-plugin/plugin.json", json(PLUGIN), json({ ...PLUGIN, version: "1.1.0" }), true],
+  ["marketplace entry version only", ".claude-plugin/marketplace.json", json(MARKET),
+    json({ ...MARKET, plugins: [{ ...MARKET.plugins[0], version: "1.1.0" }] }), true],
+  ["marketplace metadata version only", ".claude-plugin/marketplace.json", json(MARKET),
+    json({ ...MARKET, metadata: { version: "2.1.0" } }), true],
+  ["version and description", "p/.claude-plugin/plugin.json", json(PLUGIN),
+    json({ ...PLUGIN, version: "1.1.0", description: "new" }), false],
+  ["a dependency's version", "p/.claude-plugin/plugin.json", json(PLUGIN),
+    json({ ...PLUGIN, optionalDependencies: [{ name: "d", version: "=2.0.0" }] }), false],
+  ["a marketplace source change", ".claude-plugin/marketplace.json", json(MARKET),
+    json({ ...MARKET, plugins: [{ ...MARKET.plugins[0], source: "./q" }] }), false],
+  ["an added file", "p/.claude-plugin/plugin.json", null, json(PLUGIN), false],
+  ["a deleted file", "p/.claude-plugin/plugin.json", json(PLUGIN), null, false],
+  ["text that is not JSON", "p/.claude-plugin/plugin.json", json(PLUGIN), "{ version: 2", false],
+  ["another manifest file", "p/.claude-plugin/hooks.json", "{}", "{}", false],
+];
+// levelOf with a path the bump check passed, or did not.
+const LEVEL_WITH_BUMP = [
+  ["a version-only manifest is Normal", diff(stat("p/.claude-plugin/plugin.json", 1, 1)), ["p/.claude-plugin/plugin.json"], "Normal"],
+  ["a manifest that is not a bump stays Risky", diff(stat("p/.claude-plugin/plugin.json", 1, 1)), [], "Risky"],
+  ["a bump next to another sensitive path stays Risky", diff(stat("p/.claude-plugin/plugin.json", 1, 1), stat("Dockerfile")),
+    ["p/.claude-plugin/plugin.json"], "Risky"],
+  ["a bump does not clear a path in another sensitive class", diff(stat("p/.claude-plugin/settings.json", 1, 1)),
+    ["p/.claude-plugin/settings.json"], "Risky"],
+];
+
 let failed = 0;
-for (const [behaviour, numstat, read, expected] of CASES) {
-  const got = read(levelOf(numstat));
+const report = (behaviour, got, expected) => {
   const ok = got === expected;
   if (!ok) failed += 1;
   console.log(`${ok ? "ok  " : "FAIL"} ${behaviour}${ok ? "" : `: got ${got}, expected ${expected}`}`);
+};
+for (const [behaviour, file, before, after, expected] of BUMPS) report(behaviour, versionOnly(file, before, after), expected);
+for (const [behaviour, numstat, bumps, expected] of LEVEL_WITH_BUMP) report(behaviour, levelOf(numstat, new Set(bumps)).level, expected);
+for (const [behaviour, numstat, read, expected] of CASES) {
+  const got = read(levelOf(numstat));
+  report(behaviour, got, expected);
 }
-console.log(failed === 0 ? `\nAll ${CASES.length} cases pass.` : `\n${failed} of ${CASES.length} cases failed.`);
+const total = BUMPS.length + LEVEL_WITH_BUMP.length + CASES.length;
+console.log(failed === 0 ? `\nAll ${total} cases pass.` : `\n${failed} of ${total} cases failed.`);
 process.exitCode = failed === 0 ? 0 : 1;
