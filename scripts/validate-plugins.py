@@ -780,7 +780,7 @@ PUSH_CHECK_DOC_TERMS = [STAGING_RULE, PUSH_CHECK_RECOVERY, PUSH_REFSPEC_CHECK, P
                         f"{PUSH_CHECK_FETCH}\n{PUSH_CHECK_LOG}\n"]
 FILE_EDITING_RULE_TERMS = {
     PR_FINISHER: ["rerun a failed reviewer once", "this single rerun is a different rule from the stop rule",
-                  "each finding is one problem", "round 2 does not reset the count",
+                  "each finding is one problem", "the fix check does not reset the count",
                   "do not open the pr, even where", "after the last fix, rerun lint, typecheck and tests"],
     GIT_WORKFLOW: PUSH_CHECK_DOC_TERMS,
     REVIEW_GATE: ["stop rule"],
@@ -995,7 +995,7 @@ TICKET_YES_TERMS = ["in their own words in the coordinator chat. ask there, not 
 TICKET_WRITER_YES_TERMS = [
     *TICKET_YES_TERMS,
     "quoted in the brief",
-    "one standing yes: after round 2 of the review gate, `pr-finisher` files each open non-blocker finding as a ticket",
+    "one standing yes: after the review gate's fix check, `pr-finisher` files each open non-blocker finding as a ticket",
     "it is the only exception",
     "never an open security-critic finding; that goes to the owner",
     "the coordinator asks, never you",
@@ -1015,7 +1015,7 @@ CHAT_ASK_RULE_TERMS = {  # a template and its filled copy share one list
                        "a chat-only row is never the answer", "never as approval for a chat-only step",
                        CHAT_ASK_SKILL_BOARD_ROWS],
     REVIEW_GATE: ["as a direct question in the coordinator chat, not on the asks board",
-                  "only the owner, in their own words in chat, can allow a third round"],
+                  "only the owner, in their own words in chat, can allow a second fix check"],
     **{path: TICKET_YES_TERMS for path in (ISSUE_TRACKER, REPO_ISSUE_TRACKER)},
     TICKET_WRITER: TICKET_WRITER_YES_TERMS,
     REPO_CI_DOC: ["in the coordinator chat for a yes", "a board click is not a yes"],
@@ -1041,6 +1041,42 @@ def check_chat_asks(terms: dict[Path, list[str]] | None = None) -> None:
     check_terms(CHAT_ASK_RULE_TERMS if terms is None else terms, "rule for asks a board click cannot resolve")
     fail_in_rule_docs(OLD_BOARD_RULE, OLD_BOARD_RULE_MESSAGE)
     fail_in_rule_docs(MERGE_ON_BOARD, MERGE_ON_BOARD_MESSAGE)
+
+
+# Review levels (#71): review-level.mjs picks each PR's level from its diff, and
+# the level sets the reviewers; one round, then a fix check. The script and its
+# self-check ship next to the hook, and the files that state the rule keep it.
+REVIEW_LEVEL_SCRIPT = SETUP_SKILL / "scripts" / "review-level.mjs"
+REVIEW_LEVEL_CHECK = SETUP_SKILL / "scripts" / "check-review-level.mjs"
+REPO_REVIEW_LEVEL = ROOT / "scripts" / "review-level.mjs"  # this repo's link to the script
+REVIEW_LEVEL_GUARDRAIL_TERMS = ["scripts/review-level.mjs", "it is the rule, not a waiver",
+                                "have a different agent check the fixes", "then one fix check"]
+REVIEW_LEVEL_TERMS = {
+    REVIEW_GATE: ["## review levels", "## one round, then a fix check", "scripts/review-level.mjs",
+                  "the script's level is the rule, not a waiver", "agent rules make a pr at least normal",
+                  "sensitive paths make a pr risky", "when the script is unsure, it picks the higher level",
+                  "only a skipped reviewer may say `not needed`", "a security finding is never declined",
+                  "a different agent checks only the fixes", "fix check:"],
+    PR_FINISHER: ["review-level.mjs", "that level is the rule, not a waiver", "made none of the fixes",
+                  "never record a security-critic finding as declined", "fix check:", "level:"],
+    GUARDRAILS: REVIEW_LEVEL_GUARDRAIL_TERMS,
+    REPO_AGENTS_MD: REVIEW_LEVEL_GUARDRAIL_TERMS,
+    SETUP_SKILL_MD: ["`review-level.mjs`", "`check-review-level.mjs`"],
+}
+# The rule before #71: every reviewer on every PR, and up to two full rounds.
+OLD_ROUNDS_RULE = re.compile(r"at most two rounds|`rounds:|owner allowed round \d|\bcatch-up set\b"
+                             r"|run every reviewer (in the table below )?on every pr", re.I)
+OLD_ROUNDS_RULE_MESSAGE = ("brings back the two-round rule; a PR gets one round at its review level, then a fix "
+                           "check (templates/docs-agents/review-gate.md)")
+
+
+def check_review_levels() -> None:
+    check_terms(REVIEW_LEVEL_TERMS, "review level rule")
+    for path in (REVIEW_LEVEL_SCRIPT, REVIEW_LEVEL_CHECK):
+        read_or_fail(path)
+    if REPO_REVIEW_LEVEL.resolve() != REVIEW_LEVEL_SCRIPT.resolve():
+        fail(f"{rel(REPO_REVIEW_LEVEL)}: must be a link to {rel(REVIEW_LEVEL_SCRIPT)}")
+    fail_in_rule_docs(OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_MESSAGE)
 
 
 VENDORED_SKILL = AGENT_ROSTER / "skills" / "thermo-nuclear-code-quality-review"
@@ -1319,6 +1355,7 @@ def main() -> int:
     check_tracker_setting()
     check_merge_policy()
     check_chat_asks()
+    check_review_levels()
     check_vendored_thermonuclear()
     check_accessibility_agents(agents)
     check_workflows()

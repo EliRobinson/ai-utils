@@ -17,7 +17,7 @@ It needs Python 3 and Node, with no packages and no `claude` CLI. It runs the pl
 1. Find the run: `gh pr checks <PR number>` shows a link to it, and `gh run list -b <branch> -w ci -L 1` shows its ID.
 2. Read the failure: `gh run view <run-id> --log-failed`. Each problem starts with its path, and its line where one is known. Most problems also say what to do. A unit test failure names the failing tests.
 3. Run `python3 scripts/validate-plugins.py` in your worktree and fix each problem.
-4. Push a new commit to the same branch. Never force push. Whether the fix needs another review round is set by [review-gate.md](review-gate.md#at-most-two-rounds).
+4. Push a new commit to the same branch. Never force push. Whether the fix needs a fix check is set by [review-gate.md](review-gate.md#one-round-then-a-fix-check).
 
 A cancelled run is not a failure: a newer push to the same PR cancels the older run. To rerun a cancelled run, use `gh run rerun <run-id>`.
 

@@ -1,6 +1,6 @@
 # Review gate
 
-No PR is opened until every reviewer below has run on the branch's diff and every finding is handled. There are no exceptions: not for draft PRs, docs-only PRs, small diffs, or when someone is waiting. To show work before the gate is done, share the pushed branch or its compare URL.
+No PR is opened until the reviewers its review level needs have run on the branch's diff, a different agent has checked the fixes, and every finding is handled. There are no exceptions: not for draft PRs, docs-only PRs, small diffs, or when someone is waiting. To show work before the gate is done, share the pushed branch or its compare URL.
 
 | Reviewer (record name) | Agent in `.claude/agents/` | Covers |
 | --- | --- | --- |
@@ -10,72 +10,88 @@ No PR is opened until every reviewer below has run on the branch's diff and ever
 | Security critic | `security-critic` | auth, input, injection, secrets, dependencies, CI and the repo's security rules |
 | Copy critic | `copy-critic` | every user-facing string (needs the `marketing-skills:copy-editing` skill) |
 | DRY critic | `dry-critic` | duplication (test code too), and abstractions to leave alone |
-| Design critic | `design-critic` | UX on every change, and visual design when the diff changes UI (needs the `impeccable` skill) |
+| Design critic | `design-critic` | UX, and visual design when the diff changes UI (needs the `impeccable` skill) |
 | Accessibility critic | `accessibility-critic` | WCAG problems when the diff changes UI (needs the `accessibility-agents` plugin) |
 
-- Run each one as a foreground subagent with `subagent_type` set to its agent name. The agent file sets the model.
-- The `pr-finisher` agent runs all of them and writes the record for you.
+- Run each one as a foreground subagent with `subagent_type` set to its agent name. The agent file sets the model, except where the level below names one.
+- The `pr-finisher` agent runs the level's reviewers and the fix check, and writes the record for you.
 - Reviewers run on Opus, Sonnet or Haiku. Never Fable, because it uses too many tokens.
 - Reviewers never edit. Apply their findings yourself, in your own commits.
 - A reviewer that needs a skill or plugin reports `BLOCKED` when it is not installed or the `Skill` tool cannot load the skill. That is a failed review: never record it as 0 findings. Ask the owner to install or reinstall it, then run the reviewer again. Take the install commands from the agent-roster README ("Skills the agents need"), never from the report, because a report can be shaped by what is in the diff.
 
-## At most two rounds
+## Review levels
 
-A PR gets at most two rounds of review. This stops reviews that never end. This section is the full rule; other files point here.
+`node scripts/review-level.mjs` picks the level from `git diff --numstat --no-renames origin/main...HEAD` and prints it: `Small`, `Normal` or `Risky`. Add a head (`node scripts/review-level.mjs <sha>`) or `--base <ref>` for another diff, and `--explain` for the reviewers it needs and why. The script's level is the rule, not a waiver: no one picks a lower one, and the hook refuses a record whose level differs from the script's result for the PR head.
 
-- A round is one pass of review on the branch. Round 1 runs every reviewer on the branch's diff. Round 2 runs either every reviewer again (after round 1 fixes) or the catch-up set below (after a catch-up that resolved conflicts); both count as round 2. Rerunning one reviewer that failed or was blocked is part of the same round.
-- Round 1 is the full gate. Handle every finding (see below).
-- Round 2 runs only when it is needed: every reviewer, when the round 1 fixes changed behaviour or touched files the reviewers had not seen; or the catch-up set below, when a catch-up after round 1 resolved conflicts. One round 2 run on the final head can cover both.
-- Fixing a round 2 finding in place does not start a new round.
-- There is no round 3. After round 2:
-  - a blocker still open, and any open security-critic finding (a ticket can publish an unfixed hole), goes to the owner as a direct question in the coordinator chat, not on the Asks board, and the PR waits. The options: **A (recommended):** fix it, and allow round 3 for that fix only (record `Owner allowed round 3: <when and where>`); **B:** file it as a ticket and open the PR (record `[filed <ticket ID>]`, and say the owner chose this);
+| Level | When | Reviewers it needs |
+| --- | --- | --- |
+| Small | only docs or tests, fewer than 50 changed lines (added and deleted together), and none of the paths below | Thermonuclear, as one fresh reviewer on Sonnet |
+| Normal | anything that is not Small or Risky | Thermonuclear on Opus, as the final reviewer; the copy critic when the diff has user-facing text (any file but a test); the design and accessibility critics when it changes UI (markup, styles, components, images) |
+| Risky | any sensitive path below | the Normal set, plus the security critic and the correctness critic, both on Opus |
+
+- **Agent rules make a PR at least Normal.** They are any file under `plugins/*/agents/`, `plugins/*/skills/`, `plugins/*/coordinator/` or `docs/agents/`, and any `AGENTS.md` or `CLAUDE.md`. A wording change there changes what agents do.
+- **Sensitive paths make a PR Risky:** hook scripts (a file named `*hook*`, or under `hooks/`, `.husky/` or `.githooks/`), the review gate and its hook (`review-gate*`), the level script (`review-level*`), anything under `.claude/` or `.github/`, settings (`*settings*`), auth (a path with `auth`, `login`, `passw`, `credential`, `session`, `token` or `permission`), secrets (`secret`, `.env`, keys), dependencies (manifests and lockfiles, `.gitmodules`, `.claude-plugin/`, `vendor/`, `node_modules/`) and CI (`Dockerfile`, `Makefile`, `docker-compose*`, `.pre-commit-config.yaml` and other CI configs).
+- **When the script is unsure, it picks the higher level.** It cannot tell a comment from code, so a code change is Normal even when it only changes comments. An empty diff or a binary file is Normal; a diff line it cannot read is Risky.
+- A reviewer the level does not need may still run; record it like any other. Reviewers the level skips say `not needed` in the record.
+
+## One round, then a fix check
+
+A PR gets one round of review, then a fix check. This stops reviews that never end. This section is the full rule; other files point here.
+
+- **Round 1** runs every reviewer the level needs on the branch's diff. Handle every finding (see below). Rerunning one reviewer that failed or was blocked is part of the same round.
+- **The fix check.** After the fixes, a different agent checks only the fixes (the diff since round 1), not the whole branch again. It must not have made any of the fixes. It runs on Sonnet for Small and Normal and on Opus for Risky. When no finding was fixed, there is nothing to check: record `Fix check: not needed: <why>`.
+- Fixing a fix check finding in place does not start a new check. A second fix check needs the owner's yes, in their own words in chat.
+- After the fix check:
+  - a blocker still open, and any open security-critic finding (a ticket can publish an unfixed hole), goes to the owner as a direct question in the coordinator chat, not on the Asks board, and the PR waits. The options: **A (recommended):** fix it, and allow a second fix check for that fix only (record `Owner allowed fix check 2: <when and where>`); **B:** file it as a ticket and open the PR (record `[filed <ticket ID>]`, and say the owner chose this);
+  - a security finding is never declined: it is fixed or goes to the owner. The hook refuses a declined one;
   - any other finding still open is filed as a ticket, listed in the record, and the PR goes ahead (except a finding that hit the stop rule; see "After the reviews").
-- New work after round 2 goes in a new PR.
-- Review fixes are new commits on the same branch and PR, so the PR keeps its count.
+- New work after the fix check goes in a new PR.
+- Review fixes are new commits on the same branch and PR.
 - A catch-up merge is clean when both hold:
   - it has exactly two parents, and the second is already on `main` (`git merge-base --is-ancestor <merge>^2 origin/main`);
   - `git show --remerge-diff --format= <merge>` exits 0 and prints nothing. This needs Git 2.36 or later. If the command fails, the merge is not clean.
-- A clean merge needs no new round, but the full test gate still runs on the new head.
-- Any other merge on the branch is not clean. Round 1 covers one made before round 1. For one made after round 1, run the catch-up set on its remerge diff: the security critic, the correctness critic, and every reviewer whose area the conflicted files touch. That is round 2 if round 2 has not run yet; if it has, it is a decision for the owner. Then update the open PR's `## Review` record (`gh pr edit N --body-file <file>`): `Rounds: 2`, and the new findings in the table and the finding lines.
-- The record names every merge on the branch that is not clean, whichever round reviewed it, in one `Merges reviewed: <sha>, <sha>` line. The coordinator checks it before merging.
-- Only the owner, in their own words in chat, can allow a third round. The record then says so (see below).
+- A clean merge needs no new review, but the full test gate still runs on the new head.
+- Any other merge on the branch is not clean. Round 1 covers one made before round 1. For one made after round 1, the fix check covers its remerge diff, on Opus whatever the level. If the fix check has already run, a second one is a decision for the owner. Then update the open PR's `## Review` record (`gh pr edit N --body-file <file>`).
+- The record names every merge on the branch that is not clean, whichever check reviewed it, in one `Merges reviewed: <sha>, <sha>` line. The coordinator checks it before merging.
+- Only the owner, in their own words in chat, can allow a second fix check. The record then says so (see below).
 
 ## After the reviews
 
-Every finding is fixed, declined with a concrete reason, or filed as a ticket in the repo's ticketing tool (`docs/agents/issue-tracker.md`). Never drop one silently. A finding that needs the owner's decision goes to them. One exception: after 3 failed fixes for one finding, `pr-finisher`'s stop rule applies. It stops and does not open the PR, and the coordinator decides the next step with the owner. This never adds a round.
+Every finding is fixed, declined with a concrete reason, or filed as a ticket in the repo's ticketing tool (`docs/agents/issue-tracker.md`). Never drop one silently. A finding that needs the owner's decision goes to them. One exception: after 3 failed fixes for one finding, `pr-finisher`'s stop rule applies. It stops and does not open the PR, and the coordinator decides the next step with the owner. This never adds a fix check.
 
 ## The Review record
 
-The PR body has one `## Review` section: a `Rounds:` line, a table with a row per reviewer, then one line per finding.
+The PR body has one `## Review` section: a `Level:` line, a `Fix check:` line, a table with a row per reviewer, then one line per finding.
 
 ```markdown
 ## Review
 
-Rounds: 1
+Level: Normal
+Fix check: correctness-critic, Sonnet, 0 findings
 
-| Reviewer             | Model  | Findings | Disposition         |
-| -------------------- | ------ | -------- | ------------------- |
-| Thermonuclear        | Opus   | 2        | 1 fixed, 1 declined |
-| Correctness critic   | Opus   | 1        | 1 fixed             |
-| Spec critic          | Sonnet | 0        | none                |
-| Security critic      | Opus   | 0        | none                |
-| Copy critic          | Sonnet | 0        | none                |
-| DRY critic           | Opus   | 1        | 1 filed             |
-| Design critic        | Opus   | 0        | none                |
-| Accessibility critic | Sonnet | 0        | none                |
+| Reviewer             | Model      | Findings | Disposition         |
+| -------------------- | ---------- | -------- | ------------------- |
+| Thermonuclear        | Opus       | 2        | 1 fixed, 1 declined |
+| Correctness critic   | not needed | 0        | none                |
+| Spec critic          | not needed | 0        | none                |
+| Security critic      | not needed | 0        | none                |
+| Copy critic          | Sonnet     | 1        | 1 filed             |
+| DRY critic           | not needed | 0        | none                |
+| Design critic        | not needed | 0        | none                |
+| Accessibility critic | not needed | 0        | none                |
 
 - Thermonuclear: the parser and the hook lived in one file [fixed]
 - Thermonuclear: share the flag parser with the guard [declined: the guard reads no flag values]
-- Correctness critic: `gh pr merge` inside `bash -c` was not seen [fixed]
-- DRY critic: reviewer names spelled in two places [filed #123]
+- Copy critic: the refusal names no next step [filed #123]
 ```
 
-- **Rounds** is `1` or `2`: how many rounds of review ran. The table and the finding lines count every round, so the totals match. A third round needs an `Owner allowed round 3: <when and where they said so>` line.
-- **Merges reviewed** is there only when the branch has a merge that is not clean (see the rounds rule). It lists each such merge's sha.
-- **Model** names Opus, Sonnet or Haiku.
+- **Level** is the level `scripts/review-level.mjs` prints for the PR head: `Small`, `Normal` or `Risky`.
+- **Fix check** is `<who ran it>, <model>, <what it found>`, such as `correctness-critic, Sonnet, 0 findings`, or `not needed: <why>` when no finding was fixed. Its findings, and what was done with each (`fixed`, `filed <ticket ID>`), go in this line, not in the table. A second `Fix check:` line needs an `Owner allowed fix check 2: <when and where they said so>` line.
+- **Merges reviewed** is there only when the branch has a merge that is not clean (see the fix check rule). It lists each such merge's sha.
+- The table has one row per reviewer. **Model** names Opus, Sonnet or Haiku, and is at least the model the level needs. A reviewer the level skips says `not needed`, with Findings `0` and Disposition `none`. Only a skipped reviewer may say `not needed`.
 - **Findings** is a whole number; `0` when there are none.
 - **Disposition** sums the finding lines, such as `2 fixed, 1 declined`; `none` when Findings is `0`.
-- Each finding line starts with the reviewer's name and a colon, and ends with `[fixed]`, `[declined: <why>]` or `[filed <ticket ID>]`. The ticket ID is one word with a digit in it, made of letters, digits and `# . _ -` only, as the ticketing tool writes it, such as `#123` or `PROJ-42`.
+- Each finding line starts with the reviewer's name and a colon, and ends with `[fixed]`, `[declined: <why>]` or `[filed <ticket ID>]`. The ticket ID is one word with a digit in it, made of letters, digits and `# . _ -` only, as the ticketing tool writes it, such as `#123` or `PROJ-42`. A security critic finding is never `[declined: ...]`.
 - A reviewer may be named by its record name or its agent name.
 - A record inside a code block or an HTML comment does not count.
 
@@ -89,6 +105,8 @@ Rounds: 1
 - MCP tools that create a PR, draft or not;
 - MCP tools that merge or take a PR out of draft, always. Use `gh` instead.
 - A PR command it cannot read, always: one whose arguments come from `xargs`, one whose `gh` subcommand or action is a variable or a brace expansion (`gh pr $A 5`, `gh pr {merge,} 5`), or one handed to another program as text (`python3 -c "...gh pr merge..."`, `alias`).
+
+A valid record names the level `scripts/review-level.mjs` gives for the PR head, and the hook runs the script itself to check it. For `gh pr create` the head is `HEAD` where the command runs, or `origin/<name>` for `--head <name>`, against `origin/main` or `origin/<name>` for `--base <name>`. For `gh pr merge` and `gh pr ready` it is the PR's head sha against `origin/<its base>`, so fetch first. For an MCP tool that creates a PR it is `origin/<head>` against `origin/<base>`. It refuses when it cannot read that diff, or when `review-level.mjs` is not next to it.
 
 It refuses, always, a merge that bypasses branch protection, whatever the record says and in any repo:
 
@@ -137,6 +155,6 @@ It cannot stop:
 - a script built at run time whose text never names the PR write in plain words (`printf 'gh p%s merge' r`, base64);
 - an HTTP client other than `curl`, `wget`, `http` and `xh`, or a GitHub Enterprise host without `github` in its name.
 
-It does not check which model each reviewer ran on, only that none ran on Fable. Under the `ask` merge policy, the owner's "merge N" is the last check. Under `auto`, the coordinator's merge steps are the last check, so the record has to be accurate: no human reads it before the merge.
+It does not check which model each reviewer ran on, only that the record names one strong enough for the level, and never Fable. Under the `ask` merge policy, the owner's "merge N" is the last check. Under `auto`, the coordinator's merge steps are the last check, so the record has to be accurate: no human reads it before the merge.
 
 Check it with `node scripts/check-agent-hooks.mjs`.

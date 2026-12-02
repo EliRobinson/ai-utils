@@ -37,7 +37,7 @@ This section is the full rule; the coordinator prompt and the repo's `AGENTS.md`
 | WCAG problems on UI changes (`accessibility-agents` plugin) | `agent-roster:accessibility-critic` | sonnet | no |
 | Review gate, split big PRs, catch up with the base branch, open the PR | `agent-roster:pr-finisher` | sonnet | yes |
 
-Usual flow for a change: `ticket-writer` -> an implementer (or `mechanical-editor` / `copy-writer`) -> `pr-finisher`, which runs every critic on the branch as its review gate, fixes what they find, and only then opens the PR. At most two rounds of review per PR (see the repo's `docs/agents/review-gate.md`, or `pr-finisher`).
+Usual flow for a change: `ticket-writer` -> an implementer (or `mechanical-editor` / `copy-writer`) -> `pr-finisher`, which runs the critics the PR's review level needs on the branch as its review gate, fixes what they find, has a different agent check the fixes, and only then opens the PR. One round of review per PR, then one fix check (see the repo's `docs/agents/review-gate.md`, or `pr-finisher`).
 
 ## Rules
 
