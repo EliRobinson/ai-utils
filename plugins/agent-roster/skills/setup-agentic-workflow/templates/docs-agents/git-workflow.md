@@ -29,7 +29,7 @@ cd ../<repo>-<task>
 
 ## Branches and PRs
 
-- One item, one agent, one worktree, one branch, one PR.
+- One item has one editing agent at a time: one worktree, one branch, one PR.
 - Branch off `origin/main`. Never push to `main`.
 - Keep the same branch and the same PR until it merges. Review fixes are new commits on that branch. Never open a second branch or PR for the same item.
 - Before your first push, you may rebase your own local commits onto `origin/main`.

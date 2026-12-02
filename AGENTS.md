@@ -5,7 +5,7 @@ Plugins, skills and agents for Claude Code, published as the ai-utils marketplac
 ## Guardrails
 
 - **Work in your own git worktree.** Never write in the shared main checkout, and never touch a worktree you did not create. A write there can silently destroy another agent's uncommitted work. A hook refuses tree-changing git in the main checkout; prefix one command with `ALLOW_MAIN_CHECKOUT_WRITE=1` only when it must run there, and say so. See [docs/agents/git-workflow.md](docs/agents/git-workflow.md).
-- **One item, one agent, one worktree, one branch, one PR.** Branch off `origin/main`. Mixed changes are hard to review and hard to revert.
+- **One item, one worktree, one branch, one PR, one editing agent at a time.** Branch off `origin/main`. Mixed changes are hard to review and hard to revert.
 - **Name every branch `<username>/<ticket>/<short-description>`**. `<username>` is `elirobinson`. `<ticket>` is the ticket ID in GitHub Issues, written as [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) shows for branch names; file the ticket first if there is none (a one-line ticket is fine). In a repo with no ticketing tool, use `no-ticket`. Anyone can then tell whose branch it is and what it is for.
 - **Tickets live in GitHub Issues.** Search, file, edit and close them only with the commands in [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md), and follow its rules. Creating or editing a ticket needs Eli's yes first, except the standing yes in `docs/agents/issue-tracker.md`.
 - **Never push to `main`.** Every change lands through a PR, so every change gets the review gate.
@@ -20,7 +20,7 @@ Plugins, skills and agents for Claude Code, published as the ai-utils marketplac
 - **Add tests and docs with every behaviour change**, so the next change can trust both.
 - **Keep unit tests DRY.** In the tests you add or change, put cases that share one test body in a table that drives a parametrized test (`test.each`, `pytest.mark.parametrize` or the repo's equivalent), so each case runs and fails on its own. Share fixtures where cases share setup. A case that needs its own setup or logic gets its own test. Existing tests that break this rule are a follow-up ticket, not part of your change.
 - **Each unit test checks one behaviour.** Aim for one assertion, and name the test after that behaviour.
-- **A coordinator chat routes work.** It hands off every task to an agent or subagent, even a quick one: lookups, research, reviews, edits, pushes, PRs and ticket writing. It runs them in the background and stays free to talk to Eli. It does only five things itself: update the Asks board, keep the ownership registry, keep the handoff notes and agent lists and run their scripts, merge as the merge policy allows, and run the setup skill. The full rule is in the `route-work` skill. Start one with [docs/agents/coordinator-prompt.md](docs/agents/coordinator-prompt.md).
+- **A coordinator chat routes work.** It hands off every task to an agent or subagent, even a quick one: lookups, research, reviews, edits, pushes, PRs and ticket writing. It runs them in the background and stays free to talk to Eli. It does only six things itself: update the Asks board, keep the ownership registry, start and track ticket chats, keep the handoff notes and agent lists and run their scripts, merge as the merge policy allows, and run the setup skill. The full rule is in the `route-work` skill. Start one with [docs/agents/coordinator-prompt.md](docs/agents/coordinator-prompt.md).
 
 ## Topics
 
