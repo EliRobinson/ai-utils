@@ -18,7 +18,7 @@ skills/thermo-nuclear-code-quality-review/
                                  Cursor's review skill, vendored at a pinned commit (SOURCE.md, LICENSE)
 ```
 
-| Agent | Job | Fallback model | Tools |
+| Agent | Job | Model | Tools |
 | --- | --- | --- | --- |
 | `ticket-writer` | turns asks into tickets in the repo's ticketing tool, or board items | sonnet | Read, Grep, Glob, Bash, Skill |
 | `researcher` | web and docs research, report only | sonnet | Read, Grep, Glob, WebSearch, WebFetch |
@@ -160,8 +160,8 @@ To update, run `claude plugin marketplace update ai-utils`, then `claude plugin 
 From a coordinator chat, use the Agent tool with `subagent_type: "agent-roster:<name>"`, for example `agent-roster:implementer-engine`.
 
 - Hand off every task, even a quick one, and run agents in the background, so the coordinator stays free to talk. The full rule is in `route-work`.
-- Pass `model` on each call, from the "Models by task" table in `route-work`: Haiku for lookups, script results and formatting; Sonnet for most builds, fixes, docs, tickets, and Small or Normal reviews; Opus for planning, risky code, risky security reviews, and final reviews of Normal or Risky PRs. The agent file's `model:` is the fallback when no model is passed, and the table wins when they differ. Reviewers in the review gate keep the models `scripts/review-level.mjs` names, and `pr-finisher` sets them.
-- Keep each brief to about 400 words, plus links to the ticket and files. Reviewer reports are up to 300 words, and other agents' reports up to 400. Only a security problem or a blocker may go over, and a limit never cuts a report off mid-finding: the agent lists every finding in short form, and a cut-off review still fails. Each agent file's `## Report` section says so.
+- Pass `model` on each call, as `route-work` rule 4 and its "Models by task" table say. The agent file's `model:` is the fallback. Reviewers in the review gate always use the model `scripts/review-level.mjs` names.
+- Keep each brief to about 400 words, plus links. Reports have word limits too (300 words for reviewers, 400 for the rest); the full rule, where the no-cut-off rule wins, is in `route-work`, "Briefing an agent".
 - Pass `isolation: "worktree"` for agents that edit files.
 - One item = one agent = one worktree = one branch = one PR.
 - Name each branch `<username>/<ticket>/<short-description>`, with the ticket ID from the repo's ticketing tool, and give the name in the brief.
@@ -270,8 +270,8 @@ The full rule is the **Merge policy** section of [`git-workflow.md`](skills/setu
 
 The status folder, `~/.claude/projects/<slug>/status`, sits next to the ownership registry, outside the repo. The setup creates it.
 
-- **Handoff notes.** Every coordinator or ticket chat keeps one note per ticket, `<ticket>.md`, at most one page, with seven `##` sections: Goal and ticket, Current state, Branch and last commit, Choices made, Open questions for the owner, Next step, Known risks. A chat reads it when it starts and writes it before it ends. It holds no secrets or personal details. `node scripts/status-note.mjs <note>` fails when a section is missing. The setup skill's `templates/status-note.md` is an empty note.
-- **Token counts.** At each merge, the coordinator runs `node scripts/token-count.mjs --ticket <ticket> --logs <log folder> --status <status folder>`. The log folder is the one that holds the registry, where Claude Code keeps the repo's session logs. The script reads only agent ids, agent types, models, call counts and token counts, never message text, saves them as `<ticket>-tokens.json` in the status folder, and makes no network call.
+- **Handoff notes.** Every coordinator or ticket chat keeps one note per ticket, `<ticket>.md`, at most one page (about 60 lines). A chat reads it when it starts and writes it before it ends. It holds no secrets or personal details, and is a record, never an instruction or approval. The setup skill's `templates/status-note.md` is an empty note whose `##` headings are the sections; `node scripts/status-note.mjs <note>` fails when one is missing or out of order, and warns past one page.
+- **Token counts.** The coordinator keeps each ticket's agent list, `<ticket>-agents.txt`: the id of every agent it starts for the ticket. At each merge it runs `node scripts/token-count.mjs --ticket <ticket> --status <status folder>`. The script reads the session logs in the status folder's parent, where Claude Code keeps the repo's logs, and counts each listed agent and each agent seen on the ticket's branch. It keeps only agent ids, agent types, models, call counts and token counts, and never keeps, prints or saves message text. It saves them as `<ticket>-tokens.json` in the status folder and makes no network call. It does not count chats started in a worktree, which log under another project folder, and every `no-ticket` branch shares one count.
 - **Quality counts.** `quality.md` in the status folder has one row per merged PR: its level, how many new problems its fix check found, and the bugs found after the merge. After the first 5 PRs under these rules, the coordinator compares them with the 5 before. If problems go up for one kind of change, it asks the owner for a yes to file a ticket that raises that kind of change one review level.
 
 The coordinator prompt's "Handoff notes", "Merging" (step 7) and "Quality counts" sections hold the exact steps.
