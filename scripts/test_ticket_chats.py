@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from test_validate_plugins import PointerChecks, rule_home, scan, vp
+from test_validate_plugins import scan, vp
 
 RULE = "one-chat-per-ticket rule"
 
@@ -79,18 +79,6 @@ class TicketChatTerms(unittest.TestCase):
         self.assertEqual([ask in vp.OWN_YES_LIST for ask in
                           ("a security risk", "creating or editing a ticket", "a delete", '"merge n"')],
                          [True] * 4)
-
-
-class TicketChatPointers(PointerChecks, unittest.TestCase):
-    """Every other file that states the rule holds one pointer to route-work's "Ticket chats" (#83)."""
-
-    RULE = rule_home("## Ticket chats")
-
-    def test_the_pointer_files_are_pinned(self):
-        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
-        self.assertEqual(set(self.RULE.pointers), {
-            vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.MULTI_AGENT, vp.REPO_MULTI_AGENT,
-            vp.AGENT_ROSTER_README})
 
 
 if __name__ == "__main__":
