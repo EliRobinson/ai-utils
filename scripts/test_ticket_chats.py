@@ -28,6 +28,7 @@ OLD_RESUME_RULE_CASES = [
     ("Do not resume a builder; start a new agent.", False),
     ("Never resume a builder.", False),
     ("Don't resume a builder; start a new agent.", False),
+    ("Don’t resume a builder; start a new agent.", False),
     ("Never resume a builder or message it for more work; new work after a report is a new, short brief.", False),
     ("Act once per group of related reports.", False),
     ("- After a failed delete D<n>: resume. Run C4 and C5 again.", False),
