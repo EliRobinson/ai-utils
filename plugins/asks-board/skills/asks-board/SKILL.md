@@ -1,6 +1,6 @@
 ---
 name: asks-board
-description: Use whenever you need the user to do, decide or approve something that a click can settle, and at every check-in. The user's "Asks" board (a claude.ai artifact) holds every open ask they can settle with a click, one tab per project. Asks on the skill's chat-only list (such as merges, tickets, PRs and pushes) go in chat only. Coordinator chats add asks there instead of repeating them in chat, and read it when they start and each time the user messages them to pick up the user's answers.
+description: Use whenever you need the user to do, decide or approve something that a click can settle, and at every check-in. The user's "Asks" board (a claude.ai artifact) holds every open ask they can settle with a click, one tab per project. Asks on the chat-only list in agent-roster's `route-work` rule 2 (such as merges, tickets, PRs and pushes) go in chat only. Coordinator chats add asks there instead of repeating them in chat, and read it when they start and each time the user messages them to pick up the user's answers.
 ---
 
 # Asks board
@@ -25,7 +25,7 @@ Data: the artifact's `db`, read and written with the `ArtifactData` tool (load i
 
 Add an ask here only when a board click can resolve it: the user ticks it, picks an option or says "Not needed", and that alone unblocks the work. Every such question, decision, approval, review request or task gets a row (`set`, new doc, no `if_version`), not only a line in chat, so the user never misses one.
 
-**Asks the board cannot resolve go in chat only.** Any ask a board click cannot resolve goes in the coordinator chat as a direct question, and not on the board, because the user must answer it in chat anyway: a merge ("merge N"), creating or deleting a branch or worktree, pushing, filing, editing or closing a ticket, opening a PR, allowing a second fix check, changing the merge policy, and anything else whose answer must be typed in chat. A board row for it only duplicates the question. Being on this list does not mean a coordinator must ask: the list adds no new approval, it only says where to ask when another rule or the owner needs an answer, and an agent's normal work branch, worktree or push needs no new yes. The test: can a board click alone unblock this? If no, ask in chat only. An ask fails the test if a rule needs the user's own words for it (an approval to merge, file a ticket, open a PR or run a second fix check, a deploy, a value to paste), if it is on the list above, or if any of its options leads to a chat-only step.
+**Asks the board cannot resolve go in chat only.** Asks a board click cannot resolve go in chat, not on the Asks board: anything that needs the user's own words (such as "merge N", a ticket, a PR or a push) is asked in the coordinator chat, and a click there is not approval. The full rule, its chat-only list and its test are `agent-roster:route-work` rule 2, in the agent-roster plugin.
 
 - `doc_id`: `<project>-<short-slug>`, for example `web-app-1831-db-checks`. Reuse the same id for the same ask; never make a duplicate. `list` first if unsure.
 - Fields:

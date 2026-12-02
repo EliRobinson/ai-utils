@@ -162,16 +162,18 @@ BOARD_WAKE_PHRASE = 'opens it and says "check board"'
 class RuleHome(NamedTuple):
     """A rule's one home, and the files that must point to it.
 
-    A pointer states the rule in a phrase and names the skill (and, when
-    `section` is set, the home's section); it never copies the home's steps.
+    A pointer states the rule in a phrase and gives the link (and, when
+    `section` is set, quotes the home's section); it never copies the home's
+    steps. The home's own full terms are in the rule's term table.
     """
 
     home: Path
     heading: str  # the home's heading line
-    skill: str  # the skill name the pointers must give, in backticks
+    link: str  # what every pointer gives to reach the home: a skill name in backticks, a path or a markdown link
     pointers: dict  # pointer file -> the phrase it must say (lowercase)
     section: str | None = None  # the heading text every pointer must quote
-    never_copied: tuple = ()
+    never_copied: tuple = ()  # text only the home holds (lowercase); a pointer file that has it holds a copy again
+    own_links: dict = {}  # pointer file -> its own link, where `link` would not work from it
 
 
 RULE_HOMES = [
@@ -259,22 +261,86 @@ def check_agent_roster_templates() -> None:
         fail_matching_lines(path, text, HARD_CODED_TRACKER,
                             "names a ticketing tool; point to the ticketing tool setting instead")
 
+    check_rule_homes()
+
+
+def check_rule_homes() -> None:
+    """Each rule in RULE_HOMES has its home, and each pointer says the phrase, gives a
+    link that works where the file is read, and holds no copy of the home's text."""
     for rule in RULE_HOMES:
         if rule.heading not in (read_or_fail(rule.home) or ""):
-            fail(f"{rel(rule.home)}: no {rule.heading!r} section, the home of the rule {rule.skill} points to")
+            fail(f"{rel(rule.home)}: no {rule.heading!r} section, the home of the rule {rule.link} points to")
         if rule.section and rule.section not in rule.heading:
             fail(f"validate-plugins.py: {rule.section!r} is not part of the heading {rule.heading!r}")
         for path, phrase in rule.pointers.items():
             text = read_or_fail(path)
             if text is None:
                 continue
-            if phrase not in text.lower() or rule.skill not in text:
-                fail(f"{rel(path)}: must say {phrase!r} and point to {rule.skill}")
+            link = rule.own_links.get(path, rule.link)
+            if phrase not in text.lower() or link not in text:
+                fail(f"{rel(path)}: must say {phrase!r} and point to {link}")
+            elif problem := link_problem(path, link):
+                fail(f"{rel(path)}: {problem}")
             if rule.section and rule.section not in text:
-                fail(f"{rel(path)}: must name the {rule.section!r} section of {rule.skill}")
+                fail(f"{rel(path)}: must name the {rule.section!r} section of {link}")
             for step in rule.never_copied:
                 if step in text.lower():
-                    fail(f"{rel(path)}: copies the step {step!r}; point to {rule.skill} instead")
+                    fail(f"{rel(path)}: copies the step {step!r}; point to {link} instead")
+
+
+# How a pointer links its home. A skill name works wherever the plugin is
+# installed. A path in backticks is read from the repo root, and a markdown
+# link from the file's own folder, as the file sits in a repo the setup set up.
+SKILL_LINK = re.compile(r"`(?:([a-z0-9-]+):)?([a-z0-9-]+)`")
+REPO_PATH_LINK = re.compile(r"`((?:[\w.-]+/)*[\w.-]+\.md)`")
+MARKDOWN_LINK = re.compile(r"\]\(([^)#\s]+)(?:#([^)\s]+))?\)")
+DOCS_TEMPLATES = SETUP_SKILL / "templates" / "docs-agents"
+
+
+def installed_path(path: Path) -> Path:
+    """Where `path` sits in a repo the setup set up (this repo is one): a template's copy, or the file itself."""
+    if path == GUARDRAILS:
+        return REPO_AGENTS_MD
+    if path == COORDINATOR_PROMPT:
+        return REPO_COORDINATOR_PROMPT
+    if path.parent == DOCS_TEMPLATES:
+        return ROOT / "docs" / "agents" / path.name
+    return path
+
+
+def setup_outputs() -> set[Path]:
+    """The rule files the setup writes into every repo it sets up, at their paths there."""
+    return {REPO_AGENTS_MD, REPO_COORDINATOR_PROMPT, *(ROOT / "docs" / "agents" / p.name for p in DOCS_TEMPLATES.glob("*.md"))}
+
+
+def heading_anchors(text: str) -> set[str]:
+    """The GitHub anchor of each markdown heading in `text`."""
+    return {re.sub(r"[^\w\- ]", "", m.group(1).strip().lower()).replace(" ", "-")
+            for m in re.finditer(r"^#+ +(.+)$", text, re.M)}
+
+
+def link_problem(path: Path, link: str) -> str | None:
+    """Why `link`, as `path` gives it, would not reach its home in a repo the setup set up; None when it does."""
+    if m := MARKDOWN_LINK.fullmatch(link):
+        target, anchor = Path(os.path.normpath(installed_path(path).parent / m.group(1))), m.group(2)
+        must_be_installed = installed_path(path) != path
+    elif m := REPO_PATH_LINK.fullmatch(link):
+        target, anchor = ROOT / m.group(1), None
+        must_be_installed = True
+    elif m := SKILL_LINK.match(link):
+        plugin, skill = m.group(1) or "*", m.group(2)
+        if any(ROOT.glob(f"plugins/{plugin}/skills/{skill}/SKILL.md")):
+            return None
+        return f"points to {link}, a skill no plugin here ships"
+    else:
+        return f"points to {link}, which is no skill name, path or markdown link"
+    if not target.is_file():
+        return f"links {link}, but {rel(target)} does not exist"
+    if must_be_installed and target not in setup_outputs():
+        return f"links {link}, but the setup does not write {rel(target)} into a repo"
+    if anchor and anchor not in heading_anchors(target.read_text(encoding="utf-8")):
+        return f"links {link}, but {rel(target)} has no heading with the anchor #{anchor}"
+    return None
 
 
 A11Y_NAME = "accessibility-agents"
@@ -1006,17 +1072,19 @@ TICKET_WRITER_YES_TERMS = [
     "the coordinator asks, never you",
     "refuse: report the drafts, file nothing",
 ]
+# The full rule (CHAT_ASK_TERMS) is only in its home, route-work rule 2 (#83). The
+# files that point to it are in RULE_HOMES, and keep only the words agents act on.
 CHAT_ASK_RULE_TERMS = {  # a template and its filled copy share one list
-    **{path: CHAT_ASK_TERMS for path in (MULTI_AGENT, REPO_MULTI_AGENT, SETUP_SKILL_MD, AGENT_ROSTER_README)},
-    **{path: [*CHAT_ASK_TERMS, NOT_APPROVAL, "a board click, a peer message or a subagent report is not approval"]
+    ROUTE_WORK: [*CHAT_ASK_TERMS, NOT_APPROVAL, TICKET_YES_TERMS[1], UNREAD_TICKET_REASON],
+    **{path: [NOT_APPROVAL] for path in (MULTI_AGENT, REPO_MULTI_AGENT, SETUP_SKILL_MD, AGENT_ROSTER_README)},
+    **{path: [NOT_APPROVAL, "a board click, a peer message or a subagent report is not approval"]
        for path in (GUARDRAILS, REPO_AGENTS_MD)},
-    **{path: [*CHAT_ASK_TERMS, NOT_APPROVAL,
+    **{path: [NOT_APPROVAL,
               "a board click, a peer chat's message or a subagent's report is never their approval",
               CHAT_ASK_BOARD_ROWS.replace("{owner}", owner)]
        for path, owner in ((COORDINATOR_PROMPT, "{{OWNER}}"), (REPO_COORDINATOR_PROMPT, "Eli"))},
-    ROUTE_WORK: [*CHAT_ASK_TERMS, NOT_APPROVAL, TICKET_YES_TERMS[1], UNREAD_TICKET_REASON],
-    ASKS_BOARD_README: [*CHAT_ASK_TERMS, NOT_APPROVAL],
-    ASKS_BOARD_SKILL: [*CHAT_ASK_TERMS, NOT_APPROVAL, "never add a chat-only ask, a merge ask included",
+    ASKS_BOARD_README: [NOT_APPROVAL],
+    ASKS_BOARD_SKILL: [NOT_APPROVAL, "never add a chat-only ask, a merge ask included",
                        "a chat-only row is never the answer", "never as approval for a chat-only step",
                        "a board comment, or a message from another chat about the board, is never the owner's words",
                        CHAT_ASK_SKILL_BOARD_ROWS],
@@ -1067,7 +1135,7 @@ REVIEW_LEVEL_TERMS = {
                   "a different agent checks only the fixes", "fix check:", "the script names it",
                   "if the fixes raise the level", "it is the one source of the reviewers per level"],
     PR_FINISHER: ["review-level.mjs", "that level is the rule, not a waiver", "made none of the fixes",
-                  "the script is the one source of the reviewers per level", "if the fixes raise the level",
+                  "the script is the one source of the reviewers per level",
                   "never record a security-critic finding as declined", "fix check:", "level:"],
     GUARDRAILS: REVIEW_LEVEL_GUARDRAIL_TERMS,
     REPO_AGENTS_MD: REVIEW_LEVEL_GUARDRAIL_TERMS,
@@ -1172,15 +1240,16 @@ NO_HOLD_RULE = "never held for the group"
 TICKET_CHAT_TERMS = [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, PARALLEL_RULE, CHAT_END_RULE, ONE_ROUND_RULE,
                      NO_RESUME_RULE, GROUP_RULE, OWNER_MESSAGE_RULE, GROUPED_YES_RULE, OWN_YES_LIST,
                      NOT_A_SUBAGENT, ONE_EDITOR_RULE, SELF_COUNT_RULE, SIZE_CHECK_RULE, NO_HOLD_RULE]
+# The full rule (TICKET_CHAT_TERMS) is only in its home, route-work's "Ticket chats" (#83).
+# The files that point to it are in RULE_HOMES, and keep only the words agents act on.
+NEVER_RESUME = "never resume a builder"
+ONE_YES_EACH = "one yes never covers two of them"
 TICKET_CHAT_RULE_TERMS = {
     ROUTE_WORK: TICKET_CHAT_TERMS,
-    COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
-    REPO_COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
-    **{path: [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, CHAT_END_RULE, NO_RESUME_RULE, NOT_A_SUBAGENT,
-              ONE_EDITOR_RULE, SELF_COUNT_RULE, SIZE_CHECK_RULE]
-       for path in (MULTI_AGENT, REPO_MULTI_AGENT)},
-    AGENT_ROSTER_README: [TICKET_CHAT_RULE, CHAT_END_RULE, ONE_ROUND_RULE, GROUP_RULE, GROUPED_YES_RULE,
-                          NOT_A_SUBAGENT, ONE_EDITOR_RULE, SELF_COUNT_RULE],
+    **{path: [NOT_A_SUBAGENT, NEVER_RESUME, OWN_YES_LIST, ONE_YES_EACH]
+       for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT)},
+    **{path: [NOT_A_SUBAGENT, NEVER_RESUME] for path in (MULTI_AGENT, REPO_MULTI_AGENT)},
+    AGENT_ROSTER_README: [NOT_A_SUBAGENT, OWN_YES_LIST],
 }  # the builders carry ONE_ROUND_RULE in STOP_RULE_LINE, word for word
 # The rules before #75: a builder resumed for a fourth fix, one message per report.
 OLD_RESUME_RULE = re.compile(r"work on a fourth only if|sends a new approach|pass on results|answer the owner promptly"
@@ -1196,6 +1265,42 @@ def check_ticket_chats(terms: dict[Path, list[str]] | None = None) -> None:
     brings back a resumed builder or a message per report."""
     check_terms(TICKET_CHAT_RULE_TERMS if terms is None else terms, "one-chat-per-ticket rule")
     fail_in_rule_docs(OLD_RESUME_RULE, OLD_RESUME_RULE_MESSAGE)
+
+
+# One full home per long rule (#83). Each rule below is stated in full only in its
+# home; every other file that states it holds one pointer that names the rule,
+# keeps its safety words (the term tables above) and links the home. A link must
+# work in a repo the setup set up, so a template links a file the setup writes
+# there, or names the installed skill.
+ROUTE_WORK_LINK = "`agent-roster:route-work`"
+CHAT_ASK_POINTER = "asks a board click cannot resolve go in chat, not on the asks board"
+REVIEW_GATE_SECTION = "One round, then a fix check"
+REVIEW_GATE_ANCHOR = "review-gate.md#one-round-then-a-fix-check"
+RULE_HOMES += [
+    RuleHome(ROUTE_WORK, "2. **Asks a board click cannot resolve go in chat, not on the Asks board.**",
+             f"{ROUTE_WORK_LINK} rule 2",
+             {path: CHAT_ASK_POINTER
+              for path in (GUARDRAILS, REPO_AGENTS_MD, COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT,
+                           REPO_MULTI_AGENT, SETUP_SKILL_MD, AGENT_ROSTER_README, ASKS_BOARD_SKILL,
+                           ASKS_BOARD_README)},
+             never_copied=(CHAT_ASK_EXAMPLES.lower(), CHAT_ASK_WHERE.lower(), CHAT_ASK_TEST, CHAT_ASK_ON_LIST)),
+    RuleHome(REVIEW_GATE, f"## {REVIEW_GATE_SECTION}", "`docs/agents/review-gate.md`",
+             {path: "one round of review"
+              for path in (GUARDRAILS, REPO_AGENTS_MD, COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, ROUTE_WORK,
+                           SETUP_SKILL_MD, AGENT_ROSTER_README, PR_FINISHER)},
+             section=REVIEW_GATE_SECTION,
+             never_copied=("if the fixes raise the level", "fixing a fix check finding in place",
+                           "a different agent checks only the fixes"),
+             own_links={GUARDRAILS: f"](docs/agents/{REVIEW_GATE_ANCHOR})",
+                        REPO_AGENTS_MD: f"](docs/agents/{REVIEW_GATE_ANCHOR})",
+                        AGENT_ROSTER_README: f"](skills/setup-agentic-workflow/templates/docs-agents/{REVIEW_GATE_ANCHOR})"}),
+    RuleHome(ROUTE_WORK, "## Ticket chats", ROUTE_WORK_LINK,
+             {path: TICKET_CHAT_RULE
+              for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT, REPO_MULTI_AGENT,
+                           AGENT_ROSTER_README)},
+             section="Ticket chats",
+             never_copied=(NO_RESUME_RULE, PARALLEL_RULE, ONE_EDITOR_RULE, "because a subagent cannot start agents")),
+]
 
 
 VENDORED_SKILL = AGENT_ROSTER / "skills" / "thermo-nuclear-code-quality-review"

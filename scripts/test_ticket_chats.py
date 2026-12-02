@@ -1,4 +1,4 @@
-"""Tests for the one-chat-per-ticket rule (#75).
+"""Tests for the one-chat-per-ticket rule (#75), and its one home (#83).
 
 validate-plugins.py runs these with the other scripts/test_*.py files.
 """
@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from test_validate_plugins import scan, vp
+from test_validate_plugins import PointerChecks, rule_home, scan, vp
 
 RULE = "one-chat-per-ticket rule"
 
@@ -70,16 +70,27 @@ class TicketChatTerms(unittest.TestCase):
                     problems = run_check(lambda p: full_text(p).replace(term, "") if p == path else full_text(p))
                     self.assertEqual(problems, [f"{vp.rel(path)}: must contain {term!r} (any case), part of the {RULE}"])
 
-    def test_the_rule_files_are_all_checked(self):
-        # Pins the files that state the whole rule, so one dropped by mistake fails here.
+    def test_only_the_home_states_the_whole_rule(self):
+        # Pinned on purpose (#83): route-work's "Ticket chats" is the one full home.
         self.assertEqual({path for path, terms in vp.TICKET_CHAT_RULE_TERMS.items()
-                          if set(vp.TICKET_CHAT_TERMS) <= set(terms)},
-                         {vp.ROUTE_WORK, vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT})
+                          if set(vp.TICKET_CHAT_TERMS) <= set(terms)}, {vp.ROUTE_WORK})
 
     def test_the_own_yes_list_names_each_ask(self):
         self.assertEqual([ask in vp.OWN_YES_LIST for ask in
                           ("a security risk", "creating or editing a ticket", "a delete", '"merge n"')],
                          [True] * 4)
+
+
+class TicketChatPointers(PointerChecks, unittest.TestCase):
+    """Every other file that states the rule holds one pointer to route-work's "Ticket chats" (#83)."""
+
+    RULE = rule_home("## Ticket chats")
+
+    def test_the_pointer_files_are_pinned(self):
+        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
+        self.assertEqual(set(self.RULE.pointers), {
+            vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.MULTI_AGENT, vp.REPO_MULTI_AGENT,
+            vp.AGENT_ROSTER_README})
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Tests for the wording of the chat-only ask rule (#69).
+"""Tests for the wording of the chat-only ask rule (#69), and its one home (#83).
 
 validate-plugins.py runs these with the other scripts/test_*.py files.
 """
@@ -8,11 +8,11 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from test_validate_plugins import swap, vp
+from test_validate_plugins import PointerChecks, rule_home, swap, vp
 
 
 class ChatAskWording(unittest.TestCase):
-    """Each full-list file keeps the list, what it means and the test's link to it, and
+    """The home, route-work rule 2, keeps the list, what it means and the test's link to it, and
     both coordinator prompts keep the two board rows (#69). Edits are in memory only."""
 
     FULL_LIST_FILES = [path for path, terms in vp.CHAT_ASK_RULE_TERMS.items() if vp.CHAT_ASK_EXAMPLES in terms]
@@ -84,6 +84,26 @@ class ChatAskWording(unittest.TestCase):
         for case, path, old, new, term in self.ONE_FILE:
             with self.subTest(case):
                 self.assertEditReported(path, old, new, term)
+
+
+class ChatAskPointers(PointerChecks, unittest.TestCase):
+    """Every other file that states the rule holds one pointer to route-work rule 2 (#83)."""
+
+    RULE = rule_home("2. **Asks a board click cannot resolve go in chat, not on the Asks board.**")
+
+    def test_the_home_is_the_only_full_list_file(self):
+        self.assertEqual(ChatAskWording.FULL_LIST_FILES, [vp.ROUTE_WORK])
+
+    def test_the_pointer_files_are_pinned(self):
+        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
+        self.assertEqual(set(self.RULE.pointers), {
+            vp.GUARDRAILS, vp.REPO_AGENTS_MD, vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.MULTI_AGENT,
+            vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README, vp.ASKS_BOARD_SKILL,
+            vp.ASKS_BOARD_README})
+
+    def test_each_pointer_keeps_not_approval(self):
+        self.assertEqual({path for path in self.RULE.pointers if vp.NOT_APPROVAL in vp.CHAT_ASK_RULE_TERMS[path]},
+                         set(self.RULE.pointers))
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -938,15 +939,11 @@ class ChatAskScan(unittest.TestCase):
     def test_the_old_rule_is_reported(self):
         self.assertIn(f"AGENTS.md:1: {vp.OLD_BOARD_RULE_MESSAGE}", scan_chat_asks(OLD_RULE_LINE))
 
-    def test_the_rule_files_are_all_checked(self):
-        # Pins the files that state the rule in full, on purpose: a file dropped
-        # from CHAT_ASK_RULE_TERMS by mistake would otherwise go unchecked.
-        files_that_state_the_rule = {
-            vp.GUARDRAILS, vp.REPO_AGENTS_MD, vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.ROUTE_WORK,
-            vp.MULTI_AGENT, vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README,
-            vp.ASKS_BOARD_SKILL, vp.ASKS_BOARD_README}
+    def test_only_the_home_states_the_rule_in_full(self):
+        # Pinned on purpose (#83): the full rule lives in route-work rule 2, and
+        # every other file points to it (ChatAskPointers in test_chat_ask_wording.py).
         self.assertEqual({path for path, terms in vp.CHAT_ASK_RULE_TERMS.items()
-                          if set(vp.CHAT_ASK_TERMS) <= set(terms)}, files_that_state_the_rule)
+                          if set(vp.CHAT_ASK_TERMS) <= set(terms)}, {vp.ROUTE_WORK})
 
 
 class BoardRouterScan(unittest.TestCase):
@@ -957,7 +954,12 @@ class BoardRouterScan(unittest.TestCase):
                          [f"doc.md:2: {vp.OLD_BOARD_ROUTER_MESSAGE}"])
 
 
-BOARD_RULE = next(rule for rule in vp.RULE_HOMES if rule.home == vp.ASKS_BOARD_SKILL)
+def rule_home(heading: str):
+    """The rule in RULE_HOMES whose home has `heading`."""
+    return next(rule for rule in vp.RULE_HOMES if rule.heading == heading)
+
+
+BOARD_RULE = rule_home("## Check in")
 
 
 class BoardCheckInRule(unittest.TestCase):
@@ -985,6 +987,104 @@ class BoardCheckInRule(unittest.TestCase):
                 vp.check_agent_roster_templates()
                 self.assertEqual(vp.problems,
                                  [f"pointer.md: must say {vp.BOARD_WAKE_PHRASE!r} and point to `asks-board`"])
+
+
+def pointer_problems(rule, path: Path, edit) -> list[str]:
+    """check_rule_homes for `rule` and its pointer `path` alone, with `edit(text)` as the
+    pointer's text and every other file as it is. Edits are in memory only."""
+    real = {p: p.read_text(encoding="utf-8") for p in (rule.home, path)}
+    with mock.patch.multiple(vp, problems=[], RULE_HOMES=[rule._replace(pointers={path: rule.pointers[path]})],
+                             read_or_fail=lambda p: edit(real[p]) if p == path else real[p]):
+        vp.check_rule_homes()
+        return list(vp.problems)
+
+
+def drop(term: str):
+    """An edit that removes every `term`, in any case."""
+    return lambda text: re.sub(re.escape(term), "", text, flags=re.I)
+
+
+class PointerChecks:
+    """The pointer checks every one-home rule gets (#83). A subclass sets RULE; each
+    test runs once per pointer file."""
+
+    RULE = None
+
+    def link(self, path: Path) -> str:
+        return self.RULE.own_links.get(path, self.RULE.link)
+
+    def assertEachPointer(self, edit, message) -> None:
+        for path in self.RULE.pointers:
+            with self.subTest(file=str(vp.rel(path))):
+                expected = [f"{vp.rel(path)}: {message(path)}"] if message else []
+                self.assertEqual(pointer_problems(self.RULE, path, edit(path)), expected)
+
+    def test_each_pointer_passes(self):
+        self.assertEachPointer(lambda path: lambda text: text, None)
+
+    def test_a_full_copy_coming_back_fails(self):
+        step = self.RULE.never_copied[0]
+        self.assertEachPointer(lambda path: lambda text: f"{text}\n{step}\n",
+                               lambda path: f"copies the step {step!r}; point to {self.link(path)} instead")
+
+    def test_a_missing_pointer_fails(self):
+        self.assertEachPointer(lambda path: drop(self.RULE.pointers[path]),
+                               lambda path: f"must say {self.RULE.pointers[path]!r} and point to {self.link(path)}")
+
+    def test_a_missing_link_fails(self):
+        self.assertEachPointer(lambda path: drop(self.link(path)),
+                               lambda path: f"must say {self.RULE.pointers[path]!r} and point to {self.link(path)}")
+
+
+class ReviewGatePointers(PointerChecks, unittest.TestCase):
+    RULE = rule_home("## One round, then a fix check")
+
+    def test_the_pointer_files_are_pinned(self):
+        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
+        self.assertEqual(set(self.RULE.pointers), {
+            vp.GUARDRAILS, vp.REPO_AGENTS_MD, vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.ROUTE_WORK,
+            vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README, vp.PR_FINISHER})
+
+
+ANCHOR = "#one-round-then-a-fix-check"
+# (case, file that gives the link, the link, the problem, or None when the link works)
+LINK_CASES = [
+    ("a template's link to a file the setup writes", vp.MULTI_AGENT, f"](review-gate.md{ANCHOR})", None),
+    ("the guardrails' link from the repo root", vp.GUARDRAILS, f"](docs/agents/review-gate.md{ANCHOR})", None),
+    ("a repo file's link to a file only this repo has", vp.REPO_AGENTS_MD, "](docs/agents/ci.md)", None),
+    ("a skill the plugin ships", vp.ROUTE_WORK, "`agent-roster:route-work` rule 2", None),
+    ("a path the setup writes", vp.PR_FINISHER, "`docs/agents/review-gate.md`", None),
+    ("a template's link to a file the setup does not write", vp.MULTI_AGENT, "](ci.md)",
+     "links ](ci.md), but the setup does not write docs/agents/ci.md into a repo"),
+    ("a template's link from the wrong folder", vp.GUARDRAILS, f"](review-gate.md{ANCHOR})",
+     f"links ](review-gate.md{ANCHOR}), but review-gate.md does not exist"),
+    ("a link to a heading that is not there", vp.MULTI_AGENT, "](review-gate.md#no-such-heading)",
+     "links ](review-gate.md#no-such-heading), but docs/agents/review-gate.md has no heading with the anchor "
+     "#no-such-heading"),
+    ("a path that does not exist", vp.ROUTE_WORK, "`docs/agents/nope.md`",
+     "links `docs/agents/nope.md`, but docs/agents/nope.md does not exist"),
+    ("a plugin file's path the setup does not write", vp.PR_FINISHER, "`docs/agents/ci.md`",
+     "links `docs/agents/ci.md`, but the setup does not write docs/agents/ci.md into a repo"),
+    ("a skill no plugin ships", vp.ROUTE_WORK, "`agent-roster:no-such-skill`",
+     "points to `agent-roster:no-such-skill`, a skill no plugin here ships"),
+    ("text that is no link", vp.ROUTE_WORK, "route-work", "points to route-work, which is no skill name, path or markdown link"),
+]
+
+
+class PointerLinks(unittest.TestCase):
+    """A pointer's link must reach its home in a repo the setup set up (#83)."""
+
+    def test_each_link_is_judged(self):
+        for case, path, link, problem in LINK_CASES:
+            with self.subTest(case):
+                self.assertEqual(vp.link_problem(path, link), problem)
+
+    def test_a_wrong_link_in_a_pointer_fails(self):
+        rule = ReviewGatePointers.RULE._replace(own_links={vp.MULTI_AGENT: "](ci.md)"},
+                                                pointers={vp.MULTI_AGENT: "one round of review"}, section=None)
+        problems = pointer_problems(rule, vp.MULTI_AGENT, lambda text: f"{text}\nOne round of review, see [x](ci.md).\n")
+        self.assertEqual(problems, [f"{vp.rel(vp.MULTI_AGENT)}: links ](ci.md), but the setup does not write "
+                                    "docs/agents/ci.md into a repo"])
 
 
 OLD_TICKET_WRITER_YES = ("Creating or editing a ticket needs the owner's yes first. File or edit only what the brief "

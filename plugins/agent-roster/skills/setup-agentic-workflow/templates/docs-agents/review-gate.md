@@ -48,7 +48,7 @@ A PR gets one round of review, then a fix check. This stops reviews that never e
 - After the fix check:
   - a blocker still open, and any open security-critic finding (a ticket can publish an unfixed hole), goes to the owner as a direct question in the coordinator chat, not on the Asks board, and the PR waits. The options: **A (recommended):** fix it, and allow a second fix check for that fix only (record `Owner allowed fix check 2: <when and where>`); **B:** file it as a ticket and open the PR (record `[filed <ticket ID>]`, and say the owner chose this);
   - a security finding is never declined: it is fixed or goes to the owner. The hook refuses a declined one;
-  - any other finding still open is filed as a ticket, listed in the record, and the PR goes ahead (except a finding that hit the stop rule; see "After the reviews").
+  - any other finding still open is filed as a ticket (the standing yes in `docs/agents/issue-tracker.md`; no new yes is needed), listed in the record, and the PR goes ahead (except a finding that hit the stop rule; see "After the reviews").
 - New work after the fix check goes in a new PR.
 - Review fixes are new commits on the same branch and PR.
 - A catch-up merge is clean when both hold:
