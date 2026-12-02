@@ -17,8 +17,6 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const LEVELS = ["Small", "Normal", "Risky"];
-// Models from weakest to strongest; a reviewer may run on a stronger one.
-export const MODEL_RANK = ["Haiku", "Sonnet", "Opus"];
 // A Small diff changes fewer lines than this, added and deleted together.
 export const SMALL_LINES = 50;
 

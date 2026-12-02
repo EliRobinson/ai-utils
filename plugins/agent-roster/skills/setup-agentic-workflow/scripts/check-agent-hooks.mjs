@@ -16,7 +16,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENTS } from "./review-gate-hook.mjs";
 
-const FILES = { guard: "guard-main-checkout-hook.mjs", review: "review-gate-hook.mjs", shell: "agent-hook-shell.mjs" };
+const FILES = { guard: "guard-main-checkout-hook.mjs", review: "review-gate-hook.mjs", shell: "agent-hook-shell.mjs",
+  level: "review-level.mjs" };
 const source = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
 
 // Strip GIT_* so a run from inside a git hook cannot touch the real repo.
@@ -33,6 +34,7 @@ const main = path.join(tmp, "repo");
 const tree = path.join(tmp, "repo-task");
 const bin = path.join(tmp, "bin");
 const lone = path.join(tmp, "lone");
+const noLevel = path.join(tmp, "nolevel");
 // The worktree's branch, and a PR head sha, for the cleanup cases.
 const BRANCH = "task";
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
@@ -44,24 +46,49 @@ try {
   git(main, "add", "-A");
   git(main, "commit", "-qm", "init");
   git(main, "worktree", "add", "-q", tree, "-b", BRANCH);
+  // origin/main and origin/task are where main is, so the task branch's diff
+  // is empty: review-level.mjs gives Normal. Each LEVEL_BRANCHES branch adds
+  // one file, for a known level.
+  const LEVEL_BRANCHES = { small: ["docs/notes.md", "one\ntwo\n"], risky: [".github/ci.yml", "on: push\n"],
+    ui: ["web/app.css", "a { color: red; }\n"] };
+  const scratch = path.join(tmp, "levels");
+  git(main, "worktree", "add", "-q", "--detach", scratch);
+  for (const [name, [file, text]] of Object.entries(LEVEL_BRANCHES)) {
+    git(scratch, "switch", "-q", "--detach", "main");
+    fs.mkdirSync(path.dirname(path.join(scratch, file)), { recursive: true });
+    fs.writeFileSync(path.join(scratch, file), text);
+    git(scratch, "add", file);
+    git(scratch, "commit", "-qm", name);
+    git(scratch, "branch", name);
+    git(scratch, "update-ref", `refs/remotes/origin/${name}`, "HEAD");
+  }
+  git(main, "update-ref", "refs/remotes/origin/main", "main");
+  git(main, "update-ref", `refs/remotes/origin/${BRANCH}`, "main");
   // A repo whose origin is on GitHub, for the cases that name a repo.
   fs.mkdirSync(named);
   git(named, "init", "-q", "-b", "main");
   git(named, "remote", "add", "origin", "git@github.com:Owner/Name.git");
+  git(named, "commit", "-q", "--allow-empty", "-m", "init");
+  git(named, "update-ref", "refs/remotes/origin/main", "main");
 
   // A review gate without its shell module, and a guard outside any repo.
   fs.mkdirSync(lone);
   fs.copyFileSync(path.join(source, FILES.review), path.join(lone, FILES.review));
+  // A review gate with its shell module but not its level script.
+  fs.mkdirSync(noLevel);
+  for (const file of [FILES.review, FILES.shell]) fs.copyFileSync(path.join(source, file), path.join(noLevel, file));
   fs.mkdirSync(path.join(tmp, "nogit"));
   fs.copyFileSync(path.join(source, FILES.guard), path.join(tmp, "nogit", FILES.guard));
   fs.copyFileSync(path.join(source, FILES.shell), path.join(tmp, "nogit", FILES.shell));
 
   // A fake gh that answers `gh pr view <n>` with $FAKE_PR_BODY, or with
-  // $FAKE_PR_BODY_<n> when that is set.
+  // $FAKE_PR_BODY_<n> when that is set. Asked for the head, it gives the sha
+  // of $FAKE_PR_HEAD (HEAD by default) where it runs, and base branch main.
   fs.mkdirSync(bin);
   fs.writeFileSync(
     path.join(bin, "gh"),
-    '#!/bin/sh\nb=$FAKE_PR_BODY\ncase "$3" in [0-9]*) eval "b=\\${FAKE_PR_BODY_$3:-\\$FAKE_PR_BODY}" ;; esac\nprintf "%s" "$b"\n',
+    '#!/bin/sh\ncase "$*" in *headRefOid*) printf "%s main" "$(git rev-parse "${FAKE_PR_HEAD:-HEAD}")"; exit ;; esac\n'
+      + 'b=$FAKE_PR_BODY\ncase "$3" in [0-9]*) eval "b=\\${FAKE_PR_BODY_$3:-\\$FAKE_PR_BODY}" ;; esac\nprintf "%s" "$b"\n',
     { mode: 0o755 }
   );
 
@@ -70,7 +97,8 @@ try {
   const good = [
     "## Review",
     "",
-    "Rounds: 1",
+    "Level: Normal",
+    "Fix check: correctness-critic, Sonnet, 0 findings",
     "",
     "| Reviewer | Model | Findings | Disposition |",
     "| --- | --- | --- | --- |",
@@ -97,8 +125,19 @@ try {
     good
       .replace("| DRY critic | Opus | 0 | none |", "| DRY critic | Opus | 1 | 1 filed |")
       .replace("[fixed]\n", `[fixed]\n- DRY critic: names spelled twice [filed ${id}]\n`);
+  // A record at a level: models maps each reviewer that ran to its model;
+  // the rest are "not needed". No findings, so no fix check is needed.
+  const recordAt = (level, models, fixCheck = "Fix check: not needed: nothing was fixed") => [
+    "## Review", "", `Level: ${level}`, fixCheck, "", "| Reviewer | Model | Findings | Disposition |", "| --- | --- | --- | --- |",
+    ...Object.keys(AGENTS).map((name) => `| ${name} | ${models[name] ?? "not needed"} | 0 | none |`), "",
+  ].join("\n");
+  const SMALL = { Thermonuclear: "Sonnet" };
+  const RISKY = { Thermonuclear: "Opus", "Copy critic": "Sonnet", "Security critic": "Opus", "Correctness critic": "Opus" };
+  const UI = { Thermonuclear: "Opus", "Copy critic": "Sonnet", "Design critic": "Opus", "Accessibility critic": "Sonnet" };
+  const FIXED_BY = "Fix check: correctness-critic, Sonnet, 0 findings";
   fs.writeFileSync(path.join(tree, "good.md"), good);
   fs.writeFileSync(path.join(tree, "fable.md"), fable);
+  fs.writeFileSync(path.join(tree, "small.md"), recordAt("Small", SMALL));
 
   const W = "ALLOW_MAIN_CHECKOUT_WRITE";
   const guard = (cwd, command, expect, hookDir = path.join(main, "scripts")) => ({ hook: "guard", hookDir, cwd, command, expect });
@@ -209,6 +248,10 @@ try {
     review("gh pr create --title t --body-file good.md", "allow"),
     review("cd .. && cd repo-task && gh pr create --title t --body-file good.md", "allow"),
     review("gh pr create --title t --body-file fable.md", "refuse"),
+    review("gh pr create --head small --title t --body-file small.md", "allow"),
+    says(review("gh pr create --head risky --title t --body-file good.md", "refuse"), "review-level.mjs gives Risky"),
+    says(review("gh pr create -H o:task --title t --body-file good.md", "refuse"), "cannot read --head o:task"),
+    says(review("gh pr create --base gone --title t --body-file good.md", "refuse"), "cannot read the diff origin/gone"),
     review(`gh pr create --title t --body "$(cat <<'EOF'\n${good}EOF\n)"`, "allow"),
     review(`gh pr create --title t -b "$(cat <<'EOF'\n${good}EOF\n)"`, "allow"),
     review(`gh pr create --title t --body "$(cat <<EOF\n${good}EOF\n)"`, "refuse"),
@@ -228,21 +271,53 @@ try {
     review("gh pr ready 5", "allow", { FAKE_PR_BODY: newAgentNames }),
     review("gh pr ready 5", "refuse", { FAKE_PR_BODY: unknownFinding }),
     review("gh pr ready 5", "refuse", { FAKE_PR_BODY: countOff }),
-    review("gh pr ready 5", "refuse", { FAKE_PR_BODY: good.replace("Rounds: 1\n", "") }),
-    review("gh pr ready 5", "refuse", { FAKE_PR_BODY: good.replace("Rounds: 1", "Rounds: 3") }),
-    review("gh pr ready 5", "allow", { FAKE_PR_BODY: good.replace("Rounds: 1", "Rounds: 3\nOwner allowed round 3: in chat on 2026-11-18") }),
-    review("gh pr ready 5", "allow", { FAKE_PR_BODY: good.replace("Rounds: 1", "Rounds: 2") }),
-    review("gh pr ready 5", "refuse", { FAKE_PR_BODY: good.replace("Rounds: 1", "Rounds: 4\nOwner allowed round 3: in chat") }),
-    review("gh pr ready 5", "refuse", { FAKE_PR_BODY: good.replace("Rounds: 1", "Rounds: 1\nRounds: 7") }),
-    review("gh pr ready 5", "refuse", { FAKE_PR_BODY: good.replace("Rounds: 1", "Rounds: 0") }),
-    review("gh pr ready 5", "allow", { FAKE_PR_BODY: good.replace("Rounds: 1", "**Rounds:** 1") }),
-    // Round 2: the table totals both rounds, and the finding lines list both.
-    review("gh pr ready 5", "allow", {
-      FAKE_PR_BODY: good
-        .replace("Rounds: 1", "Rounds: 2")
-        .replace("| Thermonuclear | Opus | 1 | 1 fixed |", "| Thermonuclear | Opus | 2 | 2 fixed |")
-        .replace("- Thermonuclear: a long function [fixed]", "- Thermonuclear: a long function [fixed]\n- Thermonuclear: round 2, a stale comment [fixed]"),
-    }),
+    // The level: the record's Level is review-level.mjs's level for the PR
+    // head ($FAKE_PR_HEAD: the task branch, Normal, unless a case names a branch).
+    // [what, body, head branch or null, what the refusal says (none: allowed)]
+    ...[
+      ["the script's level", good, null],
+      ["a lower level", good.replace("Level: Normal", "Level: Small"), null, "but review-level.mjs gives Normal"],
+      ["a higher level", good.replace("Level: Normal", "Level: Risky"), null, "but review-level.mjs gives Normal"],
+      ["no Level line", good.replace("Level: Normal\n", ""), null, "no `Level: Normal` line"],
+      ["two Level lines", good.replace("Level: Normal", "Level: Normal\nLevel: Normal"), null, "more than one `Level:` line"],
+      ["a bold, lowercase level", good.replace("Level: Normal", "**Level:** normal"), null],
+      ["an old record with Rounds and no Level", good.replace("Level: Normal", "Rounds: 1"), null, "no `Level: Normal` line"],
+      ["Small on a Small head", recordAt("Small", SMALL), "small"],
+      ["Small on a Normal head", recordAt("Small", SMALL), null, "but review-level.mjs gives Normal"],
+      ["Small with Thermonuclear on Haiku", recordAt("Small", { Thermonuclear: "Haiku" }), "small", "Thermonuclear ran on Haiku"],
+      ["Small with Thermonuclear not needed", recordAt("Small", { "Spec critic": "Sonnet" }), "small", "Thermonuclear says not needed"],
+      ["Risky on a Risky head", recordAt("Risky", RISKY), "risky"],
+      ["Risky without the security critic", recordAt("Risky", { ...RISKY, "Security critic": "not needed" }), "risky", "Security critic says not needed"],
+      ["Risky without the correctness critic", recordAt("Risky", { ...RISKY, "Correctness critic": "not needed" }), "risky", "Correctness critic says not needed"],
+      ["Risky with the correctness critic on Sonnet", recordAt("Risky", { ...RISKY, "Correctness critic": "Sonnet" }), "risky", "Correctness critic ran on Sonnet"],
+      ["Risky with a Sonnet fix check", recordAt("Risky", RISKY, "Fix check: dry-critic, Sonnet, 0 findings"), "risky", "Fix check ran on Sonnet"],
+      ["Risky with an Opus fix check", recordAt("Risky", RISKY, "Fix check: dry-critic, Opus, 0 findings"), "risky"],
+      ["UI with design and accessibility critics", recordAt("Normal", UI), "ui"],
+      ["UI without the design critic", recordAt("Normal", { ...UI, "Design critic": "not needed" }), "ui", "Design critic says not needed"],
+      ["UI without the accessibility critic", recordAt("Normal", { ...UI, "Accessibility critic": "not needed" }), "ui", "Accessibility critic says not needed"],
+      ["text without the copy critic", recordAt("Normal", { ...UI, "Copy critic": "not needed" }), "ui", "Copy critic says not needed"],
+      // "not needed" only for a reviewer the level skips, with no findings.
+      ["a skipped reviewer not needed", good.replace("| Spec critic | Opus |", "| Spec critic | not needed |"), null],
+      ["Normal with Thermonuclear on Sonnet", good.replace("| Thermonuclear | Opus |", "| Thermonuclear | Sonnet |"), null, "Thermonuclear ran on Sonnet"],
+      ["a not needed reviewer with a finding", filedAs("#123").replace("| DRY critic | Opus |", "| DRY critic | not needed |"), null, "its row has Findings 0"],
+      // The fix check: one, by a named agent on a named model, unless nothing was fixed.
+      ["no Fix check line", good.replace(`${FIXED_BY}\n`, ""), null, "no `Fix check:` line"],
+      ["no fix check after a fix", good.replace(FIXED_BY, "Fix check: not needed: nothing was fixed"), null, "a finding was fixed"],
+      ["two fix checks", good.replace(FIXED_BY, `${FIXED_BY}\n${FIXED_BY}`), null, "Owner allowed fix check 2"],
+      ["two fix checks the owner allowed", good.replace(FIXED_BY, `${FIXED_BY}\n${FIXED_BY}\nOwner allowed fix check 2: in chat on 2026-12-01`), null],
+      ["a fix check with no model", good.replace(FIXED_BY, "Fix check: correctness-critic"), null, "is not like"],
+      ["a fix check on Fable", good.replace(FIXED_BY, "Fix check: correctness-critic, Fable, 0 findings"), null, "is not like"],
+      // A security finding is never declined.
+      ["a declined security finding", good.replace("| Security critic | Opus | 0 | none |", "| Security critic | Opus | 1 | 1 declined |")
+        .replace("[fixed]\n", "[fixed]\n- Security critic: token in a log [declined: low risk]\n"), null, "Security critic finding is declined"],
+      ["a fixed security finding", good.replace("| Security critic | Opus | 0 | none |", "| Security critic | Opus | 1 | 1 fixed |")
+        .replace("[fixed]\n", "[fixed]\n- Security critic: token in a log [fixed]\n"), null],
+      ["a head the gate cannot read", good, HEAD, "cannot read the diff"],
+    ].map(([what, body, head, refusal]) => ({
+      ...review("gh pr ready 5", refusal ? "refuse" : "allow", { FAKE_PR_BODY: body, ...(head && { FAKE_PR_HEAD: head }) }),
+      what,
+      says: refusal,
+    })),
     review("gh pr ready 5", "refuse", { FAKE_PR_BODY: noSeparator }),
     // Filed findings: a GitHub issue or a ticket ID from another tool, never no ID.
     review("gh pr ready 5", "allow", { FAKE_PR_BODY: filedAs("#123") }),
@@ -770,12 +845,15 @@ try {
     review("gh issue create --title 'gh pr merge --admin is refused' --body x", "allow"),
     inNamed("gh pr merge 5 -R other-owner/other-repo --squash", "allow"),
     { ...review("gh pr merge 5", "refuse"), hookDir: lone },
+    { ...says(review("gh pr merge 5", "refuse", { FAKE_PR_BODY: good }), "review-level.mjs"), hookDir: noLevel },
     mcp("mcp__github__merge_pull_request", { pullNumber: 5 }, "refuse"),
     mcp("mcp__github__create_pull_request", { body: "hi" }, "refuse"),
     mcp("mcp__github__create_pull_request", { body: "hi", draft: true }, "refuse"),
-    mcp("mcp__github__create_pull_request", { body: good, draft: true }, "allow"),
+    mcp("mcp__github__create_pull_request", { body: good, head: BRANCH, base: "main", draft: true }, "allow"),
     mcp("mcp__github__create_pull_request", { draft: true }, "refuse"),
-    mcp("mcp__github__create_pull_request", { body: good }, "allow"),
+    mcp("mcp__github__create_pull_request", { body: good, head: BRANCH }, "allow"),
+    says(mcp("mcp__github__create_pull_request", { body: good }, "refuse"), "cannot read the PR's head branch"),
+    says(mcp("mcp__github__create_pull_request", { body: good, head: "risky", base: "main" }, "refuse"), "review-level.mjs gives Risky"),
     mcp("mcp__github__update_pull_request", { draft: false }, "refuse"),
     mcp("mcp__github__create_pull_request_review", { body: "LGTM" }, "allow"),
     mcp("mcp__db__create_project", { name: "x" }, "allow"),
@@ -814,7 +892,7 @@ try {
     const reason = got === "ask" ? output.permissionDecisionReason ?? "" : run.stderr;
     if ((got === "refuse" || got === "ask") && c.says && !reason.toLowerCase().includes(c.says.toLowerCase())) got = `${got} without "${c.says}"`;
     if (got !== c.expect) failed += 1;
-    const shown = (c.tool ?? c.command).replaceAll(tmp, "<tmp>").replace(/\n[\s\S]*/, " ...");
+    const shown = (c.tool ?? c.command).replaceAll(tmp, "<tmp>").replace(/\n[\s\S]*/, " ...") + (c.what ? ` (${c.what})` : "");
     console.log(`${got === c.expect ? "ok  " : "FAIL"} ${c.hook.padEnd(6)} ${c.expect.padEnd(6)} ${shown}`);
     if (got !== c.expect && run.stderr) console.log(`     stderr: ${run.stderr.trim().split("\n")[0]}`);
   }

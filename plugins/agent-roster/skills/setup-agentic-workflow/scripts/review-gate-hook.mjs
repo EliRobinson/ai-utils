@@ -16,17 +16,19 @@
 // Why: a review rule that is only written down gets skipped. A record a
 // machine can check makes skipping a reviewer a visible, written claim.
 //
-// What it proves is narrow: that the author says every reviewer ran on an
-// allowed model and accounted for every finding. It cannot prove a reviewer
-// ran, and it cannot see a merge made outside Claude Code.
+// What it proves is narrow: that the record names the level review-level.mjs
+// gives for the PR head, that the author says every reviewer that level
+// needs ran on a strong enough model, that a fix check ran when a finding
+// was fixed, and that every finding is accounted for. It cannot prove a
+// reviewer ran, and it cannot see a merge made outside Claude Code.
 //
 // Failure policy: it allows what it can tell is unrelated. Once a call looks
 // like a PR operation, every failure refuses, a crash or a missing file
 // included. A merge gate that allows when it cannot check is not a gate.
 // There is no escape.
 //
-// No dependencies. Needs agent-hook-shell.mjs in the same folder. Installed
-// by the setup-agentic-workflow skill.
+// No dependencies. Needs agent-hook-shell.mjs and review-level.mjs in the
+// same folder. Installed by the setup-agentic-workflow skill.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -105,17 +107,18 @@ function parseRecord(body) {
   if (!/^\s*\|?[\s:|-]+\|?\s*$/.test(separator) || !separator.includes("-")) {
     return { error: "the Review table has no `| --- |` separator row under its header" };
   }
-  // The round count: at most two rounds of review per PR, unless the owner
-  // allowed more, which the record must say in its own line.
-  const roundLines = section.flatMap((l) => {
-    const m = /^[ \t]*[*_]*rounds[*_]*[ \t]*:[*_]*[ \t]*(\S+?)[ \t]*$/i.exec(l);
+  // The level line, and the fix check lines: one fix check, more only up to
+  // the one an `Owner allowed fix check N:` line names.
+  const labelled = (label) => section.flatMap((l) => {
+    const m = new RegExp(`^[ \\t]*[*_]*${label}[*_]*[ \\t]*:[*_]*[ \\t]*(.*?)[ \\t]*$`, "i").exec(l);
     return m ? [m[1]] : [];
   });
   const allowed = section.flatMap((l) => {
-    const m = /^[ \t]*[*_]*owner allowed round (\d+)[*_]*[ \t]*:[ \t]*\S/i.exec(l);
+    const m = /^[ \t]*[*_]*owner allowed fix check (\d+)[*_]*[ \t]*:[ \t]*\S/i.exec(l);
     return m ? [Number(m[1])] : [];
   });
-  const rounds = { lines: roundLines, allowedUpTo: Math.max(2, ...allowed) };
+  const levelLines = labelled("level");
+  const fixChecks = { lines: labelled("fix check"), allowedUpTo: Math.max(1, ...allowed) };
   const rows = [];
   for (const line of section.slice(header + 2)) {
     if (!line.trim().startsWith("|")) break;
@@ -139,30 +142,71 @@ function parseRecord(body) {
     if (kind === null) problems.push(`finding "${item}" does not end with [fixed], [declined: <why>] or [filed <ticket ID>] (one ID per tag)`);
     else findings.get(who)[kind] += 1;
   }
-  return { rows, findings, problems, rounds };
+  return { rows, findings, problems, levelLines, fixChecks };
 }
 
-// The rounds problem, if any: one `Rounds: N` line, N from 1 to 2, or higher
-// only up to the round an `Owner allowed round N:` line names.
-function roundsProblem({ lines, allowedUpTo }) {
-  if (lines.length === 0) return "the Review section has no `Rounds: 1` or `Rounds: 2` line";
-  if (lines.length > 1) return "the Review section has more than one `Rounds:` line";
-  const n = /^\d+$/.test(lines[0]) ? Number(lines[0]) : 0;
-  if (n < 1) return `Rounds must be 1 or 2, not "${lines[0]}"`;
-  if (n > allowedUpTo) {
-    return `Rounds is ${n}; a PR gets at most two rounds unless the record has an "Owner allowed round ${n}: <when and where>" line`;
+// The model a cell names (Opus, Sonnet or Haiku), or null.
+const modelIn = (text) => MODELS.find((m) => new RegExp(`(?:^|[^a-z])${m}(?:$|[^a-z])`, "i").test(text)) ?? null;
+// True when `model` is `least` or stronger.
+// MODELS runs from strongest to weakest.
+const strongEnough = (model, least) => MODELS.indexOf(model) <= MODELS.indexOf(least);
+const NOT_NEEDED = "not needed";
+
+// The level problem, if any: one `Level:` line, the script's level for the head.
+function levelProblem(lines, expected) {
+  if (lines.length === 0) return `the Review section has no \`Level: ${expected.level}\` line`;
+  if (lines.length > 1) return "the Review section has more than one `Level:` line";
+  if (key(lines[0]) !== key(expected.level)) {
+    return `the record says Level: ${lines[0]}, but review-level.mjs gives ${expected.level} for the PR head (${expected.reasons.join("; ") || "no reason"})`;
   }
   return null;
 }
 
+// The fix check problems: one `Fix check: <who>, <model>, <what it found>`
+// line (or `Fix check: not needed: <why>` when nothing was fixed), more only
+// with an `Owner allowed fix check N:` line, each on a strong enough model.
+function fixCheckProblems({ lines, allowedUpTo }, expected, anyFixed) {
+  if (lines.length === 0) return ["the Review section has no `Fix check:` line"];
+  if (lines.length > allowedUpTo) {
+    return [`the record has ${lines.length} fix checks; a second one needs an "Owner allowed fix check ${lines.length}: <when and where>" line`];
+  }
+  const problems = [];
+  for (const line of lines) {
+    if (/^not needed:\s*\S/i.test(line)) {
+      if (anyFixed) problems.push("Fix check says not needed, but a finding was fixed; a different agent must check the fixes");
+      continue;
+    }
+    const [who = "", model = "", ...found] = line.split(",").map((part) => part.trim());
+    const named = modelIn(model);
+    if (!who || found.join(",").trim() === "" || /fable/i.test(model) || named === null) {
+      problems.push(`Fix check "${line}" is not like "<who>, <model>, <what it found>" on ${MODEL_LIST}, or "not needed: <why>"`);
+    } else if (!strongEnough(named, expected.fixCheck)) {
+      problems.push(`Fix check ran on ${named}; at ${expected.level} it runs on ${expected.fixCheck} or stronger`);
+    }
+  }
+  return problems;
+}
+
 // Every problem with the body's Review record. An empty list means it passes.
-export function recordProblems(body) {
+// expect() gives review-level.mjs's result for the PR head, or throws.
+export function recordProblems(body, expect) {
   const record = parseRecord(body);
   if (record.error) return [record.error];
   const { rows, findings } = record;
   const problems = [...record.problems];
-  const roundsIssue = roundsProblem(record.rounds);
-  if (roundsIssue) problems.push(roundsIssue);
+  let expected;
+  try {
+    expected = expect();
+  } catch (error) {
+    return [...problems, error.message];
+  }
+  const levelIssue = levelProblem(record.levelLines, expected);
+  if (levelIssue) problems.push(levelIssue);
+  const anyFixed = [...findings.values()].some((f) => f.fixed > 0);
+  problems.push(...fixCheckProblems(record.fixChecks, expected, anyFixed));
+  if (findings.get("Security critic").declined > 0) {
+    problems.push("a Security critic finding is declined; fix it, or ask the owner in chat and record their choice");
+  }
   const seen = new Set();
   const summaryPart = new RegExp(`^(\\d+)\\s+(${KINDS.join("|")})$`);
   for (const [name = "", model = "", count = "", summary = ""] of rows) {
@@ -173,8 +217,15 @@ export function recordProblems(body) {
     }
     if (seen.has(who)) problems.push(`${who} has more than one row`);
     seen.add(who);
+    const least = expected.required[who];
+    if (key(model) === NOT_NEEDED) {
+      if (least) problems.push(`${who} says not needed, but ${expected.level} needs it on ${least} or stronger`);
+      if (count !== "0" || key(summary) !== "none") problems.push(`${who} is not needed, so its row has Findings 0 and Disposition none`);
+      continue;
+    }
     if (/fable/i.test(model)) problems.push(`${who} ran on Fable; reviewers run on ${MODEL_LIST}`);
-    else if (!ALLOWED_MODEL.test(model)) problems.push(`${who} names no ${MODEL_LIST} model`);
+    else if (!ALLOWED_MODEL.test(model)) problems.push(`${who} names no ${MODEL_LIST} model, and is not "not needed"`);
+    else if (least && !strongEnough(modelIn(model), least)) problems.push(`${who} ran on ${modelIn(model)}; ${expected.level} needs it on ${least} or stronger`);
     if (!/^\d+$/.test(count)) {
       problems.push(`${who}: Findings must be a whole number`);
       continue;
@@ -212,8 +263,9 @@ function refusal(what, problems, next = "Run them on the branch before you open 
     "",
     ...problems.map((p) => `- ${p}`),
     "",
-    `Run every reviewer agent from .claude/agents/ (${Object.values(AGENTS).join(", ")})`,
-    `on ${MODEL_LIST}, never Fable. Fix, decline or file every finding, and write the record.`,
+    "Get the level with `node scripts/review-level.mjs --explain`, and run the reviewers it needs",
+    `from .claude/agents/ on ${MODEL_LIST}, never Fable. Fix, decline or file every finding,`,
+    "have a different agent run the fix check, and write the record.",
     `${next} Format: docs/agents/review-gate.md.`,
   ].join("\n");
 }
@@ -1026,11 +1078,13 @@ function isAnotherRepo(repo, cwd) {
   return own !== null && named !== null && named !== own;
 }
 
-function fetchBody(selector, repo, cwd, host) {
+// One `gh pr view` read of the PR: its body, or its head sha and base branch.
+function viewPr(selector, repo, cwd, host, field) {
   if (selector?.dynamic) throw new Error("the PR is chosen at run time, so the gate cannot read it");
   if (repo?.dynamic) throw new Error("the repo is chosen at run time, so the gate cannot read the PR");
   if (host === null) throw new Error("GH_HOST is set at run time, so the gate cannot read the PR");
-  const args = ["pr", "view", ...(selector ? [selector.text] : []), "--json", "body", "-q", ".body"];
+  const query = field === "body" ? ["body", ".body"] : ["headRefOid,baseRefName", '.headRefOid + " " + .baseRefName'];
+  const args = ["pr", "view", ...(selector ? [selector.text] : []), "--json", query[0], "-q", query[1]];
   if (repo) args.push("-R", repo.text);
   const env = host === undefined ? process.env : { ...process.env, GH_HOST: host };
   try {
@@ -1038,6 +1092,32 @@ function fetchBody(selector, repo, cwd, host) {
   } catch (error) {
     throw new Error(`\`gh ${args.join(" ")}\` failed: ${String(error.stderr ?? error.message).trim()}`);
   }
+}
+
+// A branch name the gate can pass to git as origin/<name>.
+const BRANCH_NAME = /^(?!-)(?!.*\.\.)[\w./-]+$/;
+
+// review-level.mjs's result for an open PR's head, read in cwd. Throws.
+function openPrLevel(op, cwd, levels) {
+  const [sha = "", baseRef = ""] = viewPr(op.selector, op.repo, cwd, op.host, "head").trim().split(" ");
+  if (!/^[0-9a-f]{7,64}$/i.test(sha) || !BRANCH_NAME.test(baseRef)) {
+    throw new Error(`cannot read the PR's head sha and base branch (got "${sha} ${baseRef}")`);
+  }
+  return levels.headLevel(cwd, sha, `origin/${baseRef}`);
+}
+
+// review-level.mjs's result for the branch a `gh pr create` opens. Throws.
+// It reads HEAD in dir, or origin/<name> for --head <name>.
+function createLevel(pr, dir, levels) {
+  if (dir === null) throw new Error("the gate cannot tell which folder this runs in, so it cannot read the branch's level");
+  const named = (flag, value) => {
+    if (value === undefined) return null;
+    if (value.dynamic || !BRANCH_NAME.test(value.text)) throw new Error(`the gate cannot read ${flag} ${value.text}; write a plain branch name`);
+    return `origin/${value.text}`;
+  };
+  const head = named("--head", pr.get("-H", "--head")) ?? "HEAD";
+  const baseRef = named("--base", pr.get("-B", "--base")) ?? "origin/main";
+  return levels.headLevel(dir, head, baseRef);
 }
 
 // The body of a `gh pr create`: { body } or { problem }.
@@ -1062,17 +1142,18 @@ function createBody(pr, dir) {
 
 // The refusal for one operation, or null. dir is where it runs; when a cd
 // could not be followed it is null and the session's cwd stands in.
-function problemFor(op, dir, cwd) {
+function problemFor(op, dir, cwd, levels) {
   if (op.kind === "refuse") return op.bypass ? bypassRefusal(op.reason) : formRefusal(op.reason);
   const where = dir ?? cwd;
   if (isAnotherRepo(op.repo, where)) return null;
   if (op.kind === "create") {
     const got = createBody(op.pr, dir);
-    const found = got.problem ? [got.problem] : recordProblems(got.body);
+    const found = got.problem ? [got.problem] : recordProblems(got.body, () => createLevel(op.pr, dir, levels));
     return found.length ? refusal(OPENING_PR, found) : null;
   }
   try {
-    const found = recordProblems(fetchBody(op.selector, op.repo, where, op.host));
+    const body = viewPr(op.selector, op.repo, where, op.host, "body");
+    const found = recordProblems(body, () => openPrLevel(op, where, levels));
     return found.length ? refusal(op.what, found, FINISH_OPEN_PR) : null;
   } catch (error) {
     return refusal(op.what, [error.message], FINISH_OPEN_PR);
@@ -1087,8 +1168,8 @@ const bypassRefusal = (reason) => `Refused by the review gate: ${reason}\nA Revi
 
 // Every reason to refuse a Bash command, and every reason to ask the user
 // first: { problems, asks }. Both empty allows it; any problem refuses it,
-// whatever the asks. shell is agent-hook-shell.mjs, passed in so it loads
-// inside main's try.
+// whatever the asks. shell is agent-hook-shell.mjs and levels is
+// review-level.mjs, passed in so they load inside main's try.
 //
 // A call the gate cannot read (an eval or sh -c script built at run time, a
 // script piped into a shell, a program built at run time) is refused only
@@ -1099,7 +1180,7 @@ const bypassRefusal = (reason) => `Refused by the review gate: ${reason}\nA Revi
 // instead: `X='gh repo delete o/r'; eval "$X"` asks the user.
 const refused = (reason) => ({ problems: [formRefusal(reason)], asks: [] });
 const asking = (reason) => ({ problems: [], asks: [reason] });
-export function bashCheck(command, cwd, shell) {
+export function bashCheck(command, cwd, shell, levels) {
   const none = { problems: [], asks: [] };
   if (!MAY_CONCERN.test(plain(command))) return none;
   if (command.length > MAX_LINE) {
@@ -1134,7 +1215,7 @@ export function bashCheck(command, cwd, shell) {
     .map(({ step, op }) => {
       if (op?.kind === "unread") return hidden ? unreadRefusal(op.what, adminHidden) : null;
       if (op?.kind === "ask") return null;
-      return op && problemFor(op, step.dir, cwd);
+      return op && problemFor(op, step.dir, cwd, levels);
     })
     .filter(Boolean);
   const asks = ops.filter(({ op }) => op?.kind === "ask").map(({ op }) => op.reason);
@@ -1142,15 +1223,26 @@ export function bashCheck(command, cwd, shell) {
   return { problems: [...new Set(problems)], asks: [...new Set(asks)] };
 }
 
+// The level of the branch an MCP tool opens a PR from: origin/<head>
+// against origin/<base>, read in cwd. Throws.
+function mcpLevel(input, cwd, levels) {
+  const ref = (name, fallback) => {
+    const value = input?.[name] ?? fallback;
+    if (typeof value !== "string" || !BRANCH_NAME.test(value)) throw new Error(`the gate cannot read the PR's ${name} branch; give a plain branch name`);
+    return `origin/${value}`;
+  };
+  return levels.headLevel(cwd, ref("head"), ref("base", "main"));
+}
+
 // Every reason to refuse an MCP tool call. An empty list allows it.
-export function mcpProblems(toolName, input) {
+export function mcpProblems(toolName, input, cwd, levels) {
   const action = MCP_TOOLS[toolName.split("__").pop()];
   if (action === "merge") return ["Merging through an MCP tool is refused; use `gh pr merge`, which the review gate can check."];
   if (action === "ready" || (action === "update" && input?.draft === false)) {
     return ["Taking a PR out of draft through an MCP tool is refused; use `gh pr ready`."];
   }
   if (action === "create") {
-    const found = recordProblems(typeof input?.body === "string" ? input.body : "");
+    const found = recordProblems(typeof input?.body === "string" ? input.body : "", () => mcpLevel(input, cwd, levels));
     return found.length ? [refusal(OPENING_PR, found)] : [];
   }
   return [];
@@ -1174,11 +1266,13 @@ async function main() {
   let problems;
   let asks = [];
   try {
-    // Loaded here, so a missing shell module refuses instead of exiting 1,
+    // Loaded here, so a missing shell or level module refuses instead of exiting 1,
     // which Claude Code would treat as allow.
     const shell = await import("./agent-hook-shell.mjs");
-    if (tool === "Bash") ({ problems, asks } = bashCheck(command, payload.cwd ?? process.cwd(), shell));
-    else problems = mcpProblems(tool, payload.tool_input ?? {});
+    const levels = await import("./review-level.mjs");
+    const cwd = payload.cwd ?? process.cwd();
+    if (tool === "Bash") ({ problems, asks } = bashCheck(command, cwd, shell, levels));
+    else problems = mcpProblems(tool, payload.tool_input ?? {}, cwd, levels);
   } catch (error) {
     problems = [`review-gate: the hook failed while checking a PR operation, so it refuses: ${error?.stack ?? error}`];
   }
