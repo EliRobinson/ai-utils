@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { NO_LIST, countTokens, readLogs, run } from "./token-count.mjs";
+import { NO_LIST, countTokens, readAgentList, readLogs, run } from "./token-count.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./token-count.mjs", import.meta.url));
 // Message text in the fixtures. It must never reach the output or the saved file.
@@ -46,6 +46,7 @@ function tree(files) {
   roots.push(root);
   const logs = path.join(root, "proj");
   for (const dir of [logs, path.join(logs, "status"), path.join(root, "outside")]) fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(logs, "ACTIVE-OWNERSHIP.md"), "# registry\n");
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(logs, rel)), { recursive: true });
     fs.writeFileSync(path.join(logs, rel), text);
@@ -175,6 +176,26 @@ try {
   CASES.push(["it refuses to write through a link",
     await throwsAsync(() => run({ status: linked.status, ticket: TICKET })), "not a plain file"]);
   CASES.push(["nothing is written outside the status folder", fs.readdirSync(path.join(linked.root, "outside")).length, 0]);
+  const linkedList = tree(BASE);
+  fs.writeFileSync(path.join(linkedList.root, "outside", "ids.txt"), "r5\n");
+  fs.symlinkSync(path.join(linkedList.root, "outside", "ids.txt"), path.join(linkedList.status, `${TICKET}-agents.txt`));
+  CASES.push(["it refuses a linked agent list",
+    await throwsAsync(() => run({ status: linkedList.status, ticket: TICKET })), "not a plain file"]);
+  const odd = tree({ [DIR_LIST]: "r5\n../x\nid with space\n# note\n  a1  \n" });
+  CASES.push(["odd lines in the agent list are ignored",
+    [...readAgentList(path.join(odd.logs, DIR_LIST))].sort().join(","), "a1,r5"]);
+  const noRegistry = tree(BASE);
+  fs.rmSync(path.join(noRegistry.logs, "ACTIVE-OWNERSHIP.md"));
+  CASES.push(["it refuses a status folder whose parent holds no ownership registry",
+    await throwsAsync(() => run({ status: noRegistry.status, ticket: TICKET })), "no ownership registry"]);
+  const fifo = tree(BASE);
+  try {
+    execFileSync("mkfifo", [path.join(fifo.status, `${TICKET}-tokens.json`)]);
+    CASES.push(["it refuses to write to a FIFO without hanging",
+      await throwsAsync(() => run({ status: fifo.status, ticket: TICKET })), "not a plain file"]);
+  } catch (error) {
+    console.log(`skip the FIFO case: mkfifo failed (${error.code ?? error.message})`);
+  }
 } finally {
   for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 }

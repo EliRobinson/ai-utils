@@ -6,7 +6,8 @@
 //
 // The log folder is the status folder's parent: the folder that holds the
 // ownership registry, where Claude Code keeps the repo's session logs. It
-// reads every *.jsonl file under it, one line at a time.
+// refuses to run when that folder holds no ACTIVE-OWNERSHIP.md, and reads
+// every *.jsonl file under it, one line at a time.
 //
 // An agent counts when its id is in <status folder>/<ticket>-agents.txt (one
 // id per line; the coordinator adds each agent it starts for the ticket), or
@@ -32,6 +33,9 @@ import { fileURLToPath } from "node:url";
 // Ticket ids as branch names write them (docs/agents/issue-tracker.md).
 const TICKET_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 const META = /^agent-(.+)\.meta\.json$/;
+const AGENT_ID = /^[A-Za-z0-9_-]+$/;
+// The ownership registry: the log folder must hold it.
+const REGISTRY = "ACTIVE-OWNERSHIP.md";
 const MAIN = "main";
 const USAGE = {
   inputTokens: "input_tokens",
@@ -100,16 +104,38 @@ export async function readLogs(dir) {
   return { records, types, skipped };
 }
 
-// The agent ids in a list file, or null when there is no list.
-export function readAgentList(file) {
-  let text;
+// Open `file` with `flags`, refusing a link, a FIFO or anything that is not a
+// plain file. Returns the descriptor, or null when the file is missing and
+// `missingOk` is set.
+function openPlain(file, flags, missingOk = false) {
+  const { O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  let fd;
   try {
-    text = fs.readFileSync(file, "utf8");
+    fd = fs.openSync(file, flags | O_NOFOLLOW | O_NONBLOCK, 0o600);
   } catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (missingOk && error.code === "ENOENT") return null;
+    if (["ELOOP", "EISDIR", "EMLINK", "ENXIO"].includes(error.code)) throw new Error(`not a plain file: ${file}`);
     throw error;
   }
-  return new Set(text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  if (!fs.fstatSync(fd).isFile()) {
+    fs.closeSync(fd);
+    throw new Error(`not a plain file: ${file}`);
+  }
+  return fd;
+}
+
+// The agent ids in a list file, or null when there is no list. Lines that are
+// not an id (letters, digits, `_` and `-`) are ignored.
+export function readAgentList(file) {
+  const fd = openPlain(file, fs.constants.O_RDONLY, true);
+  if (fd === null) return null;
+  let text;
+  try {
+    text = fs.readFileSync(fd, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+  return new Set(text.split(/\r?\n/).map((l) => l.trim()).filter((l) => AGENT_ID.test(l)));
 }
 
 const onTicket = (branch, ticket) => branch?.split("/")[1] === ticket;
@@ -162,18 +188,12 @@ export function countTokens({ records, types }, ticket, listed = null) {
 const line = (who, n) => `${who}  ${n.calls} calls, ${n.inputTokens} in, ${n.outputTokens} out, `
   + `${n.cacheCreationTokens} cache write, ${n.cacheReadTokens} cache read`;
 
-// Write `text` to `file`, refusing a link or anything that is not a plain file.
+// Write `text` to `file`, refusing a link, a FIFO or anything that is not a
+// plain file.
 function writePlain(file, text) {
-  const { O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW } = fs.constants;
-  let fd;
+  const { O_WRONLY, O_CREAT, O_TRUNC } = fs.constants;
+  const fd = openPlain(file, O_WRONLY | O_CREAT | O_TRUNC);
   try {
-    fd = fs.openSync(file, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o600);
-  } catch (error) {
-    if (["ELOOP", "EISDIR", "EMLINK"].includes(error.code)) throw new Error(`not a plain file: ${file}`);
-    throw error;
-  }
-  try {
-    if (!fs.fstatSync(fd).isFile()) throw new Error(`not a plain file: ${file}`);
     fs.writeSync(fd, text);
   } finally {
     fs.closeSync(fd);
@@ -187,6 +207,9 @@ export async function run({ status, ticket }) {
     throw new Error(`no status folder: ${status}; the setup skill creates it`);
   }
   const logs = path.dirname(path.resolve(status));
+  if (!fs.lstatSync(path.join(logs, REGISTRY), { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(`no ownership registry: ${path.join(logs, REGISTRY)}; --status must be the status folder next to it`);
+  }
   const listed = readAgentList(path.join(status, `${ticket}-agents.txt`));
   const logsRead = await readLogs(logs);
   const result = countTokens(logsRead, ticket, listed);
