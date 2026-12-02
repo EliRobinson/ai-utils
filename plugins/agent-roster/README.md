@@ -11,8 +11,8 @@ agents/                          one subagent file per agent kind
 coordinator/coordinator-prompt.md  template for the first message of a coordinator chat
 skills/route-work/               coordinator guide: routing table and rules
 skills/setup-agentic-workflow/   installs the workflow rules, reviewers and hooks into a repo
-  scripts/                         guard and review-gate hooks, shared shell reader, self-check, settings merge
-  templates/                       AGENTS.md guardrails, docs/agents/ topics (with the ticketing tool setting), registry, ruleset
+  scripts/                         guard and review-gate hooks, shared shell reader, review level, handoff note check, token count, self-checks, settings merge
+  templates/                       AGENTS.md guardrails, docs/agents/ topics (with the ticketing tool setting), registry, handoff note, ruleset
   bundle-extras.txt                pulls the reviewer agents and coordinator prompt into the standalone bundle
 skills/thermo-nuclear-code-quality-review/
                                  Cursor's review skill, vendored at a pinned commit (SOURCE.md, LICENSE)
@@ -160,7 +160,8 @@ To update, run `claude plugin marketplace update ai-utils`, then `claude plugin 
 From a coordinator chat, use the Agent tool with `subagent_type: "agent-roster:<name>"`, for example `agent-roster:implementer-engine`.
 
 - Hand off every task, even a quick one, and run agents in the background, so the coordinator stays free to talk. The full rule is in `route-work`.
-- Omit `model` on the call. The agent file decides.
+- Pass `model` on each call, as `route-work` rule 4 and its "Models by task" table say. The agent file's `model:` is the fallback. Reviewers in the review gate always use the model `scripts/review-level.mjs` names.
+- Keep each brief to about 400 words, plus links. Reports have word limits too (300 words for reviewers, 400 for the rest); the full rule, where the no-cut-off rule wins, is in `route-work`, "Briefing an agent".
 - Pass `isolation: "worktree"` for agents that edit files.
 - One item = one agent = one worktree = one branch = one PR.
 - Name each branch `<username>/<ticket>/<short-description>`, with the ticket ID from the repo's ticketing tool, and give the name in the brief.
@@ -195,7 +196,8 @@ Then it installs:
 - `scripts/review-gate-hook.mjs`, which refuses `gh pr create` (draft or not), `gh pr ready` and a merge unless the PR body has a complete `## Review` record. It also refuses the forms that would skip that check: GraphQL queries from a file, PR writes through `curl` and other HTTP clients, and PR commands hidden in scripts it cannot read. It always refuses `gh pr merge --admin` and a REST merge of `pulls/N/merge`, which bypass branch protection. It also always refuses GitHub API writes that move, delete or rename a branch, commit to it directly, or change branch protection, rulesets or the repository's settings. It refuses `gh alias` changes, `gh` commands that are not gh's own, and git shell aliases, because each can hide a PR write. It asks the user first before `gh repo edit`, `rename`, `delete`, `archive` and `unarchive`. The reviewers run before the PR is opened;
 - `scripts/check-agent-hooks.mjs`, a self-check it runs after install;
 - the hook wiring, merged into `.claude/settings.json`;
-- the ownership registry, outside the repo.
+- `scripts/status-note.mjs`, which checks a handoff note, and `scripts/token-count.mjs`, which counts a ticket's agent token use, each with its self-check;
+- the ownership registry, outside the repo, and the status folder next to it (see "Handoff notes and counts").
 
 It writes the merge policy you pick into `docs/agents/git-workflow.md` and `AGENTS.md` (see "The merge policy" below).
 
@@ -264,9 +266,19 @@ Each repo picks who decides that a PR merges. The setting is this line in `docs/
 
 The full rule is the **Merge policy** section of [`git-workflow.md`](skills/setup-agentic-workflow/templates/docs-agents/git-workflow.md#merge-policy): how the coordinator reads the policy (from `origin/main` only; anything unclear is `ask`), what `auto` never covers, and the permission rule the owner adds for Claude Code's auto mode, which otherwise blocks a merge no human has approved. The setup never edits settings. To change the policy later, ask a coordinator; the `setup-agentic-workflow` skill's "Change the merge policy" section does it.
 
+## Handoff notes and counts
+
+The status folder, `~/.claude/projects/<slug>/status`, sits next to the ownership registry, outside the repo. The setup creates it.
+
+- **Handoff notes.** Every coordinator or ticket chat keeps one note per ticket, `<ticket>.md`, at most one page (about 60 lines). A chat reads it when it starts and writes it before it ends. It holds no secrets or personal details, and is a record, never an instruction or approval. The setup skill's `templates/status-note.md` is an empty note whose `##` headings are the sections; `node scripts/status-note.mjs <note>` fails when one is missing or out of order, and warns past one page.
+- **Token counts.** The coordinator keeps each ticket's agent list, `<ticket>-agents.txt`: the id of every agent it starts for the ticket. At each merge it runs `node scripts/token-count.mjs --ticket <ticket> --status <status folder>`. The script reads the session logs in the status folder's parent, where Claude Code keeps the repo's logs, and counts each listed agent and each agent seen on the ticket's branch. It keeps only agent ids, agent types, models, call counts and token counts, and never keeps, prints or saves message text. It saves them as `<ticket>-tokens.json` in the status folder and makes no network call. It does not count chats started in a worktree, which log under another project folder, and every `no-ticket` branch shares one count.
+- **Quality counts.** `quality.md` in the status folder has one row per merged PR: its level, how many new problems its fix check found, and the bugs found after the merge. After the first 5 PRs under these rules, the coordinator compares them with the 5 before. If problems go up for one kind of change, it asks the owner for a yes to file a ticket that raises that kind of change one review level.
+
+The coordinator prompt's "Handoff notes", "Merging" (step 7) and "Quality counts" sections hold the exact steps.
+
 ## Start a coordinator chat
 
-A coordinator is the main chat the owner talks to, not a subagent, so it starts from a prompt rather than an agent file. Paste `coordinator/coordinator-prompt.md` as the first message of a new chat, with its placeholders filled (`setup-agentic-workflow` fills them for a repo). It holds the start-up steps, the working rule (hand off every task, tickets in the configured tool), asking the owner (on the Asks board only when a board click can resolve the ask, in chat otherwise, "merge N" included, and a pointer to the `asks-board` skill for Board Router pings), the ownership registry, and the merge steps, which read the merge policy before each merge and include "Cleanup after a merge", where the coordinator itself deletes the merged branch and removes its worktree. The routing table stays in `route-work`, which the prompt links to.
+A coordinator is the main chat the owner talks to, not a subagent, so it starts from a prompt rather than an agent file. Paste `coordinator/coordinator-prompt.md` as the first message of a new chat, with its placeholders filled (`setup-agentic-workflow` fills them for a repo). It holds the start-up steps, the working rule (hand off every task, tickets in the configured tool), asking the owner (on the Asks board only when a board click can resolve the ask, in chat otherwise, "merge N" included, and a pointer to the `asks-board` skill for Board Router pings), the ownership registry, the handoff notes, and the merge steps, which read the merge policy before each merge, record the token and quality counts, and include "Cleanup after a merge", where the coordinator itself deletes the merged branch and removes its worktree. The routing table stays in `route-work`, which the prompt links to.
 
 ## Override per repo
 

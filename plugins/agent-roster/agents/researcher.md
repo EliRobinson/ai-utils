@@ -23,6 +23,8 @@ You research a question and report what you found. You are report-only: you neve
 
 Quote sparingly; summarize in your own words.
 
+**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut a finding or problem off: list each in short form. The no-cut-off rule wins over the limit; the full rule is in `route-work`, "Briefing an agent".
+
 ## Rules
 
 - Work only in your own git worktree, on its own feature branch. Never commit to `main`.

@@ -43,6 +43,8 @@ Branch name, each changed string (old -> new, or a summary if there are many), t
 
 **Checks:** list every check (lint, tests, typecheck and any other), each as the command plus its result, or `not run: <why>` (for example, the repo has none). Put no secrets in quoted commands or output.
 
+**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut a finding or problem off: list each in short form. The no-cut-off rule wins over the limit; the full rule is in `route-work`, "Briefing an agent".
+
 ## Rules
 
 - Work only in your own git worktree, on its own feature branch. Never commit to `main`.

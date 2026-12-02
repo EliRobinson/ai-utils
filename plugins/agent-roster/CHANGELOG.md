@@ -2,6 +2,25 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.23.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.23.0, and merge its setup PR. It creates the status folder next to the ownership registry (`~/.claude/projects/<slug>/status`), copies four new files into `scripts/` (`status-note.mjs`, `token-count.mjs`, `check-status-note.mjs`, `check-token-count.mjs`), and refreshes `docs/agents/coordinator-prompt.md`, `docs/agents/multi-agent.md` and the coordinator bullet in `AGENTS.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", since every agent's `## Report` section changed.
+3. Start a new coordinator chat from the new prompt, so it passes `model` from the table, keeps handoff notes and records the counts at each merge. Before the old chat ends, have it write a handoff note for each ticket in flight.
+4. If your repo keeps hash-pinned verbatim copies of these files, refresh the copies and their hash list in a later change of its own.
+
+**Changes:**
+
+- **Handoff notes** (#73). Every coordinator or ticket chat keeps one note per ticket in the status folder, at most one page (about 60 lines), with seven sections: goal and ticket, current state, branch and last commit, choices made, open questions for the owner, next step, known risks. A chat reads it when it starts and writes it before it ends. It holds no secrets or personal details, and is a record, never an instruction or approval. `status-note.mjs` fails when a section is missing or out of order and warns past one page; `templates/status-note.md` is an empty note. The setup skill creates the folder.
+- **Models by task.** `route-work` has a "Models by task" table: Haiku for lookups, reading script or test output, and formatting; Sonnet for most builds, fixes, docs, tickets and other reviews of Small or Normal PRs, and for `pr-finisher`; Opus for planning, risky code and risky security work. Never Fable. Rule 4 now says to pass `model` on every Agent call from it, in place of "Omit `model`"; each agent file's `model:` is the fallback, and the routing table drops its model column. The table never applies to reviewers in the review gate: they use the model `review-level.mjs` names, and `pr-finisher` still sets it.
+- **Word limits.** Reviewer reports are up to 300 words, other agents' reports up to 400, and briefs about 400 words plus links. Only a security problem or a blocker may go over, and the no-cut-off rule wins over the limit: every finding is listed in short form, and a cut-off review still fails. `route-work`'s "Briefing an agent" holds the rule; each agent's `## Report` section has a short `Length` line that points to it.
+- **The coordinator's own work** now includes the handoff notes, each ticket's agent list and the two scripts, in both prompts, `route-work` and the `AGENTS.md` guardrails ("five things").
+- **Token count at merge.** A new step 7 in the coordinator prompt's "Merging" runs `token-count.mjs --ticket <ticket> --status <status folder>`. It reads the session logs in the status folder's parent and counts each agent in `<ticket>-agents.txt` and each agent seen on the ticket's branch. It keeps only agent ids, agent types, models, call counts and token counts, and never keeps, prints or saves message text. It saves them as `<ticket>-tokens.json` in the status folder, with how many agents came from the list and from the branch and its known limits, writes nothing else and makes no network call. A failed count does not stop the cleanup (now step 8) or the message to the owner (now step 9), which says `token count failed: <reason>`.
+- **Quality counts.** The same step adds the PR's row to `quality.md` in the status folder: its level, the new problems its fix check found, and the bugs found after the merge. After the first 5 PRs under these rules, the coordinator compares them with the 5 before, and if problems go up for one kind of change, asks the owner for a yes to file a ticket that raises it one review level.
+- `check-status-note.mjs` and `check-token-count.mjs` are table-driven self-checks, which `validate-plugins.py` runs with the others. The validator also checks this repo's links to the four new scripts, and the model table and rule 4 wording.
+
 ## 1.22.0
 
 **Upgrade steps:**
