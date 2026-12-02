@@ -152,9 +152,11 @@ TOOL_NEUTRAL = [
     MULTI_AGENT,
 ]
 HARD_CODED_TRACKER = re.compile(r"gh issue|github issue", re.I)
-# Ping steps that belong only in the asks-board skill. A pointer that copies
+# Check-in steps that belong only in the asks-board skill. A pointer that copies
 # them drifts: "close it with `ackAt`" is the wording that hid answered asks.
 COPIED_BOARD_STEPS = ["close it with `ackat`", "the row is the truth"]
+# Every pointer to the check-in rule says how the owner wakes a closed chat.
+BOARD_WAKE_PHRASE = 'opens it and says "check board"'
 
 
 class RuleHome(NamedTuple):
@@ -176,11 +178,14 @@ RULE_HOMES = [
     RuleHome(ROUTE_WORK, "## Hand off every task", "`route-work`",
              {COORDINATOR_PROMPT: "hand off every task", GUARDRAILS: "hands off every task",
               MULTI_AGENT: "hands off every task"}),
-    RuleHome(ASKS_BOARD_SKILL, "### If you are a project coordinator (not the router)", "`asks-board`",
-             {path: "only the board router watches"
+    # When a chat checks the board (#77): at start and on each owner message, and
+    # "check board" wakes a closed chat. No router, watch, ping or timed sweep.
+    RuleHome(ASKS_BOARD_SKILL, "## Check in", "`asks-board`",
+             {path: BOARD_WAKE_PHRASE
               for path in (COORDINATOR_PROMPT, ROUTE_WORK, GUARDRAILS, MULTI_AGENT,
-                           SETUP_SKILL_MD, AGENT_ROSTER_README)},
-             section="If you are a project coordinator",
+                           SETUP_SKILL_MD, AGENT_ROSTER_README,
+                           REPO_COORDINATOR_PROMPT, REPO_AGENTS_MD, REPO_MULTI_AGENT)},
+             section="Check in",
              never_copied=tuple(COPIED_BOARD_STEPS)),
 ]
 
@@ -1072,6 +1077,21 @@ OLD_ROUNDS_RULE = re.compile(r"at most two rounds|`rounds:|owner allowed round \
                              r"|run every reviewer (in the table below )?on every pr", re.I)
 OLD_ROUNDS_RULE_MESSAGE = ("brings back the two-round rule; a PR gets one round at its review level, then a fix "
                            "check (templates/docs-agents/review-gate.md)")
+# The board before #77: a Board Router chat that watched the board, forwarded
+# pings and swept on a timer, and a chatWaiting count that coordinators wrote.
+OLD_BOARD_ROUTER = re.compile(
+    r"\bboard router\b|\brouter chat\b|\b(live|instant) pings?\b|\bhandles? (a|the) ping\b|\bping reaches\b"
+    r"|\bstartup sweep\b|\b(backup|timed|30-minute) sweep\b|\bhourly check\b|\breply in (its|the ask's) thread\b"
+    r"|\b(set|write|update)s? (your (route's |project's )?)?`?chatwaiting\b|\bwaiting on you in your chats\b"
+    r"|\bsend(s)? (it )?the router\b|\bcollection `routes`",
+    re.I)
+OLD_BOARD_ROUTER_MESSAGE = ("brings back the Board Router, its pings or sweeps, or the chatWaiting count; a chat checks "
+                            "the board only when it starts and each time the owner messages it (the `asks-board` skill)")
+
+
+def check_board_router_retired() -> None:
+    """No rule doc brings back the Board Router, its pings or sweeps, or chatWaiting (#77)."""
+    fail_in_rule_docs(OLD_BOARD_ROUTER, OLD_BOARD_ROUTER_MESSAGE)
 
 
 def check_review_levels() -> None:
@@ -1429,6 +1449,7 @@ def main() -> int:
     check_tracker_setting()
     check_merge_policy()
     check_chat_asks()
+    check_board_router_retired()
     check_review_levels()
     check_status_scripts_and_models()
     check_ticket_chats()

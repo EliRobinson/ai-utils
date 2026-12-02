@@ -450,6 +450,7 @@ class RepoChecks(unittest.TestCase):
         ("ticketing tool setting", vp.check_tracker_setting),
         ("merge policy", vp.check_merge_policy),
         ("rule for asks a board click cannot resolve", vp.check_chat_asks),
+        ("no Board Router, pings or chatWaiting", vp.check_board_router_retired),
         ("review level rule", vp.check_review_levels),
         ("status scripts and model rule", vp.check_status_scripts_and_models),
         ("one-chat-per-ticket rule", vp.check_ticket_chats),
@@ -756,6 +757,26 @@ OLD_BOARD_RULE_CASES = [
     ("Every ask on the list. It goes on the Asks board later.", False),
 ]
 
+# (line, whether it brings back the board before #77: router, pings, sweeps, chatWaiting)
+OLD_BOARD_ROUTER_CASES = [
+    ("- Only the Board Router watches the board for live pings; a coordinator never does.", True),
+    ("Handle a ping as the `asks-board` skill's section says.", True),
+    ("add a test ask, so the owner can check the ping reaches you.", True),
+    ("- **Startup sweep.** Each time the router chat starts or resumes:", True),
+    ("Also run a backup sweep on a slow timer (every 30 minutes) to catch missed pings.", True),
+    ("At each check-in (each turn where you report to the user, and on any hourly check):", True),
+    ("5. Set your route's `chatWaiting` to the number of chat-only asks still waiting.", True),
+    ("The header shows \"N waiting on you in your chats\".", True),
+    ("Seed the `routes` collection with `ArtifactData` `batch`, or `set`, collection `routes`.", True),
+    ("Then reply in the ask's thread with one short line on what you did.", True),
+    ("A coordinator checks the board only when it starts and each time the owner messages it.", False),
+    ("To wake a closed chat, the owner opens it and says \"check board\".", False),
+    ("Old `routes` rows and `chatWaiting` fields can stay, as nothing reads them.", False),
+    ("A broad add (`git add -A`) can be right in a generated sweep, but still check the file list.", False),
+    ("Use in the PR review gate when the diff touches app logic, API routes, the store.", False),
+    ("- **A coordinator chat routes work.** It hands off every task.", False),
+]
+
 # (line, whether it names a dropped tool)
 RETIRED_A11Y_CASES = [
     ("   - Run `run_axe_scan`.", True),
@@ -791,6 +812,7 @@ class LinePatterns(unittest.TestCase):
         ("merge ask on the board", vp.MERGE_ON_BOARD, MERGE_ON_BOARD_CASES),
         ("old board rule", vp.OLD_BOARD_RULE, OLD_BOARD_RULE_CASES),
         ("old rounds rule", vp.OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_CASES),
+        ("old board router", vp.OLD_BOARD_ROUTER, OLD_BOARD_ROUTER_CASES),
         ("retired accessibility names", vp.RETIRED_A11Y_NAMES, RETIRED_A11Y_CASES),
     ]
 
@@ -910,6 +932,44 @@ class ChatAskScan(unittest.TestCase):
             vp.ASKS_BOARD_SKILL, vp.ASKS_BOARD_README}
         self.assertEqual({path for path, terms in vp.CHAT_ASK_RULE_TERMS.items()
                           if set(vp.CHAT_ASK_TERMS) <= set(terms)}, files_that_state_the_rule)
+
+
+class BoardRouterScan(unittest.TestCase):
+    """check_board_router_retired reports a rule doc that brings back the Board Router (#77)."""
+
+    def test_a_router_line_is_reported(self):
+        self.assertEqual(scan(vp.check_board_router_retired, "ok", {"doc.md": "x\nOnly the Board Router watches it."}),
+                         [f"doc.md:2: {vp.OLD_BOARD_ROUTER_MESSAGE}"])
+
+
+BOARD_RULE = next(rule for rule in vp.RULE_HOMES if rule.home == vp.ASKS_BOARD_SKILL)
+
+
+class BoardCheckInRule(unittest.TestCase):
+    """Every pointer to the board check-in rule says how to wake a closed chat (#77)."""
+
+    def test_the_rule_lives_in_the_check_in_section(self):
+        self.assertEqual((BOARD_RULE.heading, BOARD_RULE.section), ("## Check in", "Check in"))
+
+    def test_every_file_that_states_the_rule_points_to_it(self):
+        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
+        self.assertEqual(set(BOARD_RULE.pointers), {
+            vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.ROUTE_WORK, vp.GUARDRAILS, vp.REPO_AGENTS_MD,
+            vp.MULTI_AGENT, vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README})
+
+    def test_every_pointer_says_check_board(self):
+        self.assertEqual(set(BOARD_RULE.pointers.values()), {vp.BOARD_WAKE_PHRASE})
+
+    def test_a_pointer_without_the_wake_phrase_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer = Path(tmp) / "pointer.md"
+            pointer.write_text('Check the board when you start, as the `asks-board` skill\'s "Check in" section says.\n')
+            rule = BOARD_RULE._replace(pointers={pointer: vp.BOARD_WAKE_PHRASE})
+            with mock.patch.multiple(vp, problems=[], RULE_HOMES=[rule],
+                                     rel=lambda path: path.name if path == pointer else path):
+                vp.check_agent_roster_templates()
+                self.assertEqual(vp.problems,
+                                 [f"pointer.md: must say {vp.BOARD_WAKE_PHRASE!r} and point to `asks-board`"])
 
 
 OLD_TICKET_WRITER_YES = ("Creating or editing a ticket needs the owner's yes first. File or edit only what the brief "
