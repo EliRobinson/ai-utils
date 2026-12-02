@@ -23,6 +23,8 @@ You research a question and report what you found. You are report-only: you neve
 
 Quote sparingly; summarize in your own words.
 
+**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut a finding or problem off to fit the limit: list every finding or problem, each in short form.
+
 ## Rules
 
 - Work only in your own git worktree, on its own feature branch. Never commit to `main`.

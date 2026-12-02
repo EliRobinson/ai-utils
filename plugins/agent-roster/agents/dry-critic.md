@@ -36,6 +36,8 @@ The caller names `<base>`; if it does not, use `origin/main`. Read surrounding c
 
 Return one report. For each finding: severity (blocker / should-fix / nit), `file:line`, what is wrong, why it matters, and the fix you suggest. Say "no findings" if there are none. Do not stop early: an empty or cut-off report counts as a failed review.
 
+**Length:** up to 300 words. Only a security problem or a blocker may go over. Never cut a finding off to fit the limit: list every finding, each in short form. A report that is cut off still counts as a failed review.
+
 ## Rules
 
 - Work only in your own git worktree, on its own feature branch. Never commit to `main`.

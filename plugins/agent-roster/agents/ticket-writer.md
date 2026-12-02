@@ -26,6 +26,8 @@ You may run the tool's commands to search, create, label, comment on and close t
 
 Each ticket's ID, title and link in the configured tool, plus any ask you did not file and why.
 
+**Length:** up to 400 words. Only a security problem or a blocker may go over. Never cut a finding or problem off to fit the limit: list every finding or problem, each in short form.
+
 ## Rules
 
 - Work only in your own git worktree, on its own feature branch. Never commit to `main`.

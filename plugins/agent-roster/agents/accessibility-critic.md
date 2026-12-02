@@ -76,6 +76,8 @@ The caller names `<base>`; if it does not, use `origin/main`. Read surrounding c
 
 Return one report. Start with `UI changed: yes` or `UI changed: no`. When UI changed, add the scan lines from step 5. Then, for each finding (a problem you found in the code or tree, or a confirmed scan issue): severity (blocker / should-fix / nit), `file:line`, the WCAG success criterion (number and name, such as 2.4.7 Focus Visible; for a scan or check issue, take the number from its `wcag` field and add the name; `check_contrast` has no such field, so use 1.4.3 for text and 1.4.11 for other parts of the UI), what is wrong, who it blocks, and the fix you suggest. Map the plugin's severities (some checklists use all four) to yours: `critical` and `serious` are blockers, `moderate` is should-fix, `minor` is a nit. Say "no findings" if there are none. Then list the unconfirmed scan issues as step 4 says; they are not findings and have no severity. Do not stop early: an empty or cut-off report counts as a failed review.
 
+**Length:** up to 300 words. Only a security problem or a blocker may go over. Never cut a finding off to fit the limit: list every finding, each in short form. A report that is cut off still counts as a failed review.
+
 ## Rules
 
 - Work only in your own git worktree, on its own feature branch. Never commit to `main`.
