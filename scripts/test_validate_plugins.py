@@ -450,6 +450,7 @@ class RepoChecks(unittest.TestCase):
         ("ticketing tool setting", vp.check_tracker_setting),
         ("merge policy", vp.check_merge_policy),
         ("rule for asks a board click cannot resolve", vp.check_chat_asks),
+        ("review level rule", vp.check_review_levels),
         ("accessibility-agents rules", lambda: vp.check_accessibility_agents(vp.load_agents())),
     ]
 
@@ -709,6 +710,21 @@ class MergeOnBoardScan(unittest.TestCase):
 OLD_RULE_LINE = "- **Every ask for Eli goes on the Asks board, except a merge.**"
 
 
+# (line, whether it states the review rule before #71: every reviewer, two rounds)
+OLD_ROUNDS_RULE_CASES = [
+    ("A PR gets at most two rounds of review.", True),
+    ("Rounds: 1 goes in the record as `Rounds: 1`", True),
+    ("record `Owner allowed round 3: <when and where>`", True),
+    ("run the catch-up set on its remerge diff", True),
+    ("Run every reviewer in the table below on every PR.", True),
+    ("A PR gets one round of review, then a fix check.", False),
+    ("record `Owner allowed fix check 2: <when and where>`", False),
+    ("allowing a third review round, changing the merge policy", True),
+    ("open a PR or run a third round, a deploy", True),
+    ("allowing a second fix check, changing the merge policy", False),
+    ("Run every reviewer the level needs.", False),
+]
+
 # (line, whether it states the rule before #33: every ask on the board)
 OLD_BOARD_RULE_CASES = [
     (OLD_RULE_LINE, True),
@@ -772,6 +788,7 @@ class LinePatterns(unittest.TestCase):
     PATTERNS = [
         ("merge ask on the board", vp.MERGE_ON_BOARD, MERGE_ON_BOARD_CASES),
         ("old board rule", vp.OLD_BOARD_RULE, OLD_BOARD_RULE_CASES),
+        ("old rounds rule", vp.OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_CASES),
         ("retired accessibility names", vp.RETIRED_A11Y_NAMES, RETIRED_A11Y_CASES),
     ]
 

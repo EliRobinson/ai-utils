@@ -2,6 +2,10 @@
 
 Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-board`; 1.2.0 (chat-only asks) is described under agent-roster 1.14.0 in `plugins/agent-roster/CHANGELOG.md`.
 
+## 1.5.1
+
+- **The chat-only list says "allowing a second fix check"** in place of "allowing a third review round", and the own-words example says "run a second fix check", to match agent-roster 1.22.0, where a PR gets one round of review and then a fix check (#71). Update with `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils`.
+
 ## 1.5.0
 
 **Upgrade steps:**
