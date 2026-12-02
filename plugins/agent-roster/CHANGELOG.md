@@ -2,6 +2,24 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.24.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.24.0, and merge its setup PR. It refreshes `docs/agents/coordinator-prompt.md` and `docs/agents/multi-agent.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", since the stop rule in every builder and `pr-finisher` changed.
+3. Before the old coordinator chat ends, have it write a handoff note for each ticket in flight. Then start a new coordinator chat from the new prompt, and let it start one ticket chat per ticket from those notes.
+4. If your repo keeps hash-pinned verbatim copies of these files (the builders, `pr-finisher` or the docs templates), refresh the copies and their hash list in a later change of its own.
+
+**Changes:**
+
+- **One Opus chat per ticket** (#75). The coordinator starts and tracks one Opus chat per ticket, in its own worktree, and does not build. The ticket chat plans, hands each task to a cheaper helper from "Models by task", and starts parallel agents only for parts that can really run at the same time. `route-work` has a new "Ticket chats" section that holds the rule; the coordinator prompt, the multi-agent template and the README point to it. The usual flow now goes through the ticket chat.
+- **A ticket chat ends at merge, or when its context passes about 150K tokens**, after it writes its handoff note; a new ticket chat takes over from the note. Notes are also written when a ticket's state changes, not only before a chat ends.
+- **One round per builder.** A builder (an implementer, `mechanical-editor`, `copy-writer` or `pr-finisher`) does one round, reports and stops. No file tells a chat to resume a builder or message it for more work: new work after a report is a new, short brief to a new agent. The stop rule's "Work on a fourth only if your coordinator sends a new approach" is replaced by that line, and its stale "two-round review cap" now says "the review round and its fix check". The multi-agent "Peers" bullet now means other running chats, not builders, and "Hand over in one step" updates the row and the handoff note together.
+- **Act once per group of reports.** A chat waits for a group of related reports and acts once. It messages the owner only to decide something, for a block or a security problem, or when a main step is done. This replaces "pass on results" and "answer the owner promptly" in `route-work` and the coordinator prompt, and "Ask only when the choice is real".
+- **Grouped approvals.** A chat may ask for related yeses in one message, each on its own line. A security risk, creating or editing a ticket, a delete and "merge N" each still need their own yes in the owner's own words. The "Waiting on you in chat" line now groups every waiting ask.
+- **The validator checks the rule.** `validate-plugins.py` fails when `route-work`, either coordinator prompt, either multi-agent doc or the README drops the rule's key terms, and when a doc brings back a resumed builder or a message per report. The new tests in `scripts/test_ticket_chats.py` are table-driven, one behaviour per test.
+
 ## 1.23.0
 
 **Upgrade steps:**
