@@ -7,7 +7,7 @@ description: Use when the user wants to set up an "Asks" board (one claude.ai ar
 
 The board is one Artifact page. Each Claude chat adds what it needs from the user (an "ask") as a row. When the user ticks, picks an option, says "Not needed" or leaves a note, the page saves it on the row. The chat that asked reads it when it starts and each time the user messages it; to wake a closed chat, the user opens it and says "check board". The daily rules live in the `asks-board` skill.
 
-To set up a repo's whole agent workflow (worktrees, branch names, the review gate, the coordinator prompt), use the `setup-agentic-workflow` skill from `agent-roster`. It runs this skill when the board is missing, and passes in the owner's name, the project slug and the chat name. Do not ask for values you were given. When it calls you, skip the plugin install in Step 3, and leave the Step 4 test for the coordinator, which runs it when it starts.
+To set up a repo's whole agent workflow (worktrees, branch names, the review gate, the coordinator prompt), use the `setup-agentic-workflow` skill from `agent-roster`. It runs this skill when the board is missing, and passes in the owner's name, the project slug and the chat name. Do not ask for values you were given. When it calls you, skip the plugin install in Step 3, and leave the Step 4 test for the coordinator, which runs it in its start step 2.
 
 Do every step below, in order. Ask the user for anything marked ASK.
 
@@ -57,4 +57,4 @@ What the page does (keep this when you change it):
 - A chat sees a click only when it next checks the board: when it starts, and each time the user messages it. Nothing is lost meanwhile: answers stay on the board.
 - To wake a closed chat, the user opens it and says "check board".
 - Clicks only save when the user can edit the board (owner or editor).
-- Closed asks older than 30 days are hidden on the page until the user presses "Show older". They are never deleted.
+- Closed asks older than 30 days are hidden on the page until the user presses "Show closed asks older than 30 days". They are never deleted.

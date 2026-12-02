@@ -68,9 +68,9 @@ each("sections: To do holds open rows, oldest createdAt first", [[]], () => expe
 each("sections: waiting holds done/answered/dismissed rows and every unknown status", [[]], () =>
   expect(ids(got.wait).sort(), ["answered-old-ack", "dismissed-null-ack", "done-old-ack", "proto-__proto__", "proto-constructor", "proto-toString", "typo-status"]));
 each("sections: Closed holds only status closed rows, newest updatedAt first", [[]], () => expect(ids(got.closed), ["closed-no-ack", "closed"]));
-each("sections: Closed shows at most 40 rows, and counts them all", [[41, [40, 41]], [3, [3, 3]]], (n, want) => {
+each("sections: Closed has no row cap", [[41, 41], [100, 100]], (n, want) => {
   const got = sections(Array.from({ length: n }, (_, i) => row("c" + i, { status: "closed", updatedAt: String(100 + i) })), NOWMS, false);
-  return expect([got.closed.length, got.closedTotal], want);
+  return expect(got.closed.length, want);
 });
 
 // Closed hides rows older than 30 days by updatedAt; Show older brings them back.
@@ -94,15 +94,36 @@ each("sections: an old row that is not closed always shows", [
   [row("o", { status: "open", updatedAt: daysAgo(90) }), "open"],
   [row("w", { status: "done", updatedAt: daysAgo(90) }), "wait"],
 ], (d, sec) => expect(ids(sections([d], NOWMS, false)[sec]), [d.id]));
-// Show older: every closed row comes back, newest first, past the 40 cap too.
+// Show older: every closed row comes back, newest first.
 const AGED = Array.from({ length: 45 }, (_, i) => closedAt("c" + i, daysAgo(i * 2)));
 each("sections: Show older shows every closed row, newest first", [[]], () =>
   expect(ids(sections(AGED, NOWMS, true).closed), AGED.map((d) => d.id)));
+each("sections: recent counts the closed rows that are not old, whatever showOlder says", [[false], [true]], (showOlder) =>
+  expect(sections(AGED, NOWMS, showOlder).recent, 16));
 each("sections: Show older changes no row", [[false], [true]], (showOlder) => {
   const before = JSON.stringify(AGED);
   sections(AGED, NOWMS, showOlder);
   return expect(JSON.stringify(AGED), before);
 });
+// The Closed heading and the Show older button.
+each("closedCounts: the heading's counts", [
+  ["recent rows only", 5, 0, "5"],
+  ["recent and older rows", 5, 12, "5 · 12 older"],
+  ["every closed row is old", 0, 12, "0 · 12 older"],
+], (_, recent, older, want) => expect(closedCounts(recent, older), want));
+each("closedCounts: the section shows when every closed row is old", [[]], () => {
+  const s = sections([closedAt("a", daysAgo(40))], NOWMS, false);
+  return expect([s.closed.length, s.recent, s.older], [0, 0, 1]);
+});
+each("olderToggle: the button's label", [
+  ["hidden: names what it shows and the count", 12, false, "Show closed asks older than 30 days (12)"],
+  ["shown: names what it hides", 12, true, "Hide closed asks older than 30 days"],
+], (_, older, showOlder, want) => expect(olderToggle(older, showOlder).label, want));
+each("olderToggle: aria-expanded follows showOlder", [[false, "false"], [true, "true"]], (showOlder, want) =>
+  expect(olderToggle(3, showOlder).expanded, want));
+each("olderToggle: the status line uses the button's words", [
+  [false, "Hiding closed asks older than 30 days."], [true, "Showing closed asks older than 30 days."],
+], (showOlder, want) => expect(olderToggle(3, showOlder).said, want));
 each("isOld: older than OLD_MS (30 days) by a readable updatedAt", [
   [{ updatedAt: daysAgo(31) }, true], [{ updatedAt: daysAgo(29) }, false], [{}, false], [{ updatedAt: "x" }, false],
 ], (a, want) => expect(isOld(a, NOWMS), want));
@@ -315,6 +336,8 @@ each("tripwire: the Show older click writes nothing and only redraws", [
   [/\$\("older"\)\.addEventListener\("click", \(\) => \{\s*showOlder = !showOlder;\s*if \(requestRender\(true\)\)/],
   [/const mine = sections\(scoped, now, showOlder\);/],
   [/older\.hidden = !mine\.older;/],
+  [/older\.setAttribute\("aria-expanded", toggle\.expanded\);/],
+  [/\$\("closed-wrap"\)\.hidden = !mine\.recent && !mine\.older;/],
 ], (re) => (re.test(page) ? null : "missing " + re));
 
 // Tripwires: the page itself must use the helpers, not a copy of the old logic.
@@ -330,7 +353,8 @@ each("tripwire:", [
   [/ACTIONS\.note\(ta\.value,/, "Send note acts with ACTIONS.note"],
   [/todoItems\(open,/, "render() draws To do from todoItems()"],
   [/role="status"/, "the page keeps its role=status line for screen readers"],
-  [/<p class="sub">Asks a click can settle\. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats\./, "the subtitle says the board holds click-settled asks and sends typed asks to the chats"],
+  [/<p class="sub">This board holds asks you can settle with a click\. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats\./, "the subtitle says the board holds click-settled asks and sends typed asks to the chats"],
+  [/If the chat is closed, open it and say "check board"\.<\/p>/, "the subtitle says how to wake a closed chat"],
   [/empty\("Nothing here needs you"/, "the cleared state does not claim the board holds every ask"],
   [/When a chat has an ask a click can settle, it shows up here\. You don’t need to reload\. Asks that need a typed answer come up in your chats\./, "the first empty state does not claim the board holds every ask"],
 ], (re, behaviour) => (re.test(page) ? null : "missing: " + behaviour));
@@ -391,18 +415,18 @@ const later = () => { let res, rej; const p = new Promise((a, b) => { res = a; r
 const tick = () => new Promise((r) => setTimeout(r, 0));
 // Settle the work as a case says, wait a tick, and say whether the row is still busy.
 const heldAfter = async (settle) => {
-  const busy = new Set(), save = later(), ping = later();
-  const run = holdRow(busy, "a", () => Promise.all([save.p, ping.p]));
+  const busy = new Set(), first = later(), second = later();
+  const run = holdRow(busy, "a", () => Promise.all([first.p, second.p]));
   if (run) run.catch(() => {});
-  settle(save, ping);
+  settle(first, second);
   await tick();
   return busy.has("a");
 };
 await eachAsync("holdRow:", [
-  ["stays busy after only the save ends", (save) => save.res(null), true],
-  ["stays busy after only the ping ends", (save, ping) => ping.res(true), true],
-  ["out of busy once both end", (save, ping) => { save.res(null); ping.res(true); }, false],
-  ["out of busy when the work fails", (save, ping) => { save.rej(new Error("x")); ping.res(true); }, false],
+  ["stays busy after only the first part ends", (first) => first.res(null), true],
+  ["stays busy after only the second part ends", (first, second) => second.res(true), true],
+  ["out of busy once both end", (first, second) => { first.res(null); second.res(true); }, false],
+  ["out of busy when the work fails", (first, second) => { first.rej(new Error("x")); second.res(true); }, false],
 ], heldAfter);
 each("holdRow: a busy row runs nothing and returns null", [[]], () => {
   let ran = false;

@@ -8,9 +8,9 @@ A breaking change: the Board Router, pings, comment threads, timed sweeps and th
 
 **Upgrade steps:**
 
-1. Update both plugins together. `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils` and `claude plugin update agent-roster@ai-utils` (1.25.0), then restart Claude Code.
-2. Republish `board-template.html` as the `asks-board` skill's "Changing this skill or the board page" section says, now with `capabilities: {"assets": {}, "db": {}}`. Until you do, the old page still posts a comment on each click, which no chat forwards any more.
-3. Stop the Board Router's watch. In the router chat, run `ArtifactComments` with `action: "watch"`, `on: false` and `url` = the board. Check that `action: "watch"` with no url no longer lists the board. Do the same in any other chat that lists it.
+1. Stop the Board Router's watch first, before you update the plugins. In the router chat, run `ArtifactComments` with `action: "watch"`, `on: false` and `url` = the board. Check that `action: "watch"` with no url no longer lists the board. Do the same in any other chat that lists it.
+2. Update both plugins together. `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils` and `claude plugin update agent-roster@ai-utils` (1.25.0), then restart Claude Code.
+3. Republish `board-template.html` as the `asks-board` skill's "Changing this skill or the board page" section says, now with `capabilities: {"assets": {}, "db": {}}`. Until you do, the old page still posts a comment on each click, which no chat forwards any more.
 4. Retire the router chat (archive it), or reuse it as an ordinary chat. Nothing sends it work any more.
 5. Rerun agent-roster's `setup-agentic-workflow` in each repo, as agent-roster 1.25.0 says, and start a new coordinator chat there.
 6. Old `routes` rows, and `chatWaiting` and `threadId` fields, can stay. Nothing reads them, so there is no need to delete them.
@@ -20,9 +20,9 @@ A breaking change: the Board Router, pings, comment threads, timed sweeps and th
 - **A chat checks the board only when it starts and each time you message it.** No chat watches the board, nothing pings a chat, and there is no startup or 30-minute sweep. To wake a closed chat, open it and say "check board". The `asks-board` skill's "Check in" and "Wake a closed chat" sections say so.
 - **The page has no comment or ping code.** A click only saves the row; the result line no longer says whether a ping reached the chat. The page no longer reads `routes`, and the publish step no longer asks for the `comments` capability.
 - **No "waiting on you in your chats" count.** The header block, its helpers and the "Nothing to click here." summary are gone, and coordinators no longer write `chatWaiting`. The "Waiting for the chat" section stays.
-- **Closed rows older than 30 days are hidden** on the page, by `updatedAt`. A row with no `updatedAt`, or one that is not an ISO date, still shows. "Show older (N)" under the Closed list brings them all back. Nothing is changed or deleted.
-- **Setup is shorter.** No router to pick, no routes to seed, and the test is a click followed by a message to the chat.
-- `scripts/check-board-page.mjs` tests the 30-day hide and Show older, and checks that the page has no comment, ping, `routes` or waiting-count code. The ping, `routes` and `chatWaiting` cases are gone.
+- **Closed rows older than 30 days are hidden** on the page, by `updatedAt`. A row with no `updatedAt`, or one that is not an ISO date, still shows. The Closed heading counts both ("Closed 5 · 12 older"), and "Show closed asks older than 30 days (N)" above the Closed list brings them back. The Closed list has no other cap. Nothing is changed or deleted.
+- **Setup is shorter.** No router to pick, no routes to seed, and the test is a click followed by a message to the chat, run in the coordinator's start step 2.
+- `scripts/check-board-page.mjs` tests the 30-day hide, the Closed counts and the Show older button, and checks that the page has no comment, ping, `routes` or waiting-count code. The ping, `routes` and `chatWaiting` cases are gone.
 
 ## 1.5.1
 

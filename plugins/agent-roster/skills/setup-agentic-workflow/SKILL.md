@@ -109,7 +109,7 @@ Then the choice:
 ### 4. The Asks board and page scans
 
 1. **The Asks board.**
-   - No `~/.claude/asks-board.md`: run the `asks-board-setup` skill. Give it the owner's name from step 3, the project slug, and the chat name `<Repo name> Coordinator`, so it does not ask for them again. Its test waits until the coordinator chat exists.
+   - No `~/.claude/asks-board.md`: run the `asks-board-setup` skill. Give it the owner's name from step 3, the project slug, and the chat name `<Repo name> Coordinator`, so it does not ask for them again. Its test is left to the coordinator, which runs it in its start step 2, once the coordinator chat exists.
    - If the board already has asks under that slug from another chat (step 1.11), the slug belongs to another project. Never take it over or change those rows. Show them, and ask the owner for another slug, such as `<owner>-<repo>`. Read the asks for that slug too, and apply the same check. Use the slug you end with everywhere `{{PROJECT}}` goes.
    - The board needs no other setup for a project: no chat watches it, and nothing forwards clicks. The coordinator checks it when it starts and each time the owner messages it.
    - From here on, put each ask a board click can resolve on the board first, under this project. Ask the rest in chat only.

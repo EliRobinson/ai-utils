@@ -207,7 +207,7 @@ details.closed-wrap #older { margin-top: 8px; }
   <header>
     <h1>Asks for {{OWNER}}</h1>
     <p class="summary" id="summary"></p>
-    <p class="sub">Asks a click can settle. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats. Tick one when done, pick an answer, or add a note. Each click is saved, and the chat that asked sees it the next time you message that chat.</p>
+    <p class="sub">This board holds asks you can settle with a click. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats. Tick one when done, pick an answer, or add a note. Each click is saved, and the chat that asked sees it the next time you message that chat. If the chat is closed, open it and say "check board".</p>
   </header>
   <div class="banner" id="banner" role="alert" hidden></div>
   <div class="filters" id="projects" role="group" aria-label="Show project" hidden></div>
@@ -229,8 +229,8 @@ details.closed-wrap #older { margin-top: 8px; }
   </section>
   <details class="closed-wrap" id="closed-wrap" hidden>
     <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="h2" id="h-closed">Closed <span class="n" id="n-closed"></span></span></summary>
+    <button class="btn line" id="older" type="button" data-k="older" aria-expanded="false" hidden></button>
     <div class="list" id="closed" role="group" aria-labelledby="h-closed"></div>
-    <button class="btn line" id="older" type="button" data-k="older" hidden></button>
   </details>
   <p class="sr" id="status" role="status"></p>
 </main>
@@ -266,21 +266,28 @@ details.closed-wrap #older { margin-top: 8px; }
     const t = typeof a.updatedAt === "string" && /^\d{4}-\d{2}-\d{2}T/.test(a.updatedAt) ? Date.parse(a.updatedAt) : NaN;
     return isFinite(t) && now - t > OLD_MS;
   }
-  // The rows of each section. Closed leaves out old rows (older counts them) and shows the
-  // newest 40, unless showOlder: then it shows every closed row. Only the page's view
-  // changes: rows are never changed or deleted.
+  // The rows of each section. Closed leaves out old rows (older counts them), unless
+  // showOlder: then it shows every closed row. recent counts the closed rows that are not
+  // old. Only the page's view changes: rows are never changed or deleted.
   function sections(rows, now, showOlder) {
-    const out = { open: [], wait: [], closed: [], older: 0 };
+    const out = { open: [], wait: [], closed: [], older: 0, recent: 0 };
     for (const d of rows) {
       const sec = statusOf(d.data).section;
-      if (sec === "closed" && isOld(d.data, now)) { out.older++; if (!showOlder) continue; }
+      if (sec === "closed") { if (isOld(d.data, now)) { out.older++; if (!showOlder) continue; } else out.recent++; }
       out[sec].push(d);
     }
     out.open.sort((x, y) => byCreated(x.data, y.data));
     out.closed.sort((x, y) => String(y.data.updatedAt).localeCompare(String(x.data.updatedAt)));
-    out.closedTotal = out.closed.length;
-    if (!showOlder) out.closed = out.closed.slice(0, 40);
     return out;
+  }
+  // The Closed heading's counts: closed rows not old, then old ones, for example "5 · 12 older".
+  function closedCounts(recent, older) { return recent + (older ? " · " + older + " older" : ""); }
+  // The Show older button: its words, its aria-expanded, and what the status line says after
+  // a press. The button names what it hides, and the status line uses the same words.
+  function olderToggle(older, showOlder) {
+    return showOlder
+      ? { label: "Hide closed asks older than 30 days", expanded: "true", said: "Showing closed asks older than 30 days." }
+      : { label: "Show closed asks older than 30 days (" + older + ")", expanded: "false", said: "Hiding closed asks older than 30 days." };
   }
   // Every click writes this: the change, a fresh updatedAt, and ackAt cleared (db has
   // no field delete, so null), so the chat sees the click as new.
@@ -973,18 +980,21 @@ details.closed-wrap #older { margin-top: 8px; }
       else box.append(empty("Nothing here needs you" + where, "New asks show up here as soon as a chat adds them. Asks that need a typed answer come up in your chats."));
     }
 
-    // Waiting for the chat, and Closed (the newest 40; the count says when there are more).
+    // Waiting for the chat, and Closed (every closed row not older than 30 days).
     for (const where of ["wait", "closed"]) {
       const b = $(where); b.replaceChildren();
       for (const d of mine[where]) b.append(card(d, where, view.named, 3));
-      const n = mine[where].length, more = where === "closed" && mine.closedTotal > n;
-      $("n-" + where).textContent = n ? (more ? n + " newest of " + mine.closedTotal : String(n)) : "";
-      $(where + "-wrap").hidden = !n && !(where === "closed" && mine.older);
     }
+    $("n-wait").textContent = mine.wait.length ? String(mine.wait.length) : "";
+    $("wait-wrap").hidden = !mine.wait.length;
+    // Closed shows when it has any closed row, old ones included; its heading counts both.
+    $("n-closed").textContent = closedCounts(mine.recent, mine.older);
+    $("closed-wrap").hidden = !mine.recent && !mine.older;
     // Show older: closed rows older than 30 days stay hidden until asked for.
-    const older = $("older");
+    const older = $("older"), toggle = olderToggle(mine.older, showOlder);
     older.hidden = !mine.older;
-    older.textContent = showOlder ? "Hide older" : "Show older (" + mine.older + ")";
+    older.textContent = toggle.label;
+    older.setAttribute("aria-expanded", toggle.expanded);
 
     // Banner.
     const ban = $("banner");
@@ -1023,7 +1033,7 @@ details.closed-wrap #older { margin-top: 8px; }
     // Show older changes only what Closed shows: it writes nothing.
     $("older").addEventListener("click", () => {
       showOlder = !showOlder;
-      if (requestRender(true)) say(showOlder ? "Showing older closed asks." : "Hiding closed asks older than 30 days.");
+      if (requestRender(true)) say(olderToggle(0, showOlder).said);
     });
     setTimeout(() => {
       if (docs || lost) return;
