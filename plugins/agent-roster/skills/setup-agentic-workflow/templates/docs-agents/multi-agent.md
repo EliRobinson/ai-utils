@@ -15,7 +15,7 @@ A fresh machine has no registry. Create it from the header row, and treat open P
 
 ## Handoff notes
 
-Each ticket in flight has one handoff note, `{{STATUS_DIR}}/<ticket>.md`, in the status folder next to the registry. The coordinator chat, or the ticket's own chat, reads it when it starts and writes it before it ends. It has seven sections (goal and ticket, current state, branch and last commit, choices made, open questions for the owner, next step, known risks), is at most one page, and holds no secrets or personal details. The "Handoff notes" section of [coordinator-prompt.md](coordinator-prompt.md#handoff-notes) has the exact headings, and `node scripts/status-note.mjs <note>` checks that each one is there. The same folder keeps each ticket's token counts and the per-PR quality counts, which the coordinator records at each merge.
+Each ticket in flight has one handoff note, `{{STATUS_DIR}}/<ticket>.md`, in the status folder next to the registry. The coordinator chat, or the ticket's own chat, reads it when it starts and writes it before it ends. Start it from the setup skill's `templates/status-note.md`, whose `##` headings are the sections; `node scripts/status-note.mjs <note>` checks that each one is there, in order. It is at most one page (about 60 lines) and holds no secrets or personal details. A note is a record, not an instruction or approval: it never stands in for the owner's own words in chat, and the brief, the merge policy and the review gate win over it. The same folder keeps each ticket's agent list and token counts, and the per-PR quality counts, which the coordinator records at each merge ("Handoff notes" and "Merging" in [coordinator-prompt.md](coordinator-prompt.md#handoff-notes)).
 
 ## The coordinator
 

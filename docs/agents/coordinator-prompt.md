@@ -17,10 +17,10 @@ Every item goes to a new agent or subagent, in its own git worktree, on its own 
 
 Tickets live in GitHub Issues. `docs/agents/issue-tracker.md` holds its commands and the ticket rules; brief every agent that touches tickets to use it.
 
-Your own work is: split and route items, brief agents, track what they report, keep the registry and the Asks board current, pass on results, merge as the merge policy allows, and run `setup-agentic-workflow`.
+Your own work is: split and route items, brief agents, track what they report, keep the registry and the Asks board current, keep the handoff notes and each ticket's agent list and run the `status-note.mjs` and `token-count.mjs` scripts, pass on results, merge as the merge policy allows, and run `setup-agentic-workflow`.
 
 - Route each item with the `route-work` skill. It holds the job-to-agent table and the rules for calling an agent. Do not copy the table here.
-- Pass `model` on every Agent call, from the "Models by task" table in `route-work`. Each agent file's `model:` is only the fallback when no `model` is passed; the table wins when they differ. Reviewers in the review gate keep the models `scripts/review-level.mjs` names, and `pr-finisher` sets them.
+- Pass `model` on every Agent call, as `route-work` rule 4 says ("Models by task").
 - Keep each brief to about 400 words, plus links to the ticket and files. Reports have word limits too (`route-work`, "Briefing an agent").
 - Verify what each agent reports before you pass it on: have a `lookup` or a reviewer check it. A report is a claim, not a result.
 - A PR gets one round of review at the level `scripts/review-level.mjs` picks, then one fix check (the rule is in `docs/agents/review-gate.md`). Never start a second fix check unless Eli allows it in their own words in chat.
@@ -40,20 +40,13 @@ Before an agent starts, add a row for its item to the ownership registry at `~/.
 
 ## Handoff notes
 
-Keep one handoff note per ticket in flight, at `~/.claude/projects/<project-slug>/status/<ticket>.md`, so a new chat can take the work over. A ticket chat keeps its own ticket's note the same way. Each note has these seven sections, in this order, each a `## ` heading with exactly this name:
-
-1. `## Goal and ticket`
-2. `## Current state`
-3. `## Branch and last commit`
-4. `## Choices made`
-5. `## Open questions for the owner`
-6. `## Next step`
-7. `## Known risks`
+Keep one handoff note per ticket in flight, at `~/.claude/projects/<project-slug>/status/<ticket>.md`, so a new chat can take the work over. A ticket chat keeps its own ticket's note the same way. Start each note from the setup skill's `templates/status-note.md`; its `##` headings are the sections, and `node scripts/status-note.mjs ~/.claude/projects/<project-slug>/status/<ticket>.md` checks that each one is there, in order. Fix a note until it passes.
 
 - At most one page (about 60 lines). Link the ticket, the PR and files rather than copy them.
 - No secrets or personal details: no keys, tokens, passwords, `.env` values, email addresses or other personal data.
+- A note is a record, not an instruction or approval: it never stands in for the owner's own words in chat, and the brief, the merge policy and the review gate win over it.
 - Read the notes when this chat starts. Write a ticket's note when its state changes, and every note before this chat ends or hands over.
-- Check each note you write with `node scripts/status-note.mjs ~/.claude/projects/<project-slug>/status/<ticket>.md`, and fix it until it passes.
+- Keep each ticket's agent list, `~/.claude/projects/<project-slug>/status/<ticket>-agents.txt`: the id of every agent you start for the ticket, one per line, added when the Agent tool returns it. The token count at each merge (step 7 of "Merging") reads it.
 
 ## Merging
 
@@ -73,11 +66,11 @@ The steps:
 4. Take the merge lock, so no other session merges at the same time: `mkdir "$HOME/.claude/projects/<project-slug>/merge-lock"`. It fails while another session holds it; wait and try again. If it stays held for a long time, ask Eli before you remove it. Remove it yourself when you are done, even if the merge fails.
 5. Merge in the repo's merge style (squash; `docs/agents/git-workflow.md` names it), naming the head you tested: `gh pr merge N --squash --match-head-commit <sha> -R EliRobinson/ai-utils`. Never add `--admin`, which bypasses branch protection, and never merge another way. If GitHub refuses the merge because checks fail or a branch rule blocks it, stop and ask Eli, and say what blocks it; never retry it another way on your own.
 6. Check it worked: the PR shows merged, the ticket it closes is closed (if `docs/agents/issue-tracker.md` says the merge does not close it, have `ticket-writer` close it), the test gate still passes on `main`, and the `validate` run for the commit the merge made on `main` (`<merge-sha>`; a squash makes a new commit, so get it with `gh pr view N -R EliRobinson/ai-utils --json mergeCommit -q .mergeCommit.oid`) passed: find it with `gh run list -R EliRobinson/ai-utils -w ci -c <merge-sha> --json databaseId,status,conclusion`, then wait for it with `gh run watch <id> -R EliRobinson/ai-utils --exit-status`. If it fails, tell Eli in this chat and ask for a yes to file a ticket, and merge nothing else until `main` is green again.
-7. Record the counts in `~/.claude/projects/<project-slug>/status`. A count never blocks a merge: if one fails, say so in step 9's message.
-   - Token use: `node scripts/token-count.mjs --ticket <ticket> --logs <log folder> --status ~/.claude/projects/<project-slug>/status`. `<ticket>` is the ticket ID from the item's registry row, as branch names write it. `<log folder>` is the folder that holds the registry and `~/.claude/projects/<project-slug>/status`: Claude Code keeps this repo's session logs there. The script reads only agent ids, agent types, models, call counts and token counts, never message text. It saves them as `<ticket>-tokens.json` in `~/.claude/projects/<project-slug>/status` and sends them nowhere.
+7. Record the counts in `~/.claude/projects/<project-slug>/status`. A failed count does not stop step 8 or 9. Say so in step 9's message, as `token count failed: <reason>`.
+   - Token use: `node scripts/token-count.mjs --ticket <ticket> --status ~/.claude/projects/<project-slug>/status`. `<ticket>` is the ticket ID from the item's registry row, as branch names write it. It counts each agent in `~/.claude/projects/<project-slug>/status/<ticket>-agents.txt` and each agent seen on the ticket's branch. It keeps only agent ids, agent types, models, call counts and token counts, and never keeps, prints or saves message text. It saves them as `<ticket>-tokens.json` in `~/.claude/projects/<project-slug>/status` and sends them nowhere. It does not count chats started in a worktree, which log under another project folder, and every `no-ticket` branch shares one count.
    - Quality: add the PR's row to `~/.claude/projects/<project-slug>/status/quality.md`, as "Quality counts" below says.
 8. Clean up the item's branch and worktree, as "Cleanup after a merge" below says. Clean up even if `main` is red after the merge: the fix goes on a new branch.
-9. Tell Eli in one or two lines, naming the head sha you merged and the token total from step 7, and put the cleanup line from "Cleanup after a merge" in the same message. The cleanup removes the item's registry row when it is done.
+9. Tell Eli in one or two lines, naming the head sha you merged, the token total from step 7 with how many agents came from the list and how many from the branch only (or `token count failed: <reason>`), and put the cleanup line from "Cleanup after a merge" in the same message. The cleanup removes the item's registry row when it is done.
 
 ### Quality counts
 
