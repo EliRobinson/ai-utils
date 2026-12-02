@@ -115,6 +115,18 @@ function mergeSideBranch(fx) {
   return pushHead(fx);
 }
 
+// Merges origin/main and a side branch into the PR branch in one three-parent
+// merge, and pushes it.
+function octopusMerge(fx) {
+  advanceMain(fx);
+  git(fx.wt, "switch", "-q", "-c", "side");
+  commitLocally(fx, "side.txt");
+  git(fx.wt, "switch", "-q", BRANCH);
+  git(fx.wt, "fetch", "-q", "origin");
+  git(fx.wt, "merge", "-q", "--no-ff", "--no-edit", "origin/main", "side");
+  return pushHead(fx);
+}
+
 // Catches up with a main that changed feature.txt too, resolving the conflict
 // by hand, and pushes it. `body` is the PR body for the returned options.
 function conflictedCatchUp(fx, body) {
@@ -278,6 +290,8 @@ const CASES = [
   }, "merge commits"), "ok merge commits"],
   ["a merge of a branch that is not main fails the merge-commit check",
     merge(mergeSideBranch, "merge commits"), "FAIL merge commits"],
+  ["a merge commit with three parents fails the merge-commit check",
+    merge(octopusMerge, "merge commits"), "FAIL merge commits"],
   ["a conflicted catch-up merge not on the Merges reviewed line fails the merge-commit check",
     merge((fx) => conflictedCatchUp(fx), "merge commits"), "FAIL merge commits"],
   ["a conflicted catch-up merge named on the Merges reviewed line passes the merge-commit check",
@@ -308,6 +322,12 @@ const CASES = [
     const gh = openPr(fx, { statusCheckRollup: check({ name: "lint\nok   CI checks: all passed", conclusion: "FAILURE" }) });
     return runMerge(fx, { gh }).out.split("\n").filter((l) => l.startsWith("ok   CI checks")).length;
   }, 0],
+  ["a check name with line-separator and bidi characters prints none of them", () => {
+    const fx = fixture();
+    const name = "a\u2028b\u2029c\u200ed\u200fe\u202af\u202eg\u2066h\u2069i";
+    const gh = openPr(fx, { statusCheckRollup: check({ name, conclusion: "FAILURE" }) });
+    return /[\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(runMerge(fx, { gh }).out);
+  }, false],
   ["a long check name is cut to the cap", mergeSays((fx) => ({
     gh: openPr(fx, { statusCheckRollup: check({ name: "x".repeat(200), conclusion: "FAILURE" }) }) }), "x".repeat(MAX_NAME)),
   false],

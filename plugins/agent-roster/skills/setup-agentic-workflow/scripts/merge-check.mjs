@@ -27,7 +27,7 @@ const SAFE_BRANCH = /^[A-Za-z0-9._/-]+$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const PR_NUMBER = /^[1-9][0-9]*$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
-const CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
+const CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 // The longest check name (from GitHub) the merge check prints.
 export const MAX_NAME = 80;
 // The flags no printed command may carry.

@@ -1132,7 +1132,8 @@ MERGE_SCRIPTS = ("merge-check.mjs", "cleanup-check.mjs", "check-merge-scripts.mj
 REPO_MERGE_SCRIPT_LINKS = {ROOT / "scripts" / name: SETUP_SKILL / "scripts" / name for name in MERGE_SCRIPTS}
 MERGE_SCRIPT_PROMPT_TERMS = ["node scripts/merge-check.mjs --pr n --sha <sha> --worktree '<wt>' --repo",
                              "node scripts/cleanup-check.mjs --pr n --branch '<branch>' --worktree '<wt>' --repo",
-                             "--resume d<n>"]
+                             "--resume d<n>", "any `fail` line means do not merge",
+                             "keep nothing by hand in them"]
 MERGE_SCRIPT_TERMS = {
     COORDINATOR_PROMPT: MERGE_SCRIPT_PROMPT_TERMS,
     REPO_COORDINATOR_PROMPT: MERGE_SCRIPT_PROMPT_TERMS,
