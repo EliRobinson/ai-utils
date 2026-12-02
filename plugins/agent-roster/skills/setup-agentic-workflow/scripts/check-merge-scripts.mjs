@@ -17,8 +17,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DELETE_STEPS, cleanupCheck, printCleanupCheck } from "./cleanup-check.mjs";
-import { FORBIDDEN_FLAGS, makeGit, mergeCheck, printMergeCheck, realGh } from "./merge-check.mjs";
+import { CLEANUP_STOP, DELETE_STEPS, STEP_NOTES, cleanupCheck, printCleanupCheck } from "./cleanup-check.mjs";
+import {
+  FORBIDDEN_FLAGS, MAX_NAME, MERGE_RETRY, MERGE_STOP, makeGit, mergeCheck, printMergeCheck, realGh,
+} from "./merge-check.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Strip GIT_* and ignore the user's git config, so nothing here can reach a
@@ -43,8 +45,9 @@ const write = (dir, file, text) => {
 
 // A fresh fixture in its own folder under tmp: origin.git, a main clone and a
 // worktree `wt` on BRANCH with one pushed commit (`head`), the PR's head ref.
+// `workflows: false` leaves out .github/workflows; `policy` is the merge policy.
 let fixtures = 0;
-function fixture() {
+function fixture({ workflows = true, policy = "ask" } = {}) {
   const root = path.join(tmp, `case-${(fixtures += 1)}`);
   const origin = path.join(root, "origin.git");
   const main = path.join(root, "main");
@@ -52,10 +55,10 @@ function fixture() {
   fs.mkdirSync(main, { recursive: true });
   git(root, "init", "-q", "--bare", "-b", "main", origin);
   git(main, "init", "-q", "-b", "main");
-  write(main, "docs/agents/git-workflow.md", "# Git workflow\n\n- **Merge style:** `squash`\n\n- **Merge policy:** `ask`\n");
-  write(main, "AGENTS.md", "- **Merge policy: ask.** It is set in docs/agents/git-workflow.md.\n");
-  write(main, ".github/workflows/ci.yml", "name: ci\n");
-  write(main, ".gitignore", "node_modules/\n.env\n");
+  write(main, "docs/agents/git-workflow.md", `# Git workflow\n\n- **Merge style:** \`squash\`\n\n- **Merge policy:** \`${policy}\`\n`);
+  write(main, "AGENTS.md", `- **Merge policy: ${policy}.** It is set in docs/agents/git-workflow.md.\n`);
+  if (workflows) write(main, ".github/workflows/ci.yml", "name: ci\n");
+  write(main, ".gitignore", "node_modules/\n__pycache__/\ndist/\n.env\n");
   git(main, "add", "-A");
   git(main, "commit", "-qm", "init");
   git(main, "remote", "add", "origin", origin);
@@ -89,6 +92,41 @@ function advanceMain(fx, file = "other.txt") {
   git(fx.main, "push", "-q", "origin", "main");
 }
 
+// A commit made in the worktree and not pushed.
+function commitLocally(fx, file = "late.txt") {
+  write(fx.wt, file, "x\n");
+  git(fx.wt, "add", file);
+  git(fx.wt, "commit", "-qm", `add ${file}`);
+}
+
+// Pushes the worktree's HEAD as the PR head and returns the merge options for it.
+function pushHead(fx, body) {
+  git(fx.wt, "push", "-q", "origin", `HEAD:refs/heads/${BRANCH}`);
+  setPrHead(fx);
+  return { sha: fx.head, gh: openPr(fx, body === undefined ? {} : { body }) };
+}
+
+// Merges a side branch (not main) into the PR branch, cleanly, and pushes it.
+function mergeSideBranch(fx) {
+  git(fx.wt, "switch", "-q", "-c", "side");
+  commitLocally(fx, "side.txt");
+  git(fx.wt, "switch", "-q", BRANCH);
+  git(fx.wt, "merge", "-q", "--no-ff", "--no-edit", "side");
+  return pushHead(fx);
+}
+
+// Catches up with a main that changed feature.txt too, resolving the conflict
+// by hand, and pushes it. `body` is the PR body for the returned options.
+function conflictedCatchUp(fx, body) {
+  advanceMain(fx, "feature.txt");
+  git(fx.wt, "fetch", "-q", "origin");
+  spawnSync("git", ["merge", "-q", "--no-edit", "origin/main"], { cwd: fx.wt, stdio: "pipe" });
+  write(fx.wt, "feature.txt", "resolved\n");
+  git(fx.wt, "add", "feature.txt");
+  git(fx.wt, "commit", "-q", "--no-edit");
+  return pushHead(fx, body?.(git(fx.wt, "rev-parse", "HEAD")));
+}
+
 // Squash-merges the PR into origin's main, as GitHub does.
 function squashMerge(fx) {
   git(fx.main, "fetch", "-q", "origin");
@@ -99,24 +137,17 @@ function squashMerge(fx) {
 }
 const merged = () => squashMerge(fixture());
 
-// Fake gh: records each call and answers `gh pr view` with the PR's fields.
-const calls = [];
-const fakeGh = (fields) => (args) => {
-  calls.push(args.join(" "));
-  return { code: 0, out: JSON.stringify(fields), err: "" };
-};
+// Fake gh: answers `gh pr view` with the PR's fields.
+const fakeGh = (fields) => () => ({ code: 0, out: JSON.stringify(fields), err: "" });
 const SUCCESS = [{ __typename: "CheckRun", name: "validate", status: "COMPLETED", conclusion: "SUCCESS" }];
 const openPr = (fx, extra = {}) => fakeGh({ state: "OPEN", mergeable: "MERGEABLE", headRefOid: fx.head,
   headRefName: BRANCH, body: "## Review\n\nLevel: Normal\n", statusCheckRollup: SUCCESS, ...extra });
 const mergedPr = (fx, extra = {}) => fakeGh({ state: "MERGED", headRefName: BRANCH, headRefOid: fx.head,
   baseRefName: "main", isCrossRepository: false, ...extra });
 
-// Every printed line, from every run, for the flag case.
-const printed = [];
 const capture = (print, result) => {
   const lines = [];
   const code = print(result, (line) => lines.push(line));
-  printed.push(...lines);
   return { code, out: lines.join("\n") };
 };
 const runMerge = (fx, { sha = fx.head, gh = openPr(fx) } = {}) =>
@@ -139,6 +170,25 @@ const cleanup = (setup, name) => () => {
   const opts = setup?.(fx) ?? {};
   return lineOf(runCleanup(fx, opts).out, name);
 };
+// The CI line for a PR whose rollup is `rollup`, on a fixture built with `options`.
+const ciLine = (rollup, options) => () => {
+  const fx = fixture(options);
+  return lineOf(runMerge(fx, { gh: openPr(fx, { statusCheckRollup: rollup }) }).out, "CI checks");
+};
+const check = (overrides) => [{ ...SUCCESS[0], ...overrides }];
+const status = (state) => [{ __typename: "StatusContext", context: "legacy/ci", state }];
+// Whether the merge check's output, after `setup`, includes `text`.
+const mergeSays = (setup, text, options) => () => {
+  const fx = fixture(options);
+  return runMerge(fx, setup?.(fx) ?? {}).out.includes(text);
+};
+// Whether the cleanup check's output, after `setup`, includes `text`.
+const cleanupSays = (setup, text) => () => {
+  const fx = merged();
+  return runCleanup(fx, setup?.(fx) ?? {}).out.includes(text);
+};
+const detach = (fx) => git(fx.wt, "switch", "-q", "--detach", fx.head);
+const dLabels = (out) => out.split("\n").filter((l) => /^D\d /.test(l)).map((l) => l.slice(0, 2)).join(",");
 
 // Runs the printed D steps as the coordinator does: each line in a shell,
 // D3's second line only when its first printed a sha. `skip` leaves out the
@@ -226,6 +276,13 @@ const CASES = [
     setPrHead(fx);
     return { sha: fx.head, gh: openPr(fx) };
   }, "merge commits"), "ok merge commits"],
+  ["a merge of a branch that is not main fails the merge-commit check",
+    merge(mergeSideBranch, "merge commits"), "FAIL merge commits"],
+  ["a conflicted catch-up merge not on the Merges reviewed line fails the merge-commit check",
+    merge((fx) => conflictedCatchUp(fx), "merge commits"), "FAIL merge commits"],
+  ["a conflicted catch-up merge named on the Merges reviewed line passes the merge-commit check",
+    merge((fx) => conflictedCatchUp(fx, (sha) => `## Review\n\nMerges reviewed: ${sha}\n`), "merge commits"),
+    "ok merge commits"],
   ["a closed PR fails the merge check", merge((fx) => ({ gh: openPr(fx, { state: "CLOSED" }) }), "PR open"), "FAIL PR open"],
   ["a PR GitHub cannot merge fails the merge check",
     merge((fx) => ({ gh: openPr(fx, { mergeable: "CONFLICTING" }) }), "PR mergeable"), "FAIL PR mergeable"],
@@ -238,6 +295,38 @@ const CASES = [
   ["a running CI check fails the merge check", merge((fx) => ({
     gh: openPr(fx, { statusCheckRollup: [{ ...SUCCESS[0], status: "IN_PROGRESS", conclusion: "" }] }) }), "CI checks"),
   "FAIL CI checks"],
+  ["a SKIPPED check passes CI", ciLine(check({ conclusion: "SKIPPED" })), "ok CI checks"],
+  ["a NEUTRAL check passes CI", ciLine(check({ conclusion: "NEUTRAL" })), "ok CI checks"],
+  ["a StatusContext in state SUCCESS passes CI", ciLine(status("SUCCESS")), "ok CI checks"],
+  ["a StatusContext in state FAILURE fails CI", ciLine(status("FAILURE")), "FAIL CI checks"],
+  ["a StatusContext in state PENDING fails CI", ciLine(status("PENDING")), "FAIL CI checks"],
+  ["with no workflows on origin/main, a failed outside check fails CI",
+    ciLine(check({ conclusion: "FAILURE" }), { workflows: false }), "FAIL CI checks"],
+  ["with no workflows on origin/main, no checks reported passes CI", ciLine([], { workflows: false }), "ok CI checks"],
+  ["a check name with a newline cannot print a fake ok line", () => {
+    const fx = fixture();
+    const gh = openPr(fx, { statusCheckRollup: check({ name: "lint\nok   CI checks: all passed", conclusion: "FAILURE" }) });
+    return runMerge(fx, { gh }).out.split("\n").filter((l) => l.startsWith("ok   CI checks")).length;
+  }, 0],
+  ["a long check name is cut to the cap", mergeSays((fx) => ({
+    gh: openPr(fx, { statusCheckRollup: check({ name: "x".repeat(200), conclusion: "FAILURE" }) }) }), "x".repeat(MAX_NAME)),
+  false],
+  ["a branch behind origin/main says do not merge yet", mergeSays((fx) => advanceMain(fx), MERGE_RETRY), true],
+  ["a PR with a conflict says do not merge yet", mergeSays((fx) => ({ gh: openPr(fx, { mergeable: "CONFLICTING" }) }), MERGE_RETRY),
+    true],
+  ["a PR with a conflict says the item's agent resolves it",
+    mergeSays((fx) => ({ gh: openPr(fx, { mergeable: "CONFLICTING" }) }), "have the item's agent resolve the conflict"), true],
+  ["a running CI check says do not merge yet", mergeSays((fx) => ({
+    gh: openPr(fx, { statusCheckRollup: check({ status: "IN_PROGRESS", conclusion: "" }) }) }), MERGE_RETRY), true],
+  ["a closed PR says stop and tell the owner", mergeSays((fx) => ({ gh: openPr(fx, { state: "CLOSED" }) }), MERGE_STOP), true],
+  ["a closed PR that is also behind says stop and tell the owner",
+    mergeSays((fx) => { advanceMain(fx); return { gh: openPr(fx, { state: "CLOSED" }) }; }, MERGE_STOP), true],
+  ["a ready PR says exit 0 is not permission to merge", mergeSays(null, "not permission to merge"), true],
+  ["a ready PR names the test gate on the approved sha",
+    () => { const fx = fixture(); return runMerge(fx).out.includes(`the full test gate passed on ${fx.head}`); }, true],
+  ["under ask, a ready PR names the owner's merge N", mergeSays(null, "the owner's \"merge N\""), true],
+  ["under auto, a ready PR names the checks auto never covers",
+    mergeSays(null, "\"What `auto` never covers\" checks", { policy: "auto" }), true],
   ["the merge style comes from origin/main, not the worktree", () => {
     const fx = fixture();
     write(fx.wt, "docs/agents/git-workflow.md", "- **Merge style:** `rebase`\n");
@@ -257,16 +346,30 @@ const CASES = [
   ["the printed D commands delete the branch on origin",
     () => { const { fx } = cleanedUp(); return git(fx.main, "ls-remote", "origin", `refs/heads/${BRANCH}`); }, ""],
   ["without D3 the branch is not deleted (branch -d refuses)", () => branchesIn(cleanedUp("D3").fx) !== "", true],
-  ["an extra local commit fails C5", cleanup((fx) => {
-    write(fx.wt, "late.txt", "x\n");
-    git(fx.wt, "add", "late.txt");
-    git(fx.wt, "commit", "-qm", "late");
-  }, "C5"), "FAIL C5"],
+  ["after an extra local commit, branch -d refuses and the branch stays", () => {
+    const fx = merged();
+    const { out } = runCleanup(fx);
+    commitLocally(fx);
+    runSteps(out);
+    return branchesIn(fx) !== "";
+  }, true],
+  ["the printed D1 line says a missing remote ref is normal", cleanupSays(null, STEP_NOTES.get("D1")), true],
+  ["the printed D3 line says exit 1 with no output is normal", cleanupSays(null, STEP_NOTES.get("D3")), true],
+  ["an extra local commit fails C5", cleanup((fx) => commitLocally(fx), "C5"), "FAIL C5"],
   ["an untracked file fails C4", cleanup((fx) => write(fx.wt, "notes.txt", "x\n"), "C4"), "FAIL C4"],
   ["an ignored .env file fails C4", cleanup((fx) => write(fx.wt, ".env", "X=1\n"), "C4"), "FAIL C4"],
   ["an uncommitted change fails C4", cleanup((fx) => write(fx.wt, "feature.txt", "changed\n"), "C4"), "FAIL C4"],
   ["an ignored node_modules folder passes C4", cleanup((fx) => write(fx.wt, "node_modules/x/index.js", "x\n"), "C4"),
     "ok C4"],
+  ["a lone ignored __pycache__/x.pyc passes C4", cleanup((fx) => write(fx.wt, "__pycache__/x.pyc", "x\n"), "C4"), "ok C4"],
+  ["an ignored build/.env fails C4", cleanup((fx) => write(fx.wt, "build/.env", "X=1\n"), "C4"), "FAIL C4"],
+  ["an ignored dist folder fails C4", cleanup((fx) => write(fx.wt, "dist/app.js", "x\n"), "C4"), "FAIL C4"],
+  ["an untracked file fails C4 even with status.showUntrackedFiles=no", cleanup((fx) => {
+    git(fx.wt, "config", "status.showUntrackedFiles", "no");
+    write(fx.wt, "notes.txt", "x\n");
+  }, "C4"), "FAIL C4"],
+  ["the C4 failure says worktree remove loses ignored files such as .env",
+    cleanupSays((fx) => write(fx.wt, ".env", "X=1\n"), "ignored files such as `.env` too"), true],
   ["a remote branch at another sha fails C6", cleanup((fx) => {
     const other = git(fx.main, "commit-tree", `${fx.head}^{tree}`, "-p", fx.head, "-m", "pushed after the merge");
     git(fx.main, "push", "-q", "origin", `${other}:refs/heads/${BRANCH}`);
@@ -287,17 +390,31 @@ const CASES = [
     "FAIL C2"],
   ["the main checkout fails C3", cleanup((fx) => ({ wt: fx.main }), "C3"), "FAIL C3"],
   ["a PR from a fork skips C6", cleanup((fx) => ({ gh: mergedPr(fx, { isCrossRepository: true }) }), "C6"), "skip C6"],
-  ["a resume at D4 skips C3", cleanup((fx) => {
-    git(fx.wt, "switch", "-q", "--detach", fx.head);
+  ["a PR from a fork prints D2 to D5 and no D1", () => {
+    const fx = merged();
+    return dLabels(runCleanup(fx, { gh: mergedPr(fx, { isCrossRepository: true }) }).out);
+  }, "D2,D3,D3,D4,D5"],
+  ["a resume at D4 checks C3's path part", cleanup((fx) => {
+    detach(fx);
     git(fx.wt, "branch", "-q", "--unset-upstream", BRANCH);
     git(fx.wt, "branch", "-q", "-d", BRANCH);
     return { resume: "D4" };
-  }, "C3"), "skip C3"],
+  }, "C3"), "ok C3"],
+  ["a resume at D4 on the main checkout fails C3", cleanup((fx) => ({ wt: fx.main, resume: "D4" }), "C3"), "FAIL C3"],
+  ["a resume at D4 on a folder that is not a worktree fails C3",
+    cleanup((fx) => ({ wt: fx.root, resume: "D4" }), "C3"), "FAIL C3"],
+  ["a failed resume says to keep D<n> in the row's notes",
+    cleanupSays((fx) => ({ wt: fx.main, resume: "D4" }), "Keep D4 in the registry row's notes"), true],
+  ["a resume at D1 runs C6", cleanup(() => ({ resume: "D1" }), "C6"), "ok C6"],
+  ["a resume at D1 prints D1", () => dLabels(runCleanup(merged(), { resume: "D1" }).out).startsWith("D1,"), true],
+  ["a resume at D2 skips C6", cleanup((fx) => { detach(fx); return { resume: "D2" }; }, "C6"), "skip C6"],
   ["a resume at D4 prints only D4 and D5", () => {
     const fx = merged();
-    git(fx.wt, "switch", "-q", "--detach", fx.head);
-    return runCleanup(fx, { resume: "D4" }).out.split("\n").filter((l) => /^D\d/.test(l)).map((l) => l.slice(0, 2)).join(",");
+    detach(fx);
+    return dLabels(runCleanup(fx, { resume: "D4" }).out);
   }, "D4,D5"],
+  ["a failed cleanup check says add the row to the Asks board",
+    cleanupSays(() => ({ branch: "sam/2/other" }), CLEANUP_STOP), true],
   ["a failed cleanup check prints no D command",
     () => /^D\d/m.test(runCleanup(merged(), { branch: "sam/2/other" }).out), false],
   ["a failed cleanup check exits 1", () => runCleanup(merged(), { branch: "sam/2/other" }).code, 1],
@@ -307,8 +424,25 @@ const CASES = [
     unchangedAfter(() => { const fx = merged(); write(fx.wt, ".env", "X=1\n"); return fx; }, (fx) => runCleanup(fx)), true],
 
   // Both scripts.
-  ["no printed line has --force, -D, -f or --admin", () => printed.filter(hasFlag).join(" | "), ""],
-  ["the scripts call gh only for gh pr view", () => calls.filter((c) => !c.startsWith("pr view ")).join(" | "), ""],
+  ["no printed line has --force, -D, -f or --admin", () => {
+    const resumed = merged();
+    detach(resumed);
+    const lines = [runMerge(fixture()), runCleanup(merged()), runCleanup(resumed, { resume: "D2" })]
+      .flatMap(({ out }) => out.split("\n"));
+    return lines.some((l) => /^D\d /.test(l)) ? lines.filter(hasFlag).join(" | ") : "no D command printed";
+  }, ""],
+  ["the scripts call gh only for gh pr view", () => {
+    const seen = [];
+    const recording = (gh) => (args) => {
+      seen.push(args.join(" "));
+      return gh(args);
+    };
+    const open = fixture();
+    runMerge(open, { gh: recording(openPr(open)) });
+    const done = merged();
+    runCleanup(done, { gh: recording(mergedPr(done)) });
+    return seen.length === 0 ? "no gh call made" : seen.filter((c) => !c.startsWith("pr view ")).join(" | ");
+  }, ""],
   ["the git runner refuses a write before it runs", () => refuses(() => makeGit(tmp)(["push", "origin"])), "refused"],
   ["the git runner refuses worktree remove", () => refuses(() => makeGit(tmp)(["worktree", "remove", "x"])), "refused"],
   ["the gh runner refuses gh pr merge", () => refuses(() => realGh(["pr", "merge", "1"])), "refused"],

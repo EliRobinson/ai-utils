@@ -9,10 +9,11 @@
 // policy from origin/main only, as docs/agents/git-workflow.md says, and the PR
 // from `gh pr view`. Each check prints `ok  `, `FAIL` or `skip` and its name.
 // Exit 0 only when every check passes, 1 when one fails, 2 on a usage error.
-// The coordinator then runs the printed `gh pr merge` command itself, so every
-// permission rule and hook still sees it. It does not run the full test gate,
-// and under `auto` it does not run the "What `auto` never covers" checks: the
-// coordinator prompt keeps both. cleanup-check.mjs imports its helpers. No
+// Exit 0 is not permission to merge: it does not run the full test gate, under
+// `ask` it does not see the owner's "merge N", and under `auto` it does not run
+// the "What `auto` never covers" checks. The coordinator does those, then runs
+// the printed `gh pr merge` command itself, so every permission rule and hook
+// still sees it. cleanup-check.mjs imports its helpers. No
 // dependencies. Installed by setup-agentic-workflow.
 
 import { spawnSync } from "node:child_process";
@@ -26,13 +27,18 @@ const SAFE_BRANCH = /^[A-Za-z0-9._/-]+$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const PR_NUMBER = /^[1-9][0-9]*$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
+const CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
+// The longest check name (from GitHub) the merge check prints.
+export const MAX_NAME = 80;
 // The flags no printed command may carry.
 export const FORBIDDEN_FLAGS = ["--force", "-D", "-f", "--admin"];
 
 // The git subcommands the scripts may run. Anything else is refused before it
 // runs, so a mistake cannot write: `fetch` is the one that changes a ref.
+// `merge-base` only with `--is-ancestor`, and `worktree` only with `list`.
 const READ_ONLY_GIT = new Set(["fetch", "show", "ls-tree", "rev-parse", "rev-list", "log", "status", "ls-remote",
   "cat-file"]);
+const READ_ONLY_PAIRS = new Map([["worktree", "list"], ["merge-base", "--is-ancestor"]]);
 
 export const isSha = (value) => typeof value === "string" && HEX40.test(value);
 export const isPrNumber = (value) => typeof value === "string" && PR_NUMBER.test(value);
@@ -56,7 +62,7 @@ export const pathProblem = (p) => {
 // A git runner for one folder. Every value is its own argument; no shell.
 export function makeGit(dir) {
   return (args) => {
-    const allowed = READ_ONLY_GIT.has(args[0]) || (args[0] === "worktree" && args[1] === "list");
+    const allowed = READ_ONLY_GIT.has(args[0]) || (READ_ONLY_PAIRS.has(args[0]) && READ_ONLY_PAIRS.get(args[0]) === args[1]);
     if (!allowed) throw new Error(`refused to run git ${args[0]}: the check scripts only read`);
     const run = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
     return { code: run.status ?? 1, out: run.stdout ?? "", err: (run.stderr ?? "") + (run.error ? run.error.message : "") };
@@ -91,13 +97,25 @@ export function assertSafeCommand(command) {
   return command;
 }
 
-// One check's result: ok true (pass), false (fail) or null (skipped).
+// Text from outside (GitHub, git) on one line: control characters, newlines
+// included, become spaces, so it cannot print a line of its own.
+export const oneLine = (text) => String(text ?? "").replace(CONTROL_ALL, " ");
+// A name from outside, on one line and at most MAX_NAME characters.
+export const shortName = (text) => {
+  const flat = oneLine(text);
+  return flat.length > MAX_NAME ? `${flat.slice(0, MAX_NAME - 3)}...` : flat;
+};
+
+// One check's result: ok true (pass), false (fail) or null (skipped). A failed
+// check with `retry` says what to do and then run the script again; any other
+// failure means stop and tell the owner.
 export const pass = (name, detail = "") => ({ name, ok: true, detail });
 export const failed = (name, detail) => ({ name, ok: false, detail });
+export const failedRetry = (name, detail) => ({ name, ok: false, detail, retry: true });
 export const skipped = (name, detail) => ({ name, ok: null, detail });
 export const info = (name, detail) => ({ name, ok: "info", detail });
 const LABEL = new Map([[true, "ok  "], [false, "FAIL"], [null, "skip"], ["info", "info"]]);
-export const formatCheck = ({ name, ok, detail }) => `${LABEL.get(ok)} ${name}${detail ? `: ${detail}` : ""}`;
+export const formatCheck = ({ name, ok, detail }) => `${LABEL.get(ok)} ${oneLine(name)}${detail ? `: ${oneLine(detail)}` : ""}`;
 export const allPass = (checks) => checks.every((c) => c.ok !== false);
 
 // A file as it is on origin/main, following a symlink in the tree (up to 5).
@@ -140,17 +158,24 @@ export function checkState(item) {
   if (item.status !== "COMPLETED") return "pending";
   return PASSING.has(item.conclusion) ? "pass" : "fail";
 }
-const checkName = (item) => item.name ?? item.context ?? "unnamed";
+const checkName = (item) => shortName(item.name ?? item.context ?? "unnamed");
 
+// The rollup always counts: a failed or running check fails, even one from
+// outside the repo's workflows. With no .github/workflows on origin/main, only
+// an empty rollup passes.
 function ciCheck(git, rollup) {
   const NAME = "CI checks";
   const workflows = git(["ls-tree", "-d", "origin/main", "--", ".github/workflows"]);
   if (workflows.code !== 0) return failed(NAME, `cannot read origin/main: ${firstLine(workflows.err)}`);
-  if (workflows.out.trim() === "") return pass(NAME, "origin/main has no .github/workflows, so none are needed");
-  if (!Array.isArray(rollup) || rollup.length === 0) return failed(NAME, "no checks reported, which is not a pass");
+  const hasWorkflows = workflows.out.trim() !== "";
+  if (!Array.isArray(rollup)) return failed(NAME, "gh gave no check list");
+  if (rollup.length === 0) {
+    return hasWorkflows ? failed(NAME, "no checks reported, which is not a pass")
+      : pass(NAME, "none reported, and origin/main has no .github/workflows");
+  }
   const by = (state) => rollup.filter((item) => checkState(item) === state).map(checkName);
   if (by("fail").length) return failed(NAME, `failed: ${by("fail").join(", ")}`);
-  if (by("pending").length) return failed(NAME, `still running: ${by("pending").join(", ")}; wait and run this again`);
+  if (by("pending").length) return failedRetry(NAME, `still running: ${by("pending").join(", ")}; wait and run this again`);
   return pass(NAME, `${rollup.length} passed on the PR head`);
 }
 
@@ -160,6 +185,18 @@ const reviewedMerges = (body) => {
   return line.toLowerCase().match(/\b[0-9a-f]{7,40}\b/g) ?? [];
 };
 
+// A catch-up merge is clean, as docs/agents/review-gate.md defines it, when it
+// has exactly two parents, the second is already on origin/main, and its
+// remerge diff exits 0 and prints nothing.
+export function isCleanMerge(git, merge) {
+  const parents = git(["rev-list", "--parents", "-n", "1", merge]);
+  const words = parents.code === 0 ? parents.out.trim().split(/\s+/) : [];
+  if (words.length !== 3) return false;
+  if (git(["merge-base", "--is-ancestor", words[2], "origin/main"]).code !== 0) return false;
+  const diff = git(["show", "--remerge-diff", "--format=", merge]);
+  return diff.code === 0 && diff.out.trim() === "";
+}
+
 function mergeCommitsCheck(git, sha, body) {
   const NAME = "merge commits";
   const merges = git(["log", "--merges", "--format=%H", `origin/main..${sha}`]);
@@ -167,11 +204,7 @@ function mergeCommitsCheck(git, sha, body) {
   const list = merges.out.split("\n").filter(Boolean);
   if (list.length === 0) return pass(NAME, "none on the branch");
   const named = reviewedMerges(body);
-  const unclean = list.filter((m) => {
-    if (named.some((s) => m.startsWith(s))) return false;
-    const diff = git(["show", "--remerge-diff", "--format=", m]);
-    return diff.code !== 0 || diff.out.trim() !== "";
-  });
+  const unclean = list.filter((m) => !named.some((s) => m.startsWith(s)) && !isCleanMerge(git, m));
   if (unclean.length) {
     return failed(NAME, `${unclean.join(", ")} not clean and not on the record's \`Merges reviewed:\` line; `
       + "have pr-finisher run the fix check on it, as docs/agents/review-gate.md says");
@@ -190,8 +223,7 @@ export function mergeCheck({ pr, sha, worktree, repo }, { gh = realGh, git = mak
   const style = settingLine("Merge style", workflow);
   checks.push(MERGE_STYLES.includes(style)
     ? pass("merge style", `${style}, from origin/main`)
-    : failed("merge style", "origin/main's docs/agents/git-workflow.md has no single valid `Merge style` line; "
-      + "find the style as that file says, and ask the owner if its steps give no answer"));
+    : failed("merge style", "no one valid `Merge style` line in origin/main's docs/agents/git-workflow.md"));
   const policy = mergePolicy(workflow, showOnMain(git, "AGENTS.md"));
   checks.push(info("merge policy", policy === "auto"
     ? "auto, from origin/main; also run step 3's \"What `auto` never covers\" checks yourself"
@@ -202,8 +234,15 @@ export function mergeCheck({ pr, sha, worktree, repo }, { gh = realGh, git = mak
   checks.push(view.error ? failed("PR view", view.error) : pass("PR view"));
   const needsPr = (name, test) => (data ? test() : skipped(name, "needs the PR view"));
   checks.push(needsPr("PR open", () => (data.state === "OPEN" ? pass("PR open") : failed("PR open", `state is ${data.state}`))));
-  checks.push(needsPr("PR mergeable", () => (data.mergeable === "MERGEABLE" ? pass("PR mergeable")
-    : failed("PR mergeable", `GitHub says ${data.mergeable}${data.mergeable === "UNKNOWN" ? "; run this again in a minute" : ""}`))));
+  const MERGEABLE_FAIL = new Map([
+    ["UNKNOWN", "GitHub says UNKNOWN; run this again in a minute"],
+    ["CONFLICTING", "GitHub says CONFLICTING; have the item's agent resolve the conflict on the same branch, as docs/agents/git-workflow.md says"],
+  ]);
+  checks.push(needsPr("PR mergeable", () => {
+    if (data.mergeable === "MERGEABLE") return pass("PR mergeable");
+    return MERGEABLE_FAIL.has(data.mergeable) ? failedRetry("PR mergeable", MERGEABLE_FAIL.get(data.mergeable))
+      : failed("PR mergeable", `GitHub says ${data.mergeable}`);
+  }));
   checks.push(needsPr("PR head", () => (data.headRefOid === sha ? pass("PR head", "is the approved sha")
     : failed("PR head", `is ${data.headRefOid}, not the approved ${sha}`))));
 
@@ -219,8 +258,9 @@ export function mergeCheck({ pr, sha, worktree, repo }, { gh = realGh, git = mak
   } else {
     const behind = git(["rev-list", "--count", `${sha}..origin/main`]);
     const count = behind.out.trim();
-    checks.push(behind.code === 0 && count === "0" ? pass("behind origin/main", "0 commits")
-      : failed("behind origin/main", behind.code === 0 ? `${count} commit(s) behind; have the item's agent catch up on the same branch` : firstLine(behind.err)));
+    if (behind.code === 0 && count === "0") checks.push(pass("behind origin/main", "0 commits"));
+    else if (behind.code === 0) checks.push(failedRetry("behind origin/main", `${count} commit(s) behind; have the item's agent catch up on the same branch`));
+    else checks.push(failed("behind origin/main", firstLine(behind.err)));
     checks.push(mergeCommitsCheck(git, sha, data?.body));
   }
 
@@ -231,7 +271,7 @@ export function mergeCheck({ pr, sha, worktree, repo }, { gh = realGh, git = mak
   const command = allPass(checks)
     ? assertSafeCommand(`gh pr merge ${pr} --${style} --match-head-commit ${sha} -R ${repo}`)
     : null;
-  return { checks, command };
+  return { checks, command, policy, sha, pr };
 }
 
 // Parses `--name value` pairs. Throws on anything else.
@@ -257,16 +297,34 @@ export function usageProblem({ pr, sha, worktree, repo }) {
   return bad ? `--worktree ${bad}` : null;
 }
 
+// The last line after a failure: `retry` when every failed line says what to
+// do and to run the script again, else `stop`.
+export function failureFooter(checks, { retry, stop }) {
+  const failures = checks.filter((c) => c.ok === false);
+  const allRetry = retry !== undefined && failures.length > 0 && failures.every((c) => c.retry);
+  return `\n${failures.length} check(s) failed. ${allRetry ? retry : stop}`;
+}
+export const MERGE_RETRY = "Do not merge yet. Do what each FAIL line says, then run this again.";
+export const MERGE_STOP = "Do not merge. Stop and tell the owner, with the failing line.";
+
+// What the script cannot check, under each policy.
+const STILL_MANUAL = {
+  ask: "the owner's \"merge N\", typed in chat for this PR",
+  auto: "the \"What `auto` never covers\" checks of step 3, on this sha",
+};
+
 // Prints the result and returns the exit code.
-export function printMergeCheck({ checks, command }, print = console.log) {
+export function printMergeCheck({ checks, command, policy, sha }, print = console.log) {
   for (const check of checks) print(formatCheck(check));
-  const failures = checks.filter((c) => c.ok === false).length;
   if (command) {
-    print("\nEvery check passed. Take the merge lock, then run this yourself:");
+    print("\nEvery check passed. This exit 0 is not permission to merge. Still to do yourself, first:");
+    print(`- the full test gate passed on ${sha}`);
+    print(`- ${STILL_MANUAL[policy] ?? STILL_MANUAL.ask}`);
+    print("Then take the merge lock, and run this yourself:");
     print(command);
     return 0;
   }
-  print(`\n${failures} check(s) failed. Do not merge. Stop and tell the owner, with the failing line.`);
+  print(failureFooter(checks, { retry: MERGE_RETRY, stop: MERGE_STOP }));
   return 1;
 }
 
