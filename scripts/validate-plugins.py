@@ -965,7 +965,7 @@ CHAT_ASK_RULE = "any ask a board click cannot resolve goes in the coordinator ch
 # The full list (#69), from its colon to its full stop, so nothing can be added to either end.
 CHAT_ASK_EXAMPLES = (
     ': a merge ("merge N"), creating or deleting a branch or worktree, pushing, filing, editing or closing a ticket, '
-    "opening a PR, allowing a third review round, changing the merge policy, and anything else "
+    "opening a PR, allowing a second fix check, changing the merge policy, and anything else "
     "whose answer must be typed in chat.")
 CHAT_ASK_WHERE = (  # the list says where to ask, never whether to
     "Being on this list does not mean a coordinator must ask: the list adds no new approval, it only says where to ask "
@@ -1048,7 +1048,9 @@ def check_chat_asks(terms: dict[Path, list[str]] | None = None) -> None:
 # self-check ship next to the hook, and the files that state the rule keep it.
 REVIEW_LEVEL_SCRIPT = SETUP_SKILL / "scripts" / "review-level.mjs"
 REVIEW_LEVEL_CHECK = SETUP_SKILL / "scripts" / "check-review-level.mjs"
-REPO_REVIEW_LEVEL = ROOT / "scripts" / "review-level.mjs"  # this repo's link to the script
+# This repo's links to the script and its self-check.
+REPO_REVIEW_LEVEL_LINKS = {ROOT / "scripts" / "review-level.mjs": REVIEW_LEVEL_SCRIPT,
+                           ROOT / "scripts" / "check-review-level.mjs": REVIEW_LEVEL_CHECK}
 REVIEW_LEVEL_GUARDRAIL_TERMS = ["scripts/review-level.mjs", "it is the rule, not a waiver",
                                 "have a different agent check the fixes", "then one fix check"]
 REVIEW_LEVEL_TERMS = {
@@ -1056,15 +1058,17 @@ REVIEW_LEVEL_TERMS = {
                   "the script's level is the rule, not a waiver", "agent rules make a pr at least normal",
                   "sensitive paths make a pr risky", "when the script is unsure, it picks the higher level",
                   "only a skipped reviewer may say `not needed`", "a security finding is never declined",
-                  "a different agent checks only the fixes", "fix check:"],
+                  "a different agent checks only the fixes", "fix check:", "the script names it",
+                  "if the fixes raise the level", "it is the one source of the reviewers per level"],
     PR_FINISHER: ["review-level.mjs", "that level is the rule, not a waiver", "made none of the fixes",
+                  "the script is the one source of the reviewers per level", "if the fixes raise the level",
                   "never record a security-critic finding as declined", "fix check:", "level:"],
     GUARDRAILS: REVIEW_LEVEL_GUARDRAIL_TERMS,
     REPO_AGENTS_MD: REVIEW_LEVEL_GUARDRAIL_TERMS,
     SETUP_SKILL_MD: ["`review-level.mjs`", "`check-review-level.mjs`"],
 }
 # The rule before #71: every reviewer on every PR, and up to two full rounds.
-OLD_ROUNDS_RULE = re.compile(r"at most two rounds|`rounds:|owner allowed round \d|\bcatch-up set\b"
+OLD_ROUNDS_RULE = re.compile(r"at most two rounds|`rounds:|owner allowed round \d|\bcatch-up set\b|third (review )?round"
                              r"|run every reviewer (in the table below )?on every pr", re.I)
 OLD_ROUNDS_RULE_MESSAGE = ("brings back the two-round rule; a PR gets one round at its review level, then a fix "
                            "check (templates/docs-agents/review-gate.md)")
@@ -1074,8 +1078,9 @@ def check_review_levels() -> None:
     check_terms(REVIEW_LEVEL_TERMS, "review level rule")
     for path in (REVIEW_LEVEL_SCRIPT, REVIEW_LEVEL_CHECK):
         read_or_fail(path)
-    if REPO_REVIEW_LEVEL.resolve() != REVIEW_LEVEL_SCRIPT.resolve():
-        fail(f"{rel(REPO_REVIEW_LEVEL)}: must be a link to {rel(REVIEW_LEVEL_SCRIPT)}")
+    for link, target in REPO_REVIEW_LEVEL_LINKS.items():
+        if link.resolve() != target.resolve():
+            fail(f"{rel(link)}: must be a link to {rel(target)}")
     fail_in_rule_docs(OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_MESSAGE)
 
 

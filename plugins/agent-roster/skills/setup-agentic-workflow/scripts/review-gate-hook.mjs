@@ -1140,8 +1140,8 @@ function originRef(what, value) {
 }
 
 // review-level.mjs's result for an open PR, read in cwd. Throws. It diffs
-// GitHub's head and base shas (fetch first), not a local ref someone could
-// move, and adds GitHub's own file list, so the higher level wins.
+// GitHub's head and base shas (fetch first) and adds GitHub's own file
+// list, so the higher level wins.
 function openPrLevel(pr, cwd, levels) {
   if (!SHA.test(pr?.headRefOid ?? "") || !SHA.test(pr?.baseRefOid ?? "") || !Array.isArray(pr?.files)) {
     throw new Error("cannot read the PR's head and base shas and its file list from gh");

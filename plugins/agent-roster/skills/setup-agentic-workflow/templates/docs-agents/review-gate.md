@@ -1,6 +1,6 @@
 # Review gate
 
-No PR is opened until the reviewers its review level needs have run on the branch's diff, a different agent has checked the fixes, and every finding is handled. There are no exceptions: not for draft PRs, docs-only PRs, small diffs, or when someone is waiting. To show work before the gate is done, share the pushed branch or its compare URL.
+No PR is opened until the reviewers its review level needs have run on the branch's diff, a different agent has checked any fixes, and every finding is handled. There are no exceptions: not for draft PRs, docs-only PRs, small diffs, or when someone is waiting. To show work before the gate is done, share the pushed branch or its compare URL.
 
 | Reviewer (record name) | Agent in `.claude/agents/` | Covers |
 | --- | --- | --- |
@@ -21,17 +21,20 @@ No PR is opened until the reviewers its review level needs have run on the branc
 
 ## Review levels
 
-`node scripts/review-level.mjs` picks the level from `git diff --numstat --no-renames origin/main...HEAD` and prints it: `Small`, `Normal` or `Risky`. Add a head (`node scripts/review-level.mjs <sha>`) or `--base <ref>` for another diff, and `--explain` for the reviewers it needs and why. The script's level is the rule, not a waiver: no one picks a lower one, and the hook refuses a record whose level differs from the script's result for the PR head.
+Run `node scripts/review-level.mjs --explain [<head>] [--base <ref>]`. It reads `git diff --numstat --no-renames <base>...<head>` (`HEAD` against origin's default branch, `origin/main` when `origin/HEAD` is not set) and prints the level, `Small`, `Normal` or `Risky`, then the reviewers the level needs with the model each needs at least, the fix check agent and why. It is the one source of the reviewers per level. The script's level is the rule, not a waiver: no one picks a lower one, and the hook refuses a record whose level differs from the script's result for the PR head.
 
 | Level | When | Reviewers it needs |
 | --- | --- | --- |
 | Small | only docs or tests, fewer than 50 changed lines (added and deleted together), and none of the paths below | the spec critic, as one fresh reviewer on Sonnet |
-| Normal | anything that is not Small or Risky | the spec critic on Opus, as the main reviewer; the correctness critic on Opus when any code or test file changes (any file but docs); the copy critic when the diff has user-facing text (any file but a test); the design and accessibility critics when it changes UI (markup, styles, components, images) |
-| Risky | any sensitive path below | the Normal set, plus Thermonuclear, the security critic and the correctness critic, all on Opus (the spec critic on Opus too) |
+| Normal | anything that is not Small or Risky | the spec critic on Opus, as the main reviewer; the correctness critic on Opus when any code or test file changes (any file but docs); the copy critic when the diff has user-facing text (any file but a test); the design critic when it changes UI (markup, styles, components, images) or an agent rule; the accessibility critic when it changes UI |
+| Risky | any sensitive path below | the Normal set, plus Thermonuclear, the security critic and the correctness critic, all on Opus |
 
-- **Agent rules make a PR at least Normal.** They are any file under `plugins/*/agents/`, `plugins/*/skills/`, `plugins/*/coordinator/` or `docs/agents/`, and any `AGENTS.md` or `CLAUDE.md`. A wording change there changes what agents do.
-- **Sensitive paths make a PR Risky:** hook scripts (a file named `*hook*`, or under `hooks/`, `.husky/` or `.githooks/`), the review gate and its hook (`review-gate*`), the level script (`review-level*`), anything under `.claude/` or `.github/`, settings (`*settings*`), auth (a path with `auth`, `login`, `passw`, `credential`, `session`, `token` or `permission`), secrets (`secret`, `.env`, keys), dependencies (manifests and lockfiles, `.gitmodules`, `vendor/`, `node_modules/`), plugin manifests (anything under `.claude-plugin/`, except a version bump: a `plugin.json` or `marketplace.json` change whose only difference is release `"version"` values; a dependency's version is not one, and when the script cannot read both sides as JSON it stays Risky) and CI (`Dockerfile`, `Makefile`, `docker-compose*`, `.pre-commit-config.yaml` and other CI configs).
-- **When the script is unsure, it picks the higher level.** It cannot tell a comment from code, so a code change is Normal even when it only changes comments. An empty diff or a binary file is Normal; a diff line it cannot read is Risky.
+The copy, design and accessibility critics run on Sonnet at every level, Risky included.
+
+- **Agent rules make a PR at least Normal.** They are any file under `plugins/*/agents/`, `plugins/*/skills/`, `plugins/*/coordinator/`, `plugins/*/commands/`, `plugins/*/output-styles/` or `docs/agents/`, and any `AGENTS.md` or `CLAUDE.md`. A wording change there changes what agents do. Any `README.md` or `SECURITY.md` makes a PR at least Normal too, since people install and report from them.
+- **Tests** are files named as tests: `test_*.py`, `*_test.py`, `*_test.go`, `*_test.rb`, `*_spec.rb`, `*.test.*` and `*.spec.*` for JavaScript and TypeScript. Other files in a test folder (fixtures, `conftest.py`, setup scripts) are code.
+- **Sensitive paths make a PR Risky:** hook scripts (a file named `*hook*`, or under `hooks/`, `.husky/` or `.githooks/`), the review gate and its hook (`review-gate*`), the level script (`review-level*`), anything under `.claude/` or `.github/`, settings (`*settings*`), auth (a path with `auth`, `login`, `passw`, `credential`, `session`, `token` or `permission`), secrets (`secret`, `.env`, keys), dependencies (manifests and lockfiles, `.gitmodules`, `vendor/`, `node_modules/`), plugin manifests (anything under `.claude-plugin/`, except a version bump: a `plugin.json` or `marketplace.json` change whose only difference is release `"version"` values; a dependency's version is not one, and when the script cannot read both sides as JSON it stays Risky) CI (`Dockerfile`, `Makefile`, `docker-compose*`, `.pre-commit-config.yaml` and other CI configs) and tool config that runs code (`.mcp.json`, `.gitattributes`, `.devcontainer/`, `.vscode/tasks.json`, `.vscode/launch.json`).
+- **When the script is unsure, it picks the higher level.** It cannot tell a comment from code, so a code change is Normal even when it only changes comments. An empty diff or a binary file is Normal; a diff line it cannot read, or a path with a control character such as a newline, is Risky.
 - A reviewer the level does not need may still run; record it like any other. Reviewers the level skips say `not needed` in the record.
 
 ## One round, then a fix check
@@ -39,7 +42,8 @@ No PR is opened until the reviewers its review level needs have run on the branc
 A PR gets one round of review, then a fix check. This stops reviews that never end. This section is the full rule; other files point here.
 
 - **Round 1** runs every reviewer the level needs on the branch's diff. Handle every finding (see below). Rerunning one reviewer that failed or was blocked is part of the same round.
-- **The fix check.** After the fixes, a different agent checks only the fixes (the diff since round 1), not the whole branch again. It must not have made any of the fixes. It runs on Sonnet for Small and Normal and on Opus for Risky. When no finding was fixed, there is nothing to check: record `Fix check: not needed: <why>`.
+- **If the fixes raise the level** (run the script again after them), run the reviewers the new level adds on the branch's full diff, as part of round 1, and handle their findings before the fix check.
+- **The fix check.** After the fixes, a different agent checks only the fixes (the diff since round 1), not the whole branch again. It must not have made any of the fixes. The script names it: `correctness-critic` when any file but docs changed, else `spec-critic`; `security-critic` instead whenever a security critic finding was fixed. It runs on Sonnet for Small and Normal and on Opus for Risky. When no finding was fixed, there is nothing to check: record `Fix check: not needed: <why>`.
 - Fixing a fix check finding in place does not start a new check. A second fix check needs the owner's yes, in their own words in chat.
 - After the fix check:
   - a blocker still open, and any open security-critic finding (a ticket can publish an unfixed hole), goes to the owner as a direct question in the coordinator chat, not on the Asks board, and the PR waits. The options: **A (recommended):** fix it, and allow a second fix check for that fix only (record `Owner allowed fix check 2: <when and where>`); **B:** file it as a ticket and open the PR (record `[filed <ticket ID>]`, and say the owner chose this);
@@ -51,7 +55,7 @@ A PR gets one round of review, then a fix check. This stops reviews that never e
   - it has exactly two parents, and the second is already on `main` (`git merge-base --is-ancestor <merge>^2 origin/main`);
   - `git show --remerge-diff --format= <merge>` exits 0 and prints nothing. This needs Git 2.36 or later. If the command fails, the merge is not clean.
 - A clean merge needs no new review, but the full test gate still runs on the new head.
-- Any other merge on the branch is not clean. Round 1 covers one made before round 1. For one made after round 1, the fix check covers its remerge diff, on Opus whatever the level. If the fix check has already run, a second one is a decision for the owner. Then update the open PR's `## Review` record (`gh pr edit N --body-file <file>`).
+- Any other merge on the branch is not clean. Round 1 covers one made before round 1. For one made after round 1, the fix check covers its remerge diff, on Opus whatever the level; the hook needs Opus whenever the record has a `Merges reviewed:` line. If the fix check has already run, a second one is a decision for the owner. Then update the open PR's `## Review` record (`gh pr edit N --body-file <file>`).
 - The record names every merge on the branch that is not clean, whichever check reviewed it, in one `Merges reviewed: <sha>, <sha>` line. The coordinator checks it before merging.
 - Only the owner, in their own words in chat, can allow a second fix check. The record then says so (see below).
 
@@ -67,7 +71,7 @@ The PR body has one `## Review` section: a `Level:` line, a `Fix check:` line, a
 ## Review
 
 Level: Normal
-Fix check: dry-critic, Sonnet, 0 findings
+Fix check: correctness-critic, Sonnet, 1 finding
 
 | Reviewer             | Model      | Findings | Disposition         |
 | -------------------- | ---------- | -------- | ------------------- |
@@ -83,12 +87,13 @@ Fix check: dry-critic, Sonnet, 0 findings
 - Correctness critic: an empty diff was read as Small [fixed]
 - Correctness critic: share the flag parser with the guard [declined: the guard reads no flag values]
 - Copy critic: the refusal names no next step [filed #123]
+- Fix check: the fix skipped the empty-diff test [fixed]
 ```
 
 - **Level** is the level `scripts/review-level.mjs` prints for the PR head: `Small`, `Normal` or `Risky`.
-- **Fix check** is `<who ran it>, <model>, <what it found>`, such as `dry-critic, Sonnet, 0 findings`, or `not needed: <why>` when no finding was fixed. Its findings, and what was done with each (`fixed`, `filed <ticket ID>`), go in this line, not in the table. A second `Fix check:` line needs an `Owner allowed fix check 2: <when and where they said so>` line.
+- **Fix check** is `<agent>, <model>, <N> findings`, such as `correctness-critic, Sonnet, 0 findings`, or `not needed: <why>` when no finding was fixed. The agent is the one the script names (above), on its model or stronger. Each of its findings is a finding line that starts with `Fix check:` and ends with `[fixed]` or `[filed <ticket ID>]`, never `[declined: ...]`; N counts them. They are not in the table. A second `Fix check:` line needs an `Owner allowed fix check 2: <when and where they said so>` line.
 - **Merges reviewed** is there only when the branch has a merge that is not clean (see the fix check rule). It lists each such merge's sha.
-- The table has one row per reviewer. **Model** names Opus, Sonnet or Haiku, and is at least the model the level needs. A reviewer the level skips says `not needed`, with Findings `0` and Disposition `none`. Only a skipped reviewer may say `not needed`.
+- The table has one row per reviewer. **Model** names one of Opus, Sonnet or Haiku, the one it ran on, and is at least the model the level needs. A reviewer the level skips says `not needed`, with Findings `0` and Disposition `none`. Only a skipped reviewer may say `not needed`.
 - **Findings** is a whole number; `0` when there are none.
 - **Disposition** sums the finding lines, such as `2 fixed, 1 declined`; `none` when Findings is `0`.
 - Each finding line starts with the reviewer's name and a colon, and ends with `[fixed]`, `[declined: <why>]` or `[filed <ticket ID>]`. The ticket ID is one word with a digit in it, made of letters, digits and `# . _ -` only, as the ticketing tool writes it, such as `#123` or `PROJ-42`. A security critic finding is never `[declined: ...]`.
@@ -106,7 +111,7 @@ Fix check: dry-critic, Sonnet, 0 findings
 - MCP tools that merge or take a PR out of draft, always. Use `gh` instead.
 - A PR command it cannot read, always: one whose arguments come from `xargs`, one whose `gh` subcommand or action is a variable or a brace expansion (`gh pr $A 5`, `gh pr {merge,} 5`), or one handed to another program as text (`python3 -c "...gh pr merge..."`, `alias`).
 
-A valid record names the level `scripts/review-level.mjs` gives for the PR head, and the hook runs the script itself to check it. For `gh pr create` the head is `HEAD` where the command runs, or `origin/<name>` for `--head <name>`, against `origin/main` or `origin/<name>` for `--base <name>`. For `gh pr merge` and `gh pr ready` it is the PR's head sha against `origin/<its base>`, so fetch first. For an MCP tool that creates a PR it is `origin/<head>` against `origin/<base>`. It refuses when it cannot read that diff, or when `review-level.mjs` is not next to it.
+A valid record names the level `scripts/review-level.mjs` gives for the PR head, and the hook runs the script itself to check it. For `gh pr create` the head is `HEAD` where the command runs, or `origin/<name>` for `--head <name>`, against origin's default branch or `origin/<name>` for `--base <name>`. For `gh pr merge` and `gh pr ready` it reads the PR once with `gh pr view --json body,files,headRefOid,baseRefOid`, diffs the head and base shas GitHub gives (so fetch first), and adds GitHub's own file list; the higher level wins. For an MCP tool that creates a PR it is `origin/<head>` against `origin/<base>`, or origin's default branch when no base is given. It refuses when it cannot read that diff, or when `review-level.mjs` is not next to it.
 
 It refuses, always, a merge that bypasses branch protection, whatever the record says and in any repo:
 
@@ -157,4 +162,4 @@ It cannot stop:
 
 It does not check which model each reviewer ran on, only that the record names one strong enough for the level, and never Fable. Under the `ask` merge policy, the owner's "merge N" is the last check. Under `auto`, the coordinator's merge steps are the last check, so the record has to be accurate: no human reads it before the merge.
 
-Check it with `node scripts/check-agent-hooks.mjs`.
+Check it with `node scripts/check-agent-hooks.mjs`, and the level script with `node scripts/check-review-level.mjs`.

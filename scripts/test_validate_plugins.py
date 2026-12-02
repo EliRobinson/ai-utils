@@ -719,7 +719,9 @@ OLD_ROUNDS_RULE_CASES = [
     ("Run every reviewer in the table below on every PR.", True),
     ("A PR gets one round of review, then a fix check.", False),
     ("record `Owner allowed fix check 2: <when and where>`", False),
-    ("allowing a third review round, changing the merge policy", False),
+    ("allowing a third review round, changing the merge policy", True),
+    ("open a PR or run a third round, a deploy", True),
+    ("allowing a second fix check, changing the merge policy", False),
     ("Run every reviewer the level needs.", False),
 ]
 
