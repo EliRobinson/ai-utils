@@ -90,6 +90,7 @@ const CASES = [
   ["a docs-only Normal fix check is the spec critic on Sonnet", diff(stat("docs/agents/a.md")), fixCheck, "spec-critic on Sonnet"],
   ["a code Normal fix check is the correctness critic on Sonnet", diff(stat("src/a.py")), fixCheck, "correctness-critic on Sonnet"],
   ["Risky's fix check is the correctness critic on Opus", diff(stat("Dockerfile")), fixCheck, "correctness-critic on Opus"],
+  ["Risky docs-only fix check is spec-critic on Opus", diff(stat(".github/a.md")), fixCheck, "spec-critic on Opus"],
 ];
 
 // Version bumps in plugin manifests: [behaviour, path, before, after, version-only].

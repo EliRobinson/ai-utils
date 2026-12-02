@@ -173,7 +173,7 @@ export function levelOf(diff, bumps = new Set()) {
 // The review gate hook asks for security-critic as the fix check instead
 // when a security critic finding was fixed.
 export function reviewersFor(level, { nonTest = false, nonDoc = false, agentRule = false, ui = false } = {}) {
-  const fixAgent = nonDoc || level === "Risky" ? "correctness-critic" : "spec-critic";
+  const fixAgent = nonDoc ? "correctness-critic" : "spec-critic";
   if (level === "Small") return { required: { "Spec critic": "Sonnet" }, fixCheck: { agent: fixAgent, model: "Sonnet" } };
   const required = { "Spec critic": "Opus" };
   if (nonDoc) required["Correctness critic"] = "Opus";

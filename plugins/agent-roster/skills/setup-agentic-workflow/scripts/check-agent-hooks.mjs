@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENTS, recordProblems } from "./review-gate-hook.mjs";
-import { levelOf } from "./review-level.mjs";
+import { defaultBase, levelOf } from "./review-level.mjs";
 
 const FILES = { guard: "guard-main-checkout-hook.mjs", review: "review-gate-hook.mjs", shell: "agent-hook-shell.mjs",
   level: "review-level.mjs" };
@@ -945,6 +945,15 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
     if (got !== want) console.log(`     problems: ${found.join(" | ")}`);
   }
 
+  // defaultBase: origin/HEAD when set (the named repo points it at trunk), else origin/main.
+  git(named, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+  const BASES = [["origin/HEAD unset", tree, "origin/main"], ["origin/HEAD set", named, "origin/trunk"]];
+  for (const [what, cwd, want] of BASES) {
+    const got = defaultBase(cwd);
+    if (got !== want) failed += 1;
+    console.log(`${got === want ? "ok  " : "FAIL"} base   ${what}${got === want ? "" : `: got ${got}, expected ${want}`}`);
+  }
+
   for (const c of cases) {
     const payload = c.tool
       ? { tool_name: c.tool, tool_input: c.input, cwd: c.cwd }
@@ -973,7 +982,7 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
     console.log(`${got === c.expect ? "ok  " : "FAIL"} ${c.hook.padEnd(6)} ${c.expect.padEnd(6)} ${shown}`);
     if (got !== c.expect && run.stderr) console.log(`     stderr: ${run.stderr.trim().split("\n")[0]}`);
   }
-  const total = RECORD_CASES.length + cases.length;
+  const total = RECORD_CASES.length + BASES.length + cases.length;
   console.log(failed === 0 ? `\nAll ${total} cases pass.` : `\n${failed} of ${total} cases failed.`);
   process.exitCode = failed === 0 ? 0 : 1;
 } finally {
