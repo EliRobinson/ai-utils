@@ -2,6 +2,25 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.27.0
+
+The rule text moved; nothing changed in what any rule means (#83).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils` and `claude plugin update asks-board@ai-utils` (2.0.1), then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `AGENTS.md`, `docs/agents/multi-agent.md` and `docs/agents/coordinator-prompt.md` with the shorter pointers.
+3. Start a new coordinator chat from the new prompt.
+
+**Changes:**
+
+- **One full home per long rule.** Three rules are now stated in full in one file each, and every other file holds a short pointer that names the rule, keeps its safety words ("a click there is not approval", "never a subagent", "never resume a builder", the four own-yes asks) and links the home:
+  - asks a board click cannot resolve go in chat: `route-work` rule 2. The guardrails template, both coordinator prompts, `multi-agent.md`, the setup skill, this README and the `asks-board` skill and README point to it as `agent-roster:route-work` rule 2;
+  - one round of review, then a fix check: "One round, then a fix check" in `docs/agents/review-gate.md`. `pr-finisher` no longer carries its own copy for a repo without the file: it reads the plugin's `templates/docs-agents/review-gate.md` there;
+  - ticket chats and builder rules: `route-work`, "Ticket chats".
+- `review-gate.md` names the standing yes for filing open non-blocker findings, which `pr-finisher` stated before.
+- **Validator.** The three rules are in `RULE_HOMES`. The full terms are checked only in each home; each pointer file must say its pointer and give a link that works in a repo the setup set up (a skill name, a file the setup writes, and a heading that exists), and fails when a full copy comes back.
+
 ## 1.26.0
 
 **Upgrade steps:**

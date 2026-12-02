@@ -2,6 +2,10 @@
 
 Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-board`; 1.2.0 (chat-only asks) is described under agent-roster 1.14.0 in `plugins/agent-roster/CHANGELOG.md`.
 
+## 2.0.1
+
+- **The chat-only rule's text moved; nothing changed in its meaning** (#83). The skill and README keep one pointer: asks a board click cannot resolve go in chat, not on the Asks board, and a click there is not approval. The full rule, its chat-only list and its test are in agent-roster's `route-work` rule 2 (agent-roster 1.27.0). Update with `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils`, and rerun agent-roster's `setup-agentic-workflow` in each repo.
+
 ## 2.0.0
 
 A breaking change: the Board Router, pings, comment threads, timed sweeps and the "waiting on you in your chats" count are gone (#77).
