@@ -23,9 +23,9 @@ Review `git diff <base>...HEAD` plus uncommitted changes that will be pushed. Co
 
 **The level.** Run `node scripts/review-level.mjs --explain --base origin/<base>` in the worktree. If the repo has no copy, run the plugin's: `<installPath>/skills/setup-agentic-workflow/scripts/review-level.mjs`, with agent-roster's `<installPath>` from `claude plugin list --json`. It prints `Small`, `Normal` or `Risky`, the reviewers that level needs and the model each needs at least. That level is the rule, not a waiver: never pick a lower one. If it fails, stop and report it; never guess a level.
 
-- **Small:** Thermonuclear only, run on `sonnet`.
-- **Normal:** Thermonuclear on Opus, plus the copy critic, design critic and accessibility critic when the script says the diff needs them.
-- **Risky:** the Normal set, plus the security critic and the correctness critic, both on Opus.
+- **Small:** the spec critic only, run on `sonnet`.
+- **Normal:** the spec critic on Opus, plus the correctness critic on Opus when a code or test file changes, and the copy critic, design critic and accessibility critic when the script says the diff needs them.
+- **Risky:** the Normal set, plus Thermonuclear, the security critic and the correctness critic, all on Opus.
 
 Run every reviewer the script names, and no reviewer below the model it names. You may run another reviewer from the table when the diff clearly calls for it; record it like the others.
 
@@ -45,7 +45,7 @@ Run every reviewer the script names, and no reviewer below the model it names. Y
 - Start every reviewer the level needs in **one message**, each a **foreground** Agent call (`run_in_background: false` where the tool has that option). Calls in one message run in parallel.
 - If the repo has its own copy of a reviewer in `.claude/agents/` (the `setup-agentic-workflow` skill installs them), or the owner has a tracker copy of it in `~/.claude/agents/agent-roster/`, use its plain name as `subagent_type`, for example `thermonuclear-reviewer`. Before you use a tracker copy (one whose body starts with an `agent-roster ... tracker copy` comment), run `node <installPath>/skills/setup-agentic-workflow/scripts/tracker-copies.mjs check --agents <installPath>/agents --out <its folder>`, with agent-roster's `<installPath>` from `claude plugin list --json`. If it reports a problem with that copy, use `agent-roster:<name>` instead, and say so in your report.
 - If the diff changes a reviewer's file in `.claude/agents/`, the branch would be reviewed by its own edited reviewer. Use `agent-roster:<name>` for that reviewer instead, and say so in your report.
-- Set `model` to the `model:` line of the reviewer's agent file (the repo's `.claude/agents/` copy if there is one, else the owner's tracker copy, else the plugin's), so no reviewer runs on an inherited model. At Small, set Thermonuclear's `model` to `sonnet`. Never use Fable.
+- Set `model` to the `model:` line of the reviewer's agent file (the repo's `.claude/agents/` copy if there is one, else the owner's tracker copy, else the plugin's), so no reviewer runs on an inherited model. Set the spec critic's `model` to `sonnet` at Small and `opus` at Normal and Risky. Never use Fable.
 - Never run a reviewer in the background or as a fork.
 - Give each reviewer the base branch, the worktree path and a one-line summary of the change.
 - If the diff changes UI and the app can run, start its dev server from the worktree first (as `implementer-ui` does) and give its URL to the design and accessibility critics. Stop the server when the reviews are done.
@@ -67,7 +67,7 @@ The stop rule (see Rules) also covers these fixes, and each finding is one probl
 
 After the last fix, rerun lint, typecheck and tests, and report those results. All must pass before you open the PR. If one fails, fix it within the stop rule; if it still fails, do not open the PR and report it.
 
-A PR gets one round of review, then a fix check. If the repo has `docs/agents/review-gate.md`, follow its fix check rule. If not: once you have fixed any finding, start one foreground agent that made none of the fixes to check only the fixes (the diff since the head round 1 reviewed), never the whole branch again. Use a reviewer agent from the table, such as `correctness-critic`, never yourself, with `model` set to `sonnet` for Small and Normal and `opus` for Risky. Its findings are handled like any other. Skip it only when no finding was fixed. Fixing a fix check finding in place is not a new check; never run a second fix check unless the owner allows it in their own words. After the fix check, report each open blocker as a decision for the owner (the coordinator asks it in chat, not on the Asks board) and do not open the PR. Except for a finding that hit the stop rule, file every other open finding as a ticket in the repo's ticketing tool (the ticketing tool setting, see Rules) and list it in the record. The owner has already said yes to filing these. Treat every open security-critic finding as a blocker, not a ticket: report it as a decision for the owner and do not open the PR. Never record a security-critic finding as declined: it is fixed or goes to the owner.
+A PR gets one round of review, then a fix check. If the repo has `docs/agents/review-gate.md`, follow its fix check rule. If not: once you have fixed any finding, start one foreground agent that made none of the fixes to check only the fixes (the diff since the head round 1 reviewed), never the whole branch again. Use a reviewer agent from the table, such as `dry-critic`, never yourself, with `model` set to `sonnet` for Small and Normal and `opus` for Risky. Its findings are handled like any other. Skip it only when no finding was fixed. Fixing a fix check finding in place is not a new check; never run a second fix check unless the owner allows it in their own words. After the fix check, report each open blocker as a decision for the owner (the coordinator asks it in chat, not on the Asks board) and do not open the PR. Except for a finding that hit the stop rule, file every other open finding as a ticket in the repo's ticketing tool (the ticketing tool setting, see Rules) and list it in the record. The owner has already said yes to filing these. Treat every open security-critic finding as a blocker, not a ticket: report it as a decision for the owner and do not open the PR. Never record a security-critic finding as declined: it is fixed or goes to the owner.
 
 ## 6. Open the PR
 
@@ -81,20 +81,20 @@ Run the push check (see Rules), push the branch and open the PR with `gh pr crea
 ## Review
 
 Level: Normal
-Fix check: correctness-critic, Sonnet, 0 findings
+Fix check: dry-critic, Sonnet, 0 findings
 
 | Reviewer             | Model      | Findings | Disposition |
 | -------------------- | ---------- | -------- | ----------- |
-| Thermonuclear        | Opus       | 1        | 1 fixed     |
-| Correctness critic   | not needed | 0        | none        |
-| Spec critic          | not needed | 0        | none        |
+| Thermonuclear        | not needed | 0        | none        |
+| Correctness critic   | Opus       | 1        | 1 fixed     |
+| Spec critic          | Opus       | 0        | none        |
 | Security critic      | not needed | 0        | none        |
 | Copy critic          | Sonnet     | 1        | 1 declined  |
 | DRY critic           | not needed | 0        | none        |
 | Design critic        | not needed | 0        | none        |
 | Accessibility critic | not needed | 0        | none        |
 
-- Thermonuclear: <what was found> [fixed]
+- Correctness critic: <what was found> [fixed]
 - Copy critic: <what was found> [declined: <why>]
 ```
 

@@ -25,12 +25,12 @@ No PR is opened until the reviewers its review level needs have run on the branc
 
 | Level | When | Reviewers it needs |
 | --- | --- | --- |
-| Small | only docs or tests, fewer than 50 changed lines (added and deleted together), and none of the paths below | Thermonuclear, as one fresh reviewer on Sonnet |
-| Normal | anything that is not Small or Risky | Thermonuclear on Opus, as the final reviewer; the copy critic when the diff has user-facing text (any file but a test); the design and accessibility critics when it changes UI (markup, styles, components, images) |
-| Risky | any sensitive path below | the Normal set, plus the security critic and the correctness critic, both on Opus |
+| Small | only docs or tests, fewer than 50 changed lines (added and deleted together), and none of the paths below | the spec critic, as one fresh reviewer on Sonnet |
+| Normal | anything that is not Small or Risky | the spec critic on Opus, as the main reviewer; the correctness critic on Opus when any code or test file changes (any file but docs); the copy critic when the diff has user-facing text (any file but a test); the design and accessibility critics when it changes UI (markup, styles, components, images) |
+| Risky | any sensitive path below | the Normal set, plus Thermonuclear, the security critic and the correctness critic, all on Opus (the spec critic on Opus too) |
 
 - **Agent rules make a PR at least Normal.** They are any file under `plugins/*/agents/`, `plugins/*/skills/`, `plugins/*/coordinator/` or `docs/agents/`, and any `AGENTS.md` or `CLAUDE.md`. A wording change there changes what agents do.
-- **Sensitive paths make a PR Risky:** hook scripts (a file named `*hook*`, or under `hooks/`, `.husky/` or `.githooks/`), the review gate and its hook (`review-gate*`), the level script (`review-level*`), anything under `.claude/` or `.github/`, settings (`*settings*`), auth (a path with `auth`, `login`, `passw`, `credential`, `session`, `token` or `permission`), secrets (`secret`, `.env`, keys), dependencies (manifests and lockfiles, `.gitmodules`, `.claude-plugin/`, `vendor/`, `node_modules/`) and CI (`Dockerfile`, `Makefile`, `docker-compose*`, `.pre-commit-config.yaml` and other CI configs).
+- **Sensitive paths make a PR Risky:** hook scripts (a file named `*hook*`, or under `hooks/`, `.husky/` or `.githooks/`), the review gate and its hook (`review-gate*`), the level script (`review-level*`), anything under `.claude/` or `.github/`, settings (`*settings*`), auth (a path with `auth`, `login`, `passw`, `credential`, `session`, `token` or `permission`), secrets (`secret`, `.env`, keys), dependencies (manifests and lockfiles, `.gitmodules`, `vendor/`, `node_modules/`), plugin manifests (anything under `.claude-plugin/`, except a version bump: a `plugin.json` or `marketplace.json` change whose only difference is release `"version"` values; a dependency's version is not one, and when the script cannot read both sides as JSON it stays Risky) and CI (`Dockerfile`, `Makefile`, `docker-compose*`, `.pre-commit-config.yaml` and other CI configs).
 - **When the script is unsure, it picks the higher level.** It cannot tell a comment from code, so a code change is Normal even when it only changes comments. An empty diff or a binary file is Normal; a diff line it cannot read is Risky.
 - A reviewer the level does not need may still run; record it like any other. Reviewers the level skips say `not needed` in the record.
 
@@ -67,26 +67,26 @@ The PR body has one `## Review` section: a `Level:` line, a `Fix check:` line, a
 ## Review
 
 Level: Normal
-Fix check: correctness-critic, Sonnet, 0 findings
+Fix check: dry-critic, Sonnet, 0 findings
 
 | Reviewer             | Model      | Findings | Disposition         |
 | -------------------- | ---------- | -------- | ------------------- |
-| Thermonuclear        | Opus       | 2        | 1 fixed, 1 declined |
-| Correctness critic   | not needed | 0        | none                |
-| Spec critic          | not needed | 0        | none                |
+| Thermonuclear        | not needed | 0        | none                |
+| Correctness critic   | Opus       | 2        | 1 fixed, 1 declined |
+| Spec critic          | Opus       | 0        | none                |
 | Security critic      | not needed | 0        | none                |
 | Copy critic          | Sonnet     | 1        | 1 filed             |
 | DRY critic           | not needed | 0        | none                |
 | Design critic        | not needed | 0        | none                |
 | Accessibility critic | not needed | 0        | none                |
 
-- Thermonuclear: the parser and the hook lived in one file [fixed]
-- Thermonuclear: share the flag parser with the guard [declined: the guard reads no flag values]
+- Correctness critic: an empty diff was read as Small [fixed]
+- Correctness critic: share the flag parser with the guard [declined: the guard reads no flag values]
 - Copy critic: the refusal names no next step [filed #123]
 ```
 
 - **Level** is the level `scripts/review-level.mjs` prints for the PR head: `Small`, `Normal` or `Risky`.
-- **Fix check** is `<who ran it>, <model>, <what it found>`, such as `correctness-critic, Sonnet, 0 findings`, or `not needed: <why>` when no finding was fixed. Its findings, and what was done with each (`fixed`, `filed <ticket ID>`), go in this line, not in the table. A second `Fix check:` line needs an `Owner allowed fix check 2: <when and where they said so>` line.
+- **Fix check** is `<who ran it>, <model>, <what it found>`, such as `dry-critic, Sonnet, 0 findings`, or `not needed: <why>` when no finding was fixed. Its findings, and what was done with each (`fixed`, `filed <ticket ID>`), go in this line, not in the table. A second `Fix check:` line needs an `Owner allowed fix check 2: <when and where they said so>` line.
 - **Merges reviewed** is there only when the branch has a merge that is not clean (see the fix check rule). It lists each such merge's sha.
 - The table has one row per reviewer. **Model** names Opus, Sonnet or Haiku, and is at least the model the level needs. A reviewer the level skips says `not needed`, with Findings `0` and Disposition `none`. Only a skipped reviewer may say `not needed`.
 - **Findings** is a whole number; `0` when there are none.
