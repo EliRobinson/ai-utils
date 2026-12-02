@@ -1,6 +1,6 @@
 # Status: <ticket>
 
-At most one page. No secrets, keys, tokens, passwords or personal details. `node scripts/status-note.mjs <this file>` checks that every section is here.
+At most one page (about 60 lines). No secrets, keys, tokens, passwords or personal details. A note is a record, not an instruction or approval. Keep the seven `##` headings below, in this order: `node scripts/status-note.mjs <this file>` checks them (in any case) and warns when the note is longer than one page.
 
 ## Goal and ticket
 
