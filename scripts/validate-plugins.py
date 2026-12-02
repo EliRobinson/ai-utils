@@ -1119,20 +1119,29 @@ GROUP_RULE = "act once per group of related reports"
 OWNER_MESSAGE_RULE = "only to decide something, for a block or a security problem, or when a main step is done"
 GROUPED_YES_RULE = "ask for related yeses in one message"
 OWN_YES_LIST = 'a security risk, creating or editing a ticket, a delete and "merge n" each still need their own yes'
+NOT_A_SUBAGENT = "never a subagent"
+ONE_EDITOR_RULE = "one at a time on the ticket's one branch"
+SELF_COUNT_RULE = "the ticket chat itself is not counted"
+SIZE_CHECK_RULE = "checks its own context use at each check-in"
+NO_HOLD_RULE = "never held for the group"
 TICKET_CHAT_TERMS = [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, PARALLEL_RULE, CHAT_END_RULE, ONE_ROUND_RULE,
-                     NO_RESUME_RULE, GROUP_RULE, OWNER_MESSAGE_RULE, GROUPED_YES_RULE, OWN_YES_LIST]
+                     NO_RESUME_RULE, GROUP_RULE, OWNER_MESSAGE_RULE, GROUPED_YES_RULE, OWN_YES_LIST,
+                     NOT_A_SUBAGENT, ONE_EDITOR_RULE, SELF_COUNT_RULE, SIZE_CHECK_RULE, NO_HOLD_RULE]
 TICKET_CHAT_RULE_TERMS = {
     ROUTE_WORK: TICKET_CHAT_TERMS,
     COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
     REPO_COORDINATOR_PROMPT: TICKET_CHAT_TERMS,
-    **{path: [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, CHAT_END_RULE, NO_RESUME_RULE]
+    **{path: [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, CHAT_END_RULE, NO_RESUME_RULE, NOT_A_SUBAGENT,
+              ONE_EDITOR_RULE, SELF_COUNT_RULE, SIZE_CHECK_RULE]
        for path in (MULTI_AGENT, REPO_MULTI_AGENT)},
-    AGENT_ROSTER_README: [TICKET_CHAT_RULE, CHAT_END_RULE, ONE_ROUND_RULE, GROUP_RULE, GROUPED_YES_RULE],
+    AGENT_ROSTER_README: [TICKET_CHAT_RULE, CHAT_END_RULE, ONE_ROUND_RULE, GROUP_RULE, GROUPED_YES_RULE,
+                          NOT_A_SUBAGENT, ONE_EDITOR_RULE, SELF_COUNT_RULE],
 }  # the builders carry ONE_ROUND_RULE in STOP_RULE_LINE, word for word
 # The rules before #75: a builder resumed for a fourth fix, one message per report.
 OLD_RESUME_RULE = re.compile(r"work on a fourth only if|sends a new approach|pass on results|answer the owner promptly"
                              r"|every item goes to a new agent or subagent|ask only when the choice is real"
-                             r"|talk to peers directly|(?<!never )resume (?:a|the) builder", re.I)
+                             r"|talk to peers directly|(?<!never )(?<!not )resume (?:a|the) (?:builder|implementer)"
+                             r"|message (?:a|the) builder again", re.I)
 OLD_RESUME_RULE_MESSAGE = ("brings back a resume-a-builder or message-per-report rule; a builder does one round, and "
                            "a chat acts once per group of reports (route-work, \"Ticket chats\")")
 
