@@ -2,23 +2,31 @@
 // Counts one ticket's agent token use from Claude Code's local session logs,
 // and saves the numbers in the status folder.
 //
-//   node scripts/token-count.mjs --ticket <id> --logs <log folder> --status <status folder>
+//   node scripts/token-count.mjs --ticket <id> --status <status folder>
 //
-// <log folder> is the folder Claude Code keeps this repo's session logs in
-// (the one that holds the ownership registry); it reads every *.jsonl file
-// under it. A line counts when its git branch is `<user>/<ticket>/<...>`, and
-// every line of an agent (agentId) that was ever on such a branch counts. The
-// main thread's lines count as agent `main`.
+// The log folder is the status folder's parent: the folder that holds the
+// ownership registry, where Claude Code keeps the repo's session logs. It
+// reads every *.jsonl file under it, one line at a time.
+//
+// An agent counts when its id is in <status folder>/<ticket>-agents.txt (one
+// id per line; the coordinator adds each agent it starts for the ticket), or
+// when any of its lines is on the ticket's branch, `<user>/<ticket>/<...>`.
+// The main thread's lines count, as agent `main`, only on that branch. With no
+// list, only the branch counts, and the result says so.
+//
+// Known limits, also in the result: chats started in a worktree log under
+// another project folder and are not counted, and every `no-ticket` branch
+// shares one count.
 //
 // From each line it keeps only: agentId, agentType, gitBranch, the message's
-// id and model, and its token usage. Agent types also come from the
-// `agentType` field of an `agent-<id>.meta.json` file. It never keeps, prints
-// or saves message text. It writes one file, <status folder>/<ticket>-tokens.json,
-// and nothing else. It makes no network call. No dependencies. Installed by
+// id and model, and its token usage. It never keeps, prints or saves message
+// text. It writes one file, <status folder>/<ticket>-tokens.json, and nothing
+// else. It makes no network call. No dependencies. Installed by
 // setup-agentic-workflow.
 
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 
 // Ticket ids as branch names write them (docs/agents/issue-tracker.md).
@@ -31,6 +39,11 @@ const USAGE = {
   cacheCreationTokens: "cache_creation_input_tokens",
   cacheReadTokens: "cache_read_input_tokens",
 };
+export const LIMITS = [
+  "chats started in a worktree log under another project folder and are not counted",
+  "every no-ticket branch shares one count",
+];
+export const NO_LIST = "no agent list: only agents seen on the ticket's branch are counted";
 
 const str = (v) => (typeof v === "string" && v !== "" ? v : undefined);
 const num = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
@@ -48,9 +61,10 @@ export function pick(line) {
   return record;
 }
 
-// Every *.jsonl line under `dir`, as picked records, and the count of lines
-// that are not JSON. Agent types from meta files are added to their records.
-export function readLogs(dir) {
+// Every *.jsonl line under `dir` as a picked record (with no agentType), each
+// agent's type (from its lines or its agent-<id>.meta.json), and the count of
+// lines and meta files that are not JSON.
+export async function readLogs(dir) {
   const records = [];
   const types = new Map();
   let skipped = 0;
@@ -61,40 +75,57 @@ export function readLogs(dir) {
     if (meta) {
       try {
         const type = str(JSON.parse(fs.readFileSync(file, "utf8"))?.agentType);
-        if (type) types.set(meta[1], type);
+        if (type && !types.has(meta[1])) types.set(meta[1], type);
       } catch {
         skipped += 1;
       }
       continue;
     }
     if (!entry.name.endsWith(".jsonl")) continue;
-    for (const text of fs.readFileSync(file, "utf8").split("\n")) {
+    const lines = readline.createInterface({ input: fs.createReadStream(file, "utf8"), crlfDelay: Infinity });
+    for await (const text of lines) {
       if (text.trim() === "") continue;
+      let record;
       try {
-        records.push(pick(JSON.parse(text)));
+        record = pick(JSON.parse(text));
       } catch {
         skipped += 1;
+        continue;
       }
+      const { agentType, ...rest } = record;
+      if (rest.agentId && agentType) types.set(rest.agentId, agentType);
+      records.push(rest);
     }
   }
-  for (const r of records) r.agentType ??= r.agentId ? types.get(r.agentId) : undefined;
-  return { records, skipped };
+  return { records, types, skipped };
+}
+
+// The agent ids in a list file, or null when there is no list.
+export function readAgentList(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  return new Set(text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
 }
 
 const onTicket = (branch, ticket) => branch?.split("/")[1] === ticket;
 const zero = () => ({ calls: 0, ...Object.fromEntries(Object.keys(USAGE).map((k) => [k, 0])) });
 
 // Per agent and model: calls (one per message id) and token sums. A message
-// streamed over several lines counts once, with the largest value of each field.
-export function countTokens(records, ticket) {
-  const agents = new Set(records.filter((r) => r.agentId && onTicket(r.branch, ticket)).map((r) => r.agentId));
-  const types = new Map();
+// streamed over several lines counts once, with the largest value of each
+// field. `listed` is the set of agent ids from the list, or null.
+export function countTokens({ records, types }, ticket, listed = null) {
+  const onBranch = new Set(records.filter((r) => r.agentId && onTicket(r.branch, ticket)).map((r) => r.agentId));
+  const counts = (id) => onBranch.has(id) || Boolean(listed?.has(id));
   const calls = new Map();
   for (const r of records) {
-    const id = r.agentId ?? MAIN;
-    if (r.agentType) types.set(id, r.agentType);
-    const counted = r.agentId ? agents.has(r.agentId) : onTicket(r.branch, ticket);
+    const counted = r.agentId ? counts(r.agentId) : onTicket(r.branch, ticket);
     if (!counted || !r.usage || r.model === "<synthetic>") continue;
+    const id = r.agentId ?? MAIN;
     const key = JSON.stringify([id, r.model, r.callId]);
     const seen = calls.get(key);
     if (!seen) calls.set(key, { agentId: id, model: r.model, usage: { ...r.usage } });
@@ -115,38 +146,71 @@ export function countTokens(records, ticket) {
       total[k] += usage[k];
     }
   }
-  const sorted = [...rows.values()].sort((a, b) => (a.agentId + a.model).localeCompare(b.agentId + b.model));
-  return { ticket, agents: sorted, total };
+  const agents = [...rows.values()].sort((a, b) => a.agentId.localeCompare(b.agentId) || a.model.localeCompare(b.model));
+  const ids = new Set(agents.map((a) => a.agentId).filter((id) => id !== MAIN));
+  const fromList = [...ids].filter((id) => listed?.has(id)).length;
+  return {
+    ticket,
+    agents,
+    total,
+    agentsFromList: fromList,
+    agentsFromBranchOnly: ids.size - fromList,
+    notes: [...(listed ? [] : [NO_LIST]), ...LIMITS],
+  };
 }
 
 const line = (who, n) => `${who}  ${n.calls} calls, ${n.inputTokens} in, ${n.outputTokens} out, `
   + `${n.cacheCreationTokens} cache write, ${n.cacheReadTokens} cache read`;
 
+// Write `text` to `file`, refusing a link or anything that is not a plain file.
+function writePlain(file, text) {
+  const { O_WRONLY, O_CREAT, O_TRUNC, O_NOFOLLOW } = fs.constants;
+  let fd;
+  try {
+    fd = fs.openSync(file, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o600);
+  } catch (error) {
+    if (["ELOOP", "EISDIR", "EMLINK"].includes(error.code)) throw new Error(`not a plain file: ${file}`);
+    throw error;
+  }
+  try {
+    if (!fs.fstatSync(fd).isFile()) throw new Error(`not a plain file: ${file}`);
+    fs.writeSync(fd, text);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 // Count, save <status>/<ticket>-tokens.json, and return the summary to print.
-export function run({ logs, status, ticket }) {
+export async function run({ status, ticket }) {
   if (!TICKET_ID.test(ticket ?? "")) throw new Error(`bad ticket id: ${JSON.stringify(ticket)}`);
-  if (!logs || !fs.statSync(logs, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`no log folder: ${logs}`);
   if (!status || !fs.statSync(status, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error(`no status folder: ${status}; the setup skill creates it`);
   }
-  const { records, skipped } = readLogs(logs);
-  const result = countTokens(records, ticket);
+  const logs = path.dirname(path.resolve(status));
+  const listed = readAgentList(path.join(status, `${ticket}-agents.txt`));
+  const logsRead = await readLogs(logs);
+  const result = countTokens(logsRead, ticket, listed);
   if (result.total.calls === 0) throw new Error(`no agent use found: ticket ${ticket} in ${logs}`);
   const out = path.join(status, `${ticket}-tokens.json`);
-  const existing = fs.lstatSync(out, { throwIfNoEntry: false });
-  if (existing && !existing.isFile()) throw new Error(`not a plain file: ${out}`);
-  fs.writeFileSync(out, `${JSON.stringify({ ...result, skippedLines: skipped }, null, 2)}\n`);
+  writePlain(out, `${JSON.stringify({ ...result, skippedLines: logsRead.skipped }, null, 2)}\n`);
   const rows = result.agents.map((a) => line(`${a.agentId}  ${a.agentType}  ${a.model}`, a));
-  return [...rows, line("total", result.total), `skipped lines: ${skipped}`, `saved: ${out}`].join("\n");
+  return [
+    ...rows,
+    line("total", result.total),
+    `agents: ${result.agentsFromList} from the list, ${result.agentsFromBranchOnly} from the branch only`,
+    ...result.notes.map((n) => `note: ${n}`),
+    `skipped lines: ${logsRead.skipped}`,
+    `saved: ${out}`,
+  ].join("\n");
 }
 
-function main(args) {
+async function main(args) {
   const value = (flag) => {
     const at = args.indexOf(flag);
     if (at === -1 || !args[at + 1]) throw new Error(`${flag} needs a value`);
     return args[at + 1];
   };
-  console.log(run({ ticket: value("--ticket"), logs: value("--logs"), status: value("--status") }));
+  console.log(await run({ ticket: value("--ticket"), status: value("--status") }));
 }
 
 const real = (p) => {
@@ -157,10 +221,8 @@ const real = (p) => {
   }
 };
 if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
-  try {
-    main(process.argv.slice(2));
-  } catch (error) {
+  main(process.argv.slice(2)).catch((error) => {
     process.stderr.write(`token-count: ${error.message}\n`);
     process.exitCode = 2;
-  }
+  });
 }
