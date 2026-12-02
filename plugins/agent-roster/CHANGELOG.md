@@ -2,6 +2,20 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.26.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.26.0 to get the scripts, and merge its setup PR. It copies `merge-check.mjs`, `cleanup-check.mjs` and their self-check `check-merge-scripts.mjs` into `scripts/`, and refreshes `docs/agents/coordinator-prompt.md`.
+3. Start a new coordinator chat from the new prompt, so it runs the scripts at each merge.
+
+**Changes:**
+
+- **Merge and cleanup check scripts** (#79, #60). `scripts/merge-check.mjs` runs the checks of "Merging" steps 1 to 3 (merge style and policy from `origin/main` only, PR open, mergeable and at the approved sha, the worktree at that sha, 0 commits behind `origin/main`, merge commits clean (two parents, the second on `origin/main`, an empty remerge diff) or reviewed, a `## Review` record, CI passed on the head) and prints the `gh pr merge ... --match-head-commit <sha>` command, with what is still manual: exit 0 is not permission to merge. `scripts/cleanup-check.mjs` runs C1 to C6 of "Cleanup after a merge" and prints D1 to D5, filled in, in order; `--resume D<n>` resumes a stopped cleanup. C4 lets through only the caches `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache`. Both print one line per check, exit nonzero on any failure, and are read-only apart from `git fetch`: they never merge, push, switch, delete or remove a worktree, and no command they print has `--force`, `-D`, `-f` or `--admin`. The coordinator runs the printed commands itself, so every permission rule and hook still sees them.
+- **The coordinator prompt calls the scripts.** "Merging" and "Cleanup after a merge" run them, then list the commands the coordinator runs itself. Every stop rule stays.
+- **Self-check.** `check-merge-scripts.mjs` builds a throwaway bare origin and clone in a temp folder, with a fake `gh`, and checks both scripts table-driven, one behaviour per case, including that the printed D commands leave no branch and no worktree and that no run changes a branch, worktree or file. `validate-plugins.py` runs it and checks the repo's links to the three scripts.
+
 ## 1.25.0
 
 **Upgrade steps:**

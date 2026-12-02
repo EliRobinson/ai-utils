@@ -198,6 +198,7 @@ Then it installs:
 - `scripts/check-agent-hooks.mjs`, a self-check it runs after install;
 - the hook wiring, merged into `.claude/settings.json`;
 - `scripts/status-note.mjs`, which checks a handoff note, and `scripts/token-count.mjs`, which counts a ticket's agent token use, each with its self-check;
+- `scripts/merge-check.mjs` and `scripts/cleanup-check.mjs`, which run the coordinator's merge and cleanup checks read-only and print the commands it then runs itself, with their self-check `scripts/check-merge-scripts.mjs`;
 - the ownership registry, outside the repo, and the status folder next to it (see "Handoff notes and counts").
 
 It writes the merge policy you pick into `docs/agents/git-workflow.md` and `AGENTS.md` (see "The merge policy" below).
