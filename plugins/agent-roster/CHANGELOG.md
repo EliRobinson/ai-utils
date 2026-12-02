@@ -2,6 +2,22 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.25.0
+
+**Upgrade steps:**
+
+1. Update both plugins together. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils` and `claude plugin update asks-board@ai-utils` (2.0.0), then restart Claude Code. Do the board steps in asks-board 2.0.0's CHANGELOG too: republish the page, stop the Board Router's watch and retire or reuse the router chat.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.25.0, and merge its setup PR. It refreshes `AGENTS.md`, `docs/agents/coordinator-prompt.md` and `docs/agents/multi-agent.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool".
+3. Start a new coordinator chat from the new prompt. The old prompt tells it to set a `sessionId` on its route and check a ping, which no longer exist.
+4. If your repo keeps hash-pinned verbatim copies of these files (the docs templates), refresh the copies and their hash list in a later change of its own.
+
+**Changes:**
+
+- **No Board Router** (#77). A coordinator checks the Asks board only when it starts and each time the owner messages it, as the `asks-board` skill's "Check in" section says. No chat watches the board, and nothing pings a chat. To wake a closed chat, the owner opens it and says "check board". `route-work` rule 2, both coordinator prompts, the `AGENTS.md` guardrail template, both multi-agent docs, the setup skill and the README say so in place of the Board Router lines.
+- **The coordinator prompt's start step is shorter.** It reads the board and acts on waiting answers; it no longer checks a route, sets a `sessionId` or tests a ping. Start step 2 runs a short board test (a test ask; the owner presses A and messages the chat) right after a new board is set up.
+- **Setup writes no route.** It checks that no other chat's asks use the project slug instead of reading the `routes` row, and it no longer says "Do not message the Board Router".
+- **The validator checks the new rule.** Its `RuleHome` for the board now points at the `asks-board` skill's "Check in" section, and every pointer, the repo's own copies included, must say how to wake a closed chat (`opens it and says "check board"`). A new check, `check_board_router_retired`, fails when a doc brings back the Board Router, pings, sweeps or `chatWaiting`. The tests are table-driven, one behaviour per test.
+
 ## 1.24.0
 
 **Upgrade steps:**
