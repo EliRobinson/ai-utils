@@ -2,6 +2,24 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.22.0
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo set up before 1.22.0, and merge its setup PR. It copies two new files into `scripts/`, `review-level.mjs` and `check-review-level.mjs`, and refreshes `scripts/review-gate-hook.mjs`, `scripts/check-agent-hooks.mjs`, `docs/agents/review-gate.md`, `docs/agents/issue-tracker.md`, `docs/agents/coordinator-prompt.md` and the reviewers bullet in `AGENTS.md`. The new hook refuses every PR operation when `review-level.mjs` is not next to it. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool", since `pr-finisher` and `ticket-writer` changed.
+3. Add a `Level:` line and a `Fix check:` line to the `## Review` record of each open PR, and mark reviewers the level skips `not needed`, before it can leave draft or merge. Get the level with `node scripts/review-level.mjs --explain <head sha>` after a `git fetch origin`. The old `Rounds:` line is no longer read.
+4. Start a new coordinator chat from the new prompt, so it checks the level and the fix check before a merge.
+5. If your repo keeps hash-pinned verbatim copies of these files, refresh the copies and their hash list in a later change of its own.
+
+**Changes:**
+
+- **A script picks each PR's review level** (#71). `review-level.mjs` reads `git diff --numstat --no-renames origin/main...<head>` and prints `Small`, `Normal` or `Risky`. Small is only docs or tests, fewer than 50 changed lines, and no listed path: one fresh Thermonuclear reviewer on Sonnet. Normal is Thermonuclear on Opus, plus the copy critic for user-facing text and the design and accessibility critics for UI. Risky adds the security and correctness critics on Opus. Agent rules (`plugins/*/agents/`, `plugins/*/skills/`, `plugins/*/coordinator/`, `docs/agents/`, `AGENTS.md`, `CLAUDE.md`) make a PR at least Normal. Sensitive paths (hook scripts, the review gate and its hook, the level script, `.claude/`, `.github/`, settings, auth, secrets, dependencies and plugin manifests, CI) make it Risky. When unsure (an empty diff, a binary file, a line it cannot read, a code change that may only touch comments) it picks the higher level. `--explain` prints the reviewers the level needs and why. `check-review-level.mjs` is its self-check.
+- **One round, then a fix check.** Round 1 runs the level's reviewers. After the fixes, a different agent checks only the fixes, on Sonnet for Small and Normal and on Opus for Risky. It replaces round 2. A second fix check needs the owner's yes in chat. A conflicted catch-up merge after round 1 gets the fix check on its remerge diff, on Opus. An open blocker still goes to the owner, and a security finding is never declined: it is fixed or goes to the owner.
+- **The `## Review` record names the level and the fix check.** It has a `Level:` line, a `Fix check: <who>, <model>, <what it found>` line (or `not needed: <why>` when nothing was fixed), and one row per reviewer, with `not needed` for those the level skips. The review gate hook runs `review-level.mjs` on the PR head and refuses a record whose level differs, a `not needed` row for a reviewer the level needs, a needed reviewer on a weaker model than the level names, a missing fix check after a fix, a second fix check without an `Owner allowed fix check 2:` line, and a declined security finding.
+- `pr-finisher` runs the level's reviewers, has a different agent run the fix check, and writes the level into the record. The gate doc, the coordinator prompt, `route-work`, the setup skill, the README and the guardrails bullet say the same. The standing yes to file open non-blocker findings now applies after the fix check.
+- **The validator checks the rule.** `validate-plugins.py` fails when the gate doc, `pr-finisher`, the guardrails or the setup skill drop the level rule, when the script or its self-check is missing, and when a doc brings back the two-round rule.
+
 ## 1.21.0
 
 **Upgrade steps:**
