@@ -52,7 +52,6 @@ export const AGENTS = {
 const REVIEWERS = Object.keys(AGENTS);
 const MODELS = ["Opus", "Sonnet", "Haiku"];
 const MODEL_LIST = `${MODELS.slice(0, -1).join(", ")} or ${MODELS.at(-1)}`;
-const ALLOWED_MODEL = new RegExp(`(?:^|[^a-z])(?:${MODELS.join("|")})(?:$|[^a-z])`, "i");
 const KINDS = ["fixed", "declined", "filed"];
 const zeroCounts = () => Object.fromEntries(KINDS.map((k) => [k, 0]));
 
@@ -119,17 +118,19 @@ function parseRecord(body) {
   });
   const levelLines = labelled("level");
   const fixChecks = { lines: labelled("fix check"), allowedUpTo: Math.max(1, ...allowed) };
+  const mergesReviewed = labelled("merges reviewed").some((l) => l !== "");
   const rows = [];
   for (const line of section.slice(header + 2)) {
     if (!line.trim().startsWith("|")) break;
     rows.push(cells(line));
   }
   const problems = [];
-  const findings = new Map(REVIEWERS.map((r) => [r, zeroCounts()]));
+  // Findings per reviewer, and the fix check's own findings under FIX_CHECK.
+  const findings = new Map([...REVIEWERS, FIX_CHECK].map((r) => [r, zeroCounts()]));
   for (const line of section) {
     const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$/.exec(line)?.[1];
     const prefix = item && /^[`*_]*([a-z][a-z /-]*?)[`*_]*[ \t]*:/i.exec(item);
-    const who = prefix && reviewerNamed(prefix[1]);
+    const who = prefix && (key(prefix[1]) === key(FIX_CHECK) ? FIX_CHECK : reviewerNamed(prefix[1]));
     const tag = /\[([^\]]*)\][ \t.]*$/.exec(item)?.[1];
     if (!who) {
       // A finding line whose name is misspelt or retired would otherwise vanish.
@@ -142,48 +143,104 @@ function parseRecord(body) {
     if (kind === null) problems.push(`finding "${item}" does not end with [fixed], [declined: <why>] or [filed <ticket ID>] (one ID per tag)`);
     else findings.get(who)[kind] += 1;
   }
-  return { rows, findings, problems, levelLines, fixChecks };
+  return { rows, findings, problems, levelLines, fixChecks, mergesReviewed };
 }
 
-// The model a cell names (Opus, Sonnet or Haiku), or null.
-const modelIn = (text) => MODELS.find((m) => new RegExp(`(?:^|[^a-z])${m}(?:$|[^a-z])`, "i").test(text)) ?? null;
-// True when `model` is `least` or stronger.
-// MODELS runs from strongest to weakest.
-const strongEnough = (model, least) => MODELS.indexOf(model) <= MODELS.indexOf(least);
+const FIX_CHECK = "Fix check";
 const NOT_NEEDED = "not needed";
+// The models a cell names (Opus, Sonnet or Haiku).
+const modelsIn = (text) => MODELS.filter((m) => new RegExp(`(?:^|[^a-z])${m}(?:$|[^a-z])`, "i").test(text));
+// True when `model` is `least` or stronger. MODELS runs from strongest to weakest.
+const strongEnough = (model, least) => MODELS.indexOf(model) <= MODELS.indexOf(least);
+
+// The problem with the model `who` ran on, if any: exactly one allowed model,
+// never Fable, and at least `least` when the level names one.
+function modelProblem(who, cell, least, level) {
+  if (/fable/i.test(cell)) return `${who} ran on Fable; reviewers run on ${MODEL_LIST}`;
+  const named = modelsIn(cell);
+  if (named.length === 0) return `${who} names no ${MODEL_LIST} model, and is not "not needed"`;
+  if (named.length > 1) return `${who} names more than one model ("${cell}"); name only the one it ran on`;
+  if (least && !strongEnough(named[0], least)) return `${who} ran on ${named[0]}; ${level} needs it on ${least} or stronger`;
+  return null;
+}
 
 // The level problem, if any: one `Level:` line, the script's level for the head.
 function levelProblem(lines, expected) {
   if (lines.length === 0) return `the Review section has no \`Level: ${expected.level}\` line`;
   if (lines.length > 1) return "the Review section has more than one `Level:` line";
   if (key(lines[0]) !== key(expected.level)) {
-    return `the record says Level: ${lines[0]}, but review-level.mjs gives ${expected.level} for the PR head (${expected.reasons.join("; ") || "no reason"})`;
+    return `the record says Level: ${lines[0]}, but review-level.mjs gives ${expected.level} for the PR head (${expected.reasons.join("; ") || "no reason"}). If the base moved, run git fetch origin and review-level.mjs again`;
   }
   return null;
 }
 
-// The fix check problems: one `Fix check: <who>, <model>, <what it found>`
-// line (or `Fix check: not needed: <why>` when nothing was fixed), more only
-// with an `Owner allowed fix check N:` line, each on a strong enough model.
-function fixCheckProblems({ lines, allowedUpTo }, expected, anyFixed) {
+// The fix check problems. Each `Fix check: <agent>, <model>, <N> findings`
+// line names the agent review-level.mjs names (security-critic when a
+// security critic finding was fixed), on its model or stronger (Opus when
+// the record names a merge that is not clean), and N sums to the fix check's
+// finding lines. `Fix check: not needed: <why>` only when nothing was fixed.
+// A second line needs an `Owner allowed fix check N:` line.
+function fixCheckProblems(record, expected) {
+  const { lines, allowedUpTo } = record.fixChecks;
   if (lines.length === 0) return ["the Review section has no `Fix check:` line"];
   if (lines.length > allowedUpTo) {
     return [`the record has ${lines.length} fix checks; a second one needs an "Owner allowed fix check ${lines.length}: <when and where>" line`];
   }
+  const securityFixed = record.findings.get("Security critic").fixed > 0;
+  const agent = securityFixed ? "security-critic" : expected.fixCheck.agent;
+  const least = record.mergesReviewed ? "Opus" : expected.fixCheck.model;
+  const anyFixed = REVIEWERS.some((r) => record.findings.get(r).fixed > 0);
+  const own = record.findings.get(FIX_CHECK);
   const problems = [];
+  let counted = 0;
   for (const line of lines) {
     if (/^not needed:\s*\S/i.test(line)) {
       if (anyFixed) problems.push("Fix check says not needed, but a finding was fixed; a different agent must check the fixes");
       continue;
     }
-    const [who = "", model = "", ...found] = line.split(",").map((part) => part.trim());
-    const named = modelIn(model);
-    if (!who || found.join(",").trim() === "" || /fable/i.test(model) || named === null) {
-      problems.push(`Fix check "${line}" is not like "<who>, <model>, <what it found>" on ${MODEL_LIST}, or "not needed: <why>"`);
-    } else if (!strongEnough(named, expected.fixCheck)) {
-      problems.push(`Fix check ran on ${named}; at ${expected.level} it runs on ${expected.fixCheck} or stronger`);
+    const [who = "", model = "", found = "", ...rest] = line.split(",").map((part) => part.trim());
+    const count = /^(\d+) findings?$/i.exec(found)?.[1];
+    if (!who || count === undefined || rest.length) {
+      problems.push(`Fix check "${line}" is not like "<agent>, <model>, <N> findings", or "not needed: <why>"`);
+      continue;
+    }
+    counted += Number(count);
+    if (reviewerNamed(who) !== reviewerNamed(agent)) {
+      problems.push(`Fix check ran by ${who}; ${securityFixed ? "a security critic finding was fixed, so" : `at ${expected.level}`} it is ${agent}`);
+    }
+    const issue = modelProblem(FIX_CHECK, model, least, record.mergesReviewed ? "a merge that is not clean" : expected.level);
+    if (issue) problems.push(issue);
+  }
+  const listed = KINDS.reduce((sum, k) => sum + own[k], 0);
+  if (counted !== listed) problems.push(`Fix check says ${counted} findings, the list has ${listed} "Fix check:" finding lines`);
+  if (own.declined > 0) problems.push("a fix check finding is declined; fix it or file it, or ask the owner in chat");
+  return problems;
+}
+
+// The problems with one table row of reviewer `who`.
+function rowProblems(who, [model = "", count = "", summary = ""], found, expected) {
+  const least = expected.required[who];
+  if (key(model) === NOT_NEEDED) {
+    const problems = [];
+    if (least) problems.push(`${who} says not needed, but ${expected.level} needs it on ${least} or stronger`);
+    if (count !== "0" || key(summary) !== "none") problems.push(`${who} is not needed, so its row must have Findings 0 and Disposition none`);
+    return problems;
+  }
+  const problems = [modelProblem(who, model, least, expected.level)].filter(Boolean);
+  if (!/^\d+$/.test(count)) return [...problems, `${who}: Findings must be a whole number`];
+  const total = KINDS.reduce((sum, k) => sum + found[k], 0);
+  if (Number(count) !== total) problems.push(`${who}: table says ${count} findings, the list has ${total}`);
+  const claimed = zeroCounts();
+  const text = summary.toLowerCase().trim();
+  const summaryPart = new RegExp(`^(\\d+)\\s+(${KINDS.join("|")})$`);
+  if (text !== "none") {
+    for (const part of text.split(",")) {
+      const m = summaryPart.exec(part.trim());
+      if (!m) return [...problems, `${who}: Disposition "${summary}" is not like "2 fixed, 1 declined" or "none"`];
+      claimed[m[2]] += Number(m[1]);
     }
   }
+  if (KINDS.some((k) => claimed[k] !== found[k])) problems.push(`${who}: Disposition "${summary}" does not match its finding lines`);
   return problems;
 }
 
@@ -200,16 +257,18 @@ export function recordProblems(body, expect) {
   } catch (error) {
     return [...problems, error.message];
   }
+  // A reviewer the script needs that the gate does not know would never be checked.
+  for (const who of Object.keys(expected.required)) {
+    if (!REVIEWERS.includes(who)) problems.push(`review-level.mjs needs "${who}", which is not a reviewer the gate knows; update the gate`);
+  }
   const levelIssue = levelProblem(record.levelLines, expected);
   if (levelIssue) problems.push(levelIssue);
-  const anyFixed = [...findings.values()].some((f) => f.fixed > 0);
-  problems.push(...fixCheckProblems(record.fixChecks, expected, anyFixed));
+  problems.push(...fixCheckProblems(record, expected));
   if (findings.get("Security critic").declined > 0) {
     problems.push("a Security critic finding is declined; fix it, or ask the owner in chat and record their choice");
   }
   const seen = new Set();
-  const summaryPart = new RegExp(`^(\\d+)\\s+(${KINDS.join("|")})$`);
-  for (const [name = "", model = "", count = "", summary = ""] of rows) {
+  for (const [name = "", ...rest] of rows) {
     const who = reviewerNamed(name);
     if (!who) {
       problems.push(`table row "${name}" is not one of: ${REVIEWERS.join(", ")}`);
@@ -217,37 +276,7 @@ export function recordProblems(body, expect) {
     }
     if (seen.has(who)) problems.push(`${who} has more than one row`);
     seen.add(who);
-    const least = expected.required[who];
-    if (key(model) === NOT_NEEDED) {
-      if (least) problems.push(`${who} says not needed, but ${expected.level} needs it on ${least} or stronger`);
-      if (count !== "0" || key(summary) !== "none") problems.push(`${who} is not needed, so its row has Findings 0 and Disposition none`);
-      continue;
-    }
-    if (/fable/i.test(model)) problems.push(`${who} ran on Fable; reviewers run on ${MODEL_LIST}`);
-    else if (!ALLOWED_MODEL.test(model)) problems.push(`${who} names no ${MODEL_LIST} model, and is not "not needed"`);
-    else if (least && !strongEnough(modelIn(model), least)) problems.push(`${who} ran on ${modelIn(model)}; ${expected.level} needs it on ${least} or stronger`);
-    if (!/^\d+$/.test(count)) {
-      problems.push(`${who}: Findings must be a whole number`);
-      continue;
-    }
-    const found = findings.get(who);
-    const total = KINDS.reduce((sum, k) => sum + found[k], 0);
-    if (Number(count) !== total) problems.push(`${who}: table says ${count} findings, the list has ${total}`);
-    const claimed = zeroCounts();
-    const text = summary.toLowerCase().trim();
-    if (text !== "none") {
-      for (const part of text.split(",")) {
-        const m = summaryPart.exec(part.trim());
-        if (!m) {
-          problems.push(`${who}: Disposition "${summary}" is not like "2 fixed, 1 declined" or "none"`);
-          break;
-        }
-        claimed[m[2]] += Number(m[1]);
-      }
-    }
-    if (KINDS.some((k) => claimed[k] !== found[k])) {
-      problems.push(`${who}: Disposition "${summary}" does not match its finding lines`);
-    }
+    problems.push(...rowProblems(who, rest, findings.get(who), expected));
   }
   for (const who of REVIEWERS) if (!seen.has(who)) problems.push(`${who} has no row in the table`);
   return problems;
@@ -263,9 +292,9 @@ function refusal(what, problems, next = "Run them on the branch before you open 
     "",
     ...problems.map((p) => `- ${p}`),
     "",
-    "Get the level with `node scripts/review-level.mjs --explain`, and run the reviewers it needs",
-    `from .claude/agents/ on ${MODEL_LIST}, never Fable. Fix, decline or file every finding,`,
-    "have a different agent run the fix check, and write the record.",
+    "Run `node scripts/review-level.mjs --explain`, and run the reviewers it needs from",
+    `.claude/agents/ on ${MODEL_LIST}, never Fable. Fix, decline or file every finding, have`,
+    "the agent it names run the fix check, and write the record.",
     `${next} Format: docs/agents/review-gate.md.`,
   ].join("\n");
 }
@@ -1078,46 +1107,67 @@ function isAnotherRepo(repo, cwd) {
   return own !== null && named !== null && named !== own;
 }
 
-// One `gh pr view` read of the PR: its body, or its head sha and base branch.
-function viewPr(selector, repo, cwd, host, field) {
+// One `gh pr view` read of an open PR: { body, files, headRefOid, baseRefOid }.
+function viewPr(selector, repo, cwd, host) {
   if (selector?.dynamic) throw new Error("the PR is chosen at run time, so the gate cannot read it");
   if (repo?.dynamic) throw new Error("the repo is chosen at run time, so the gate cannot read the PR");
   if (host === null) throw new Error("GH_HOST is set at run time, so the gate cannot read the PR");
-  const query = field === "body" ? ["body", ".body"] : ["headRefOid,baseRefName", '.headRefOid + " " + .baseRefName'];
-  const args = ["pr", "view", ...(selector ? [selector.text] : []), "--json", query[0], "-q", query[1]];
+  const args = ["pr", "view", ...(selector ? [selector.text] : []), "--json", "body,files,headRefOid,baseRefOid"];
   if (repo) args.push("-R", repo.text);
   const env = host === undefined ? process.env : { ...process.env, GH_HOST: host };
+  let out;
   try {
-    return execFileSync("gh", args, { cwd, env, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
+    out = execFileSync("gh", args, { cwd, env, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
   } catch (error) {
     throw new Error(`\`gh ${args.join(" ")}\` failed: ${String(error.stderr ?? error.message).trim()}`);
+  }
+  try {
+    return JSON.parse(out);
+  } catch {
+    throw new Error(`\`gh ${args.join(" ")}\` did not print JSON`);
   }
 }
 
 // A branch name the gate can pass to git as origin/<name>.
 const BRANCH_NAME = /^(?!-)(?!.*\.\.)[\w./-]+$/;
-
-// review-level.mjs's result for an open PR's head, read in cwd. Throws.
-function openPrLevel(op, cwd, levels) {
-  const [sha = "", baseRef = ""] = viewPr(op.selector, op.repo, cwd, op.host, "head").trim().split(" ");
-  if (!/^[0-9a-f]{7,64}$/i.test(sha) || !BRANCH_NAME.test(baseRef)) {
-    throw new Error(`cannot read the PR's head sha and base branch (got "${sha} ${baseRef}")`);
+const SHA = /^[0-9a-f]{40,64}$/i;
+// origin/<value> for a plain branch name. Throws, naming `what`, for anything else.
+function originRef(what, value) {
+  if (typeof value !== "string" || !BRANCH_NAME.test(value)) {
+    throw new Error(`the gate cannot read ${what}${typeof value === "string" ? ` ${value}` : ""}; give a plain branch name`);
   }
-  return levels.headLevel(cwd, sha, `origin/${baseRef}`);
+  return `origin/${value}`;
+}
+
+// review-level.mjs's result for an open PR, read in cwd. Throws. It diffs
+// GitHub's head and base shas (fetch first), not a local ref someone could
+// move, and adds GitHub's own file list, so the higher level wins.
+function openPrLevel(pr, cwd, levels) {
+  if (!SHA.test(pr?.headRefOid ?? "") || !SHA.test(pr?.baseRefOid ?? "") || !Array.isArray(pr?.files)) {
+    throw new Error("cannot read the PR's head and base shas and its file list from gh");
+  }
+  const { entries, bumps } = levels.diffAt(cwd, pr.headRefOid, pr.baseRefOid);
+  const byPath = new Map();
+  const listed = pr.files.map((f) => ({ path: String(f?.path ?? ""),
+    lines: Number.isInteger(f?.additions) && Number.isInteger(f?.deletions) ? f.additions + f.deletions : null }));
+  for (const entry of [...entries, ...listed]) {
+    const seen = byPath.get(entry.path ?? entry.unreadable);
+    // The same file twice counts once, with the larger count; unknown lines win.
+    const lines = seen === undefined ? entry.lines : seen.lines === null || entry.lines === null ? null : Math.max(seen.lines, entry.lines);
+    byPath.set(entry.path ?? entry.unreadable, { ...entry, lines });
+  }
+  return levels.levelOf([...byPath.values()], bumps);
 }
 
 // review-level.mjs's result for the branch a `gh pr create` opens. Throws.
-// It reads HEAD in dir, or origin/<name> for --head <name>.
+// It reads HEAD in dir, or origin/<name> for --head <name>, against
+// origin/<name> for --base <name> or origin's default branch.
 function createLevel(pr, dir, levels) {
   if (dir === null) throw new Error("the gate cannot tell which folder this runs in, so it cannot read the branch's level");
-  const named = (flag, value) => {
-    if (value === undefined) return null;
-    if (value.dynamic || !BRANCH_NAME.test(value.text)) throw new Error(`the gate cannot read ${flag} ${value.text}; write a plain branch name`);
-    return `origin/${value.text}`;
-  };
-  const head = named("--head", pr.get("-H", "--head")) ?? "HEAD";
-  const baseRef = named("--base", pr.get("-B", "--base")) ?? "origin/main";
-  return levels.headLevel(dir, head, baseRef);
+  const flagRef = (flag, value) => (value === undefined ? null : originRef(flag, value.dynamic ? undefined : value.text));
+  const head = flagRef("--head", pr.get("-H", "--head")) ?? "HEAD";
+  const base = flagRef("--base", pr.get("-B", "--base")) ?? levels.defaultBase(dir);
+  return levels.headLevel(dir, head, base);
 }
 
 // The body of a `gh pr create`: { body } or { problem }.
@@ -1152,8 +1202,8 @@ function problemFor(op, dir, cwd, levels) {
     return found.length ? refusal(OPENING_PR, found) : null;
   }
   try {
-    const body = viewPr(op.selector, op.repo, where, op.host, "body");
-    const found = recordProblems(body, () => openPrLevel(op, where, levels));
+    const pr = viewPr(op.selector, op.repo, where, op.host);
+    const found = recordProblems(typeof pr?.body === "string" ? pr.body : "", () => openPrLevel(pr, where, levels));
     return found.length ? refusal(op.what, found, FINISH_OPEN_PR) : null;
   } catch (error) {
     return refusal(op.what, [error.message], FINISH_OPEN_PR);
@@ -1224,14 +1274,10 @@ export function bashCheck(command, cwd, shell, levels) {
 }
 
 // The level of the branch an MCP tool opens a PR from: origin/<head>
-// against origin/<base>, read in cwd. Throws.
+// against origin/<base> or origin's default branch, read in cwd. Throws.
 function mcpLevel(input, cwd, levels) {
-  const ref = (name, fallback) => {
-    const value = input?.[name] ?? fallback;
-    if (typeof value !== "string" || !BRANCH_NAME.test(value)) throw new Error(`the gate cannot read the PR's ${name} branch; give a plain branch name`);
-    return `origin/${value}`;
-  };
-  return levels.headLevel(cwd, ref("head"), ref("base", "main"));
+  const base = input?.base === undefined ? levels.defaultBase(cwd) : originRef("the PR's base branch", input.base);
+  return levels.headLevel(cwd, originRef("the PR's head branch", input?.head), base);
 }
 
 // Every reason to refuse an MCP tool call. An empty list allows it.

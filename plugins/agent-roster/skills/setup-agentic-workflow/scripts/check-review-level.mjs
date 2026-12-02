@@ -15,9 +15,10 @@ const diff = (...lines) => lines.join("\n");
 // [behaviour, numstat, what to read from the result, expected]
 const level = (r) => r.level;
 const needs = (who) => (r) => r.required[who] ?? "not needed";
+const fixCheck = (r) => `${r.fixCheck.agent} on ${r.fixCheck.model}`;
 const CASES = [
   // Each level.
-  ["a small docs change is Small", diff(stat("README.md", 10, 2)), level, "Small"],
+  ["a small docs change is Small", diff(stat("docs/guide.md", 10, 2)), level, "Small"],
   ["a small test change is Small", diff(stat("src/tests/test_parse.py", 20, 5)), level, "Small"],
   ["a code change is Normal", diff(stat("src/parse.py", 3, 1)), level, "Normal"],
   ["a sensitive path is Risky", diff(stat(".github/workflows/ci.yml")), level, "Risky"],
@@ -25,13 +26,16 @@ const CASES = [
   ["49 changed lines of docs stay Small", diff(stat("docs/a.md", 40, 9)), level, "Small"],
   ["50 changed lines of docs are Normal", diff(stat("docs/a.md", 40, 10)), level, "Normal"],
   ["lines count across files", diff(stat("docs/a.md", 25), stat("docs/b.md", 25)), level, "Normal"],
-  // Test paths.
-  ...["tests/x.py", "pkg/__tests__/x.js", "spec/x.rb", "src/x.test.ts", "src/x.spec.tsx", "x_test.go", "test_x.py"]
+  // Test files are named as tests; other files in a test folder are code.
+  ...["src/x.test.ts", "src/x.spec.tsx", "x_test.go", "test_x.py", "spec/x_spec.rb"]
     .map((p) => [`${p} counts as a test`, diff(stat(p)), level, "Small"]),
-  // Agent rules make a PR at least Normal.
-  ...["plugins/p/agents/a.md", "plugins/p/skills/s/SKILL.md", "plugins/p/coordinator/c.md", "docs/agents/x.md",
-    "AGENTS.md", "CLAUDE.md", "sub/AGENTS.md"]
-    .map((p) => [`agent rule ${p} is at least Normal`, diff(stat(p)), level, "Normal"]),
+  ...["tests/conftest.py", "tests/setup.sh", "pkg/__tests__/helpers.js"]
+    .map((p) => [`${p} is not a test`, diff(stat(p)), level, "Normal"]),
+  // Agent rules, READMEs and SECURITY files make a PR at least Normal.
+  ...["plugins/p/agents/a.md", "plugins/p/skills/s/SKILL.md", "plugins/p/coordinator/c.md", "plugins/p/commands/c.md",
+    "plugins/p/output-styles/o.md", "docs/agents/x.md", "AGENTS.md", "CLAUDE.md", "sub/AGENTS.md", "README.md",
+    "plugins/p/README.md", "SECURITY.md"]
+    .map((p) => [`${p} is at least Normal`, diff(stat(p)), level, "Normal"]),
   // Sensitive paths make a PR Risky, each class once.
   ...[
     ["hook script", "scripts/guard-main-checkout-hook.mjs"],
@@ -51,38 +55,41 @@ const CASES = [
     ["plugin manifest that is not a bump", "plugins/p/.claude-plugin/plugin.json"],
     ["CI", ".gitlab-ci.yml"],
     ["container", "Dockerfile"],
+    ["MCP config", ".mcp.json"],
+    ["plugin MCP config", "plugins/p/.mcp.json"],
+    ["dev container", ".devcontainer/devcontainer.json"],
+    ["editor tasks", ".vscode/tasks.json"],
+    ["git attributes", ".gitattributes"],
   ].map(([what, p]) => [`${what} (${p}) is Risky`, diff(stat(p)), level, "Risky"]),
-  ["a sensitive path wins over a small docs diff", diff(stat("README.md"), stat("SECURITY.md"), stat(".github/x.md")), level, "Risky"],
+  ["a deleted sensitive file is Risky", diff(stat("Dockerfile", 0, 12)), level, "Risky"],
+  ["a sensitive path wins over a small docs diff", diff(stat("docs/a.md"), stat(".github/x.md")), level, "Risky"],
   // When unsure, the higher level.
   ["an empty diff is Normal", "", level, "Normal"],
   ["a binary docs file is Normal", diff("-\t-\tdocs/diagram.pdf"), level, "Normal"],
   ["a line it cannot read is Risky", diff("garbage"), level, "Risky"],
   ["NUL-separated numstat is read", `1\t0\tdocs/a.md\0`, level, "Small"],
+  ["a path with a newline in it is Risky", `1\t0\tdocs/a\nb.md\0`, level, "Risky"],
   // Reviewers per level: the spec critic is the main one.
-  ["Small needs the spec critic on Sonnet", diff(stat("README.md")), needs("Spec critic"), "Sonnet"],
-  ["Small needs no Thermonuclear", diff(stat("README.md")), needs("Thermonuclear"), "not needed"],
-  ["Small needs no copy critic", diff(stat("README.md")), needs("Copy critic"), "not needed"],
-  ["Normal needs the spec critic on Opus", diff(stat("src/a.py")), needs("Spec critic"), "Opus"],
-  ["Normal needs no Thermonuclear", diff(stat("src/a.py")), needs("Thermonuclear"), "not needed"],
-  ["Normal with code needs the correctness critic on Opus", diff(stat("src/a.py")), needs("Correctness critic"), "Opus"],
-  ["Normal with tests needs the correctness critic on Opus", diff(stat("tests/a.py", 60)), needs("Correctness critic"), "Opus"],
-  ["Normal with only docs needs no correctness critic", diff(stat("docs/agents/a.md")), needs("Correctness critic"), "not needed"],
-  ["Normal with text needs the copy critic", diff(stat("src/a.py")), needs("Copy critic"), "Sonnet"],
-  ["Normal with only tests needs no copy critic", diff(stat("tests/a.py", 60)), needs("Copy critic"), "not needed"],
-  ["Normal without UI needs no design critic", diff(stat("src/a.py")), needs("Design critic"), "not needed"],
-  ["UI needs the design critic", diff(stat("src/App.tsx")), needs("Design critic"), "Sonnet"],
-  ["UI needs the accessibility critic", diff(stat("web/site.css")), needs("Accessibility critic"), "Sonnet"],
-  ["Normal needs no security critic", diff(stat("src/a.py")), needs("Security critic"), "not needed"],
-  ["Risky needs the security critic on Opus", diff(stat("Dockerfile")), needs("Security critic"), "Opus"],
-  ["Risky needs the correctness critic on Opus", diff(stat("Dockerfile")), needs("Correctness critic"), "Opus"],
-  ["Risky needs the spec critic on Opus", diff(stat("Dockerfile")), needs("Spec critic"), "Opus"],
-  ["Risky needs Thermonuclear on Opus", diff(stat("Dockerfile")), needs("Thermonuclear"), "Opus"],
-  ["Risky with only docs still needs the correctness critic", diff(stat(".github/a.md")), needs("Correctness critic"), "Opus"],
-  ["Risky never needs the DRY critic", diff(stat("Dockerfile")), needs("DRY critic"), "not needed"],
-  // The fix check.
-  ["Small's fix check runs on Sonnet", diff(stat("README.md")), (r) => r.fixCheck, "Sonnet"],
-  ["Normal's fix check runs on Sonnet", diff(stat("src/a.py")), (r) => r.fixCheck, "Sonnet"],
-  ["Risky's fix check runs on Opus", diff(stat("Dockerfile")), (r) => r.fixCheck, "Opus"],
+  ...[
+    ["Small", "docs/a.md", { "Spec critic": "Sonnet" }],
+    ["Normal with code", "src/a.py", { "Spec critic": "Opus", "Correctness critic": "Opus", "Copy critic": "Sonnet" }],
+    ["Normal with an agent rule", "docs/agents/a.md", { "Spec critic": "Opus", "Copy critic": "Sonnet", "Design critic": "Sonnet" }],
+    ["Normal with UI", "web/site.css", { "Spec critic": "Opus", "Correctness critic": "Opus", "Copy critic": "Sonnet",
+      "Design critic": "Sonnet", "Accessibility critic": "Sonnet" }],
+    ["Risky", "Dockerfile", { "Spec critic": "Opus", "Correctness critic": "Opus", "Copy critic": "Sonnet",
+      Thermonuclear: "Opus", "Security critic": "Opus" }],
+    ["Risky with only docs", ".github/a.md", { "Spec critic": "Opus", "Copy critic": "Sonnet", Thermonuclear: "Opus",
+      "Security critic": "Opus", "Correctness critic": "Opus" }],
+  ].map(([what, p, want]) =>
+    [`${what} needs exactly ${Object.keys(want).join(", ")}`, diff(stat(p)),
+      (r) => JSON.stringify(Object.entries(r.required).sort()), JSON.stringify(Object.entries(want).sort())]),
+  ["Normal with only tests needs the spec and correctness critics", diff(stat("tests/test_a.py", 60)),
+    (r) => Object.keys(r.required).sort().join(", "), "Correctness critic, Spec critic"],
+  // The fix check agent and model.
+  ["Small's fix check is the spec critic on Sonnet", diff(stat("docs/a.md")), fixCheck, "spec-critic on Sonnet"],
+  ["a docs-only Normal fix check is the spec critic on Sonnet", diff(stat("docs/agents/a.md")), fixCheck, "spec-critic on Sonnet"],
+  ["a code Normal fix check is the correctness critic on Sonnet", diff(stat("src/a.py")), fixCheck, "correctness-critic on Sonnet"],
+  ["Risky's fix check is the correctness critic on Opus", diff(stat("Dockerfile")), fixCheck, "correctness-critic on Opus"],
 ];
 
 // Version bumps in plugin manifests: [behaviour, path, before, after, version-only].
@@ -95,6 +102,8 @@ const BUMPS = [
     json({ ...MARKET, plugins: [{ ...MARKET.plugins[0], version: "1.1.0" }] }), true],
   ["marketplace metadata version only", ".claude-plugin/marketplace.json", json(MARKET),
     json({ ...MARKET, metadata: { version: "2.1.0" } }), true],
+  ["marketplace top-level version only", ".claude-plugin/marketplace.json", json(MARKET),
+    json({ ...MARKET, version: "3.0.0" }), true],
   ["version and description", "p/.claude-plugin/plugin.json", json(PLUGIN),
     json({ ...PLUGIN, version: "1.1.0", description: "new" }), false],
   ["a dependency's version", "p/.claude-plugin/plugin.json", json(PLUGIN),

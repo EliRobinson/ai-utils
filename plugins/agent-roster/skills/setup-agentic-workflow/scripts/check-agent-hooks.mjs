@@ -14,7 +14,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AGENTS } from "./review-gate-hook.mjs";
+import { AGENTS, recordProblems } from "./review-gate-hook.mjs";
+import { levelOf } from "./review-level.mjs";
 
 const FILES = { guard: "guard-main-checkout-hook.mjs", review: "review-gate-hook.mjs", shell: "agent-hook-shell.mjs",
   level: "review-level.mjs" };
@@ -86,14 +87,22 @@ try {
   fs.copyFileSync(path.join(source, FILES.guard), path.join(tmp, "nogit", FILES.guard));
   fs.copyFileSync(path.join(source, FILES.shell), path.join(tmp, "nogit", FILES.shell));
 
-  // A fake gh that answers `gh pr view <n>` with $FAKE_PR_BODY, or with
-  // $FAKE_PR_BODY_<n> when that is set. Asked for the head, it gives the sha
-  // of $FAKE_PR_HEAD (HEAD by default) where it runs, and base branch main.
+  // A fake gh. `gh pr view <n> --json ...` prints the PR as JSON: body
+  // $FAKE_PR_BODY_<n> when set, else $FAKE_PR_BODY; head the sha of
+  // $FAKE_PR_HEAD (HEAD by default) and base the sha of main, where it runs;
+  // files $FAKE_PR_FILES (a JSON list, empty by default).
   fs.mkdirSync(bin);
   fs.writeFileSync(
     path.join(bin, "gh"),
-    '#!/bin/sh\ncase "$*" in *headRefOid*) printf "%s main" "$(git rev-parse "${FAKE_PR_HEAD:-HEAD}")"; exit ;; esac\n'
-      + 'b=$FAKE_PR_BODY\ncase "$3" in [0-9]*) eval "b=\\${FAKE_PR_BODY_$3:-\\$FAKE_PR_BODY}" ;; esac\nprintf "%s" "$b"\n',
+    `#!/usr/bin/env node
+const { execFileSync } = require("node:child_process");
+const args = process.argv.slice(2);
+const e = process.env;
+const n = /^\\d+$/.test(args[2] ?? "") ? args[2] : "";
+const rev = (ref) => { try { return execFileSync("git", ["rev-parse", ref], { encoding: "utf8" }).trim(); } catch { return ""; } };
+process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.FAKE_PR_BODY || "",
+  headRefOid: rev(e.FAKE_PR_HEAD || "HEAD"), baseRefOid: rev("main"), files: JSON.parse(e.FAKE_PR_FILES || "[]") }));
+`,
     { mode: 0o755 }
   );
 
@@ -103,7 +112,7 @@ try {
     "## Review",
     "",
     "Level: Normal",
-    "Fix check: correctness-critic, Sonnet, 0 findings",
+    "Fix check: spec-critic, Sonnet, 0 findings",
     "",
     "| Reviewer | Model | Findings | Disposition |",
     "| --- | --- | --- | --- |",
@@ -143,7 +152,7 @@ try {
     "Accessibility critic": "Sonnet" };
   // A code change: the spec, correctness and copy critics.
   const CODE = { "Spec critic": "Opus", "Correctness critic": "Opus", "Copy critic": "Sonnet" };
-  const FIXED_BY = "Fix check: correctness-critic, Sonnet, 0 findings";
+  const FIXED_BY = "Fix check: spec-critic, Sonnet, 0 findings";
   fs.writeFileSync(path.join(tree, "good.md"), good);
   fs.writeFileSync(path.join(tree, "fable.md"), fable);
   fs.writeFileSync(path.join(tree, "small.md"), recordAt("Small", SMALL));
@@ -280,59 +289,26 @@ try {
     review("gh pr ready 5", "allow", { FAKE_PR_BODY: newAgentNames }),
     review("gh pr ready 5", "refuse", { FAKE_PR_BODY: unknownFinding }),
     review("gh pr ready 5", "refuse", { FAKE_PR_BODY: countOff }),
-    // The level: the record's Level is review-level.mjs's level for the PR
-    // head ($FAKE_PR_HEAD: the task branch, Normal, unless a case names a branch).
-    // [what, body, head branch or null, what the refusal says (none: allowed)]
+    // The level end to end: the hook runs review-level.mjs on the PR head
+    // ($FAKE_PR_HEAD: the task branch, Normal, unless a case names a branch)
+    // and adds GitHub's file list ($FAKE_PR_FILES). The record rules
+    // themselves are table-tested on recordProblems below.
+    // [what, body, head branch or null, what the refusal says (none: allowed), files]
     ...[
       ["the script's level", good, null],
       ["a lower level", good.replace("Level: Normal", "Level: Small"), null, "but review-level.mjs gives Normal"],
-      ["a higher level", good.replace("Level: Normal", "Level: Risky"), null, "but review-level.mjs gives Normal"],
-      ["no Level line", good.replace("Level: Normal\n", ""), null, "no `Level: Normal` line"],
-      ["two Level lines", good.replace("Level: Normal", "Level: Normal\nLevel: Normal"), null, "more than one `Level:` line"],
-      ["a bold, lowercase level", good.replace("Level: Normal", "**Level:** normal"), null],
-      ["an old record with Rounds and no Level", good.replace("Level: Normal", "Rounds: 1"), null, "no `Level: Normal` line"],
       ["Small on a Small head", recordAt("Small", SMALL), "small"],
-      ["Small on a Normal head", recordAt("Small", SMALL), null, "but review-level.mjs gives Normal"],
-      ["Small with the spec critic on Haiku", recordAt("Small", { "Spec critic": "Haiku" }), "small", "Spec critic ran on Haiku"],
-      ["Small with the spec critic not needed", recordAt("Small", { Thermonuclear: "Sonnet" }), "small", "Spec critic says not needed"],
       ["Risky on a Risky head", recordAt("Risky", RISKY), "risky"],
-      ["Risky without the security critic", recordAt("Risky", { ...RISKY, "Security critic": "not needed" }), "risky", "Security critic says not needed"],
-      ["Risky without the spec critic", recordAt("Risky", { ...RISKY, "Spec critic": "not needed" }), "risky", "Spec critic says not needed"],
-      ["Risky without Thermonuclear", recordAt("Risky", { ...RISKY, Thermonuclear: "not needed" }), "risky", "Thermonuclear says not needed"],
-      ["Risky without the correctness critic", recordAt("Risky", { ...RISKY, "Correctness critic": "not needed" }), "risky", "Correctness critic says not needed"],
-      ["Risky with the correctness critic on Sonnet", recordAt("Risky", { ...RISKY, "Correctness critic": "Sonnet" }), "risky", "Correctness critic ran on Sonnet"],
-      ["Risky with a Sonnet fix check", recordAt("Risky", RISKY, "Fix check: dry-critic, Sonnet, 0 findings"), "risky", "Fix check ran on Sonnet"],
-      ["Risky with an Opus fix check", recordAt("Risky", RISKY, "Fix check: dry-critic, Opus, 0 findings"), "risky"],
-      ["UI with design and accessibility critics", recordAt("Normal", UI), "ui"],
-      ["UI without the design critic", recordAt("Normal", { ...UI, "Design critic": "not needed" }), "ui", "Design critic says not needed"],
-      ["UI without the accessibility critic", recordAt("Normal", { ...UI, "Accessibility critic": "not needed" }), "ui", "Accessibility critic says not needed"],
-      ["text without the copy critic", recordAt("Normal", { ...UI, "Copy critic": "not needed" }), "ui", "Copy critic says not needed"],
-      ["code without the correctness critic", recordAt("Normal", { ...UI, "Correctness critic": "not needed" }), "ui", "Correctness critic says not needed"],
-      // A manifest change that only bumps a version is Normal; any other is Risky.
+      ["UI with its critics", recordAt("Normal", UI), "ui"],
       ["a version bump at Normal", recordAt("Normal", CODE), "bump"],
       ["a version bump called Risky", recordAt("Risky", RISKY), "bump", "but review-level.mjs gives Normal"],
       ["another manifest change at Normal", recordAt("Normal", CODE), "manifest", "but review-level.mjs gives Risky"],
-      // "not needed" only for a reviewer the level skips, with no findings.
-      ["a skipped reviewer not needed", good.replace("| DRY critic | Opus |", "| DRY critic | not needed |"), null],
-      ["Normal with the spec critic on Sonnet", good.replace("| Spec critic | Opus |", "| Spec critic | Sonnet |"), null, "Spec critic ran on Sonnet"],
-      ["Normal with Thermonuclear not needed", good.replace("| Thermonuclear | Opus | 1 | 1 fixed |", "| Thermonuclear | not needed | 0 | none |")
-        .replace("- Thermonuclear: a long function [fixed]\n", ""), null],
-      ["a not needed reviewer with a finding", filedAs("#123").replace("| DRY critic | Opus |", "| DRY critic | not needed |"), null, "its row has Findings 0"],
-      // The fix check: one, by a named agent on a named model, unless nothing was fixed.
-      ["no Fix check line", good.replace(`${FIXED_BY}\n`, ""), null, "no `Fix check:` line"],
-      ["no fix check after a fix", good.replace(FIXED_BY, "Fix check: not needed: nothing was fixed"), null, "a finding was fixed"],
-      ["two fix checks", good.replace(FIXED_BY, `${FIXED_BY}\n${FIXED_BY}`), null, "Owner allowed fix check 2"],
-      ["two fix checks the owner allowed", good.replace(FIXED_BY, `${FIXED_BY}\n${FIXED_BY}\nOwner allowed fix check 2: in chat on 2026-12-01`), null],
-      ["a fix check with no model", good.replace(FIXED_BY, "Fix check: correctness-critic"), null, "is not like"],
-      ["a fix check on Fable", good.replace(FIXED_BY, "Fix check: correctness-critic, Fable, 0 findings"), null, "is not like"],
-      // A security finding is never declined.
-      ["a declined security finding", good.replace("| Security critic | Opus | 0 | none |", "| Security critic | Opus | 1 | 1 declined |")
-        .replace("[fixed]\n", "[fixed]\n- Security critic: token in a log [declined: low risk]\n"), null, "Security critic finding is declined"],
-      ["a fixed security finding", good.replace("| Security critic | Opus | 0 | none |", "| Security critic | Opus | 1 | 1 fixed |")
-        .replace("[fixed]\n", "[fixed]\n- Security critic: token in a log [fixed]\n"), null],
+      ["a file only GitHub lists", good, null, "but review-level.mjs gives Risky",
+        [{ path: ".github/ci.yml", additions: 1, deletions: 0 }]],
       ["a head the gate cannot read", good, HEAD, "cannot read the diff"],
-    ].map(([what, body, head, refusal]) => ({
-      ...review("gh pr ready 5", refusal ? "refuse" : "allow", { FAKE_PR_BODY: body, ...(head && { FAKE_PR_HEAD: head }) }),
+    ].map(([what, body, head, refusal, files]) => ({
+      ...review("gh pr ready 5", refusal ? "refuse" : "allow", { FAKE_PR_BODY: body, ...(head && { FAKE_PR_HEAD: head }),
+        ...(files && { FAKE_PR_FILES: JSON.stringify(files) }) }),
       what,
       says: refusal,
     })),
@@ -885,7 +861,90 @@ try {
     guard(main, `git worktree remove ${wt}`, "refuse"),
   ];
 
+  // The record rules, on recordProblems with review-level.mjs's result for a
+  // known diff. [what, body, diff (numstat text or an expected result), what
+  // the refusal says (none: allowed)]
+  const NORMAL = "";
+  const SMALL_DIFF = "1\t0\tdocs/notes.md";
+  const RISKY_DIFF = "1\t0\t.github/ci.yml";
+  const UI_DIFF = "1\t0\tweb/app.css";
+  const securityFinding = (tag) => good.replace("| Security critic | Opus | 0 | none |", `| Security critic | Opus | 1 | 1 ${tag.split(":")[0]} |`)
+    .replace("[fixed]\n", `[fixed]\n- Security critic: token in a log [${tag}]\n`);
+  const withFixFinding = (count, tag) => good.replace(FIXED_BY, `Fix check: spec-critic, Sonnet, ${count} findings`)
+    .replace("[fixed]\n", `[fixed]\n- Fix check: the fix broke the empty case [${tag}]\n`);
+  const RECORD_CASES = [
+    // Level.
+    ["the script's level", good, NORMAL],
+    ["a lower level", good.replace("Level: Normal", "Level: Small"), NORMAL, "but review-level.mjs gives Normal"],
+    ["a higher level", good.replace("Level: Normal", "Level: Risky"), NORMAL, "but review-level.mjs gives Normal"],
+    ["a level mismatch hints at a fetch", good.replace("Level: Normal", "Level: Small"), NORMAL, "run git fetch origin"],
+    ["no Level line", good.replace("Level: Normal\n", ""), NORMAL, "no `Level: Normal` line"],
+    ["two Level lines", good.replace("Level: Normal", "Level: Normal\nLevel: Normal"), NORMAL, "more than one `Level:` line"],
+    ["a bold, lowercase level", good.replace("Level: Normal", "**Level:** normal"), NORMAL],
+    ["an old record with Rounds and no Level", good.replace("Level: Normal", "Rounds: 1"), NORMAL, "no `Level: Normal` line"],
+    ["Small on a Small diff", recordAt("Small", SMALL), SMALL_DIFF],
+    ["Small on a Normal diff", recordAt("Small", SMALL), NORMAL, "but review-level.mjs gives Normal"],
+    ["Small with the spec critic on Haiku", recordAt("Small", { "Spec critic": "Haiku" }), SMALL_DIFF, "Spec critic ran on Haiku"],
+    ["Small with the spec critic not needed", recordAt("Small", { Thermonuclear: "Sonnet" }), SMALL_DIFF, "Spec critic says not needed"],
+    // Each reviewer a level needs, left out.
+    ["Risky with its full set", recordAt("Risky", RISKY), RISKY_DIFF],
+    ...Object.keys(RISKY).map((who) => [`Risky without ${who}`, recordAt("Risky", { ...RISKY, [who]: "not needed" }), RISKY_DIFF,
+      `${who} says not needed`]),
+    ["UI with its critics", recordAt("Normal", UI), UI_DIFF],
+    ...Object.keys(UI).map((who) => [`UI without ${who}`, recordAt("Normal", { ...UI, [who]: "not needed" }), UI_DIFF,
+      `${who} says not needed`]),
+    // Models.
+    ["Risky with the correctness critic on Sonnet", recordAt("Risky", { ...RISKY, "Correctness critic": "Sonnet" }), RISKY_DIFF,
+      "Correctness critic ran on Sonnet"],
+    ["Normal with the spec critic on Sonnet", good.replace("| Spec critic | Opus |", "| Spec critic | Sonnet |"), NORMAL, "Spec critic ran on Sonnet"],
+    ["a cell naming two models", good.replace("| Spec critic | Opus |", "| Spec critic | Sonnet (Opus timed out) |"), NORMAL,
+      "names more than one model"],
+    // "not needed" only for a reviewer the level skips, with no findings.
+    ["a skipped reviewer not needed", good.replace("| DRY critic | Opus |", "| DRY critic | not needed |"), NORMAL],
+    ["Normal with Thermonuclear not needed", good.replace("| Thermonuclear | Opus | 1 | 1 fixed |", "| Thermonuclear | not needed | 0 | none |")
+      .replace("- Thermonuclear: a long function [fixed]\n", ""), NORMAL],
+    ["a not needed reviewer with a finding", filedAs("#123").replace("| DRY critic | Opus |", "| DRY critic | not needed |"), NORMAL,
+      "its row must have Findings 0"],
+    ["a reviewer the gate does not know", good, { ...levelOf(NORMAL), required: { "Ghost critic": "Opus" } },
+      "not a reviewer the gate knows"],
+    // The fix check: the agent and model the script names, one line, unless nothing was fixed.
+    ["no Fix check line", good.replace(`${FIXED_BY}\n`, ""), NORMAL, "no `Fix check:` line"],
+    ["no fix check after a fix", good.replace(FIXED_BY, "Fix check: not needed: nothing was fixed"), NORMAL, "a finding was fixed"],
+    ["two fix checks", good.replace(FIXED_BY, `${FIXED_BY}\n${FIXED_BY}`), NORMAL, "Owner allowed fix check 2"],
+    ["two fix checks the owner allowed", good.replace(FIXED_BY, `${FIXED_BY}\n${FIXED_BY}\nOwner allowed fix check 2: in chat on 2026-12-01`), NORMAL],
+    ["a fix check with no model", good.replace(FIXED_BY, "Fix check: spec-critic"), NORMAL, "is not like"],
+    ["a fix check on Fable", good.replace(FIXED_BY, "Fix check: spec-critic, Fable, 0 findings"), NORMAL, "ran on Fable"],
+    ["a fix check by another agent", good.replace(FIXED_BY, "Fix check: dry-critic, Sonnet, 0 findings"), NORMAL, "it is spec-critic"],
+    ["a Risky fix check on Sonnet", recordAt("Risky", RISKY, "Fix check: correctness-critic, Sonnet, 0 findings"), RISKY_DIFF,
+      "Fix check ran on Sonnet"],
+    ["a Risky fix check on Opus", recordAt("Risky", RISKY, "Fix check: correctness-critic, Opus, 0 findings"), RISKY_DIFF],
+    ["a Sonnet fix check after a merge that is not clean", good.replace(FIXED_BY, `${FIXED_BY}\nMerges reviewed: abc1234`), NORMAL,
+      "a merge that is not clean needs it on Opus"],
+    ["an Opus fix check after a merge that is not clean",
+      good.replace(FIXED_BY, "Fix check: spec-critic, Opus, 0 findings\nMerges reviewed: abc1234"), NORMAL],
+    // The fix check's own findings: counted, and fixed or filed, never declined.
+    ["a fix check finding that was fixed", withFixFinding(1, "fixed"), NORMAL],
+    ["a fix check finding that was filed", withFixFinding(1, "filed #124"), NORMAL],
+    ["a fix check finding count that is off", withFixFinding(0, "fixed"), NORMAL, "the list has 1"],
+    ["a declined fix check finding", withFixFinding(1, "declined: fine"), NORMAL, "fix check finding is declined"],
+    // Security findings: never declined, and a fixed one is checked by the security critic.
+    ["a declined security finding", securityFinding("declined: low risk").replace(FIXED_BY, "Fix check: security-critic, Sonnet, 0 findings"),
+      NORMAL, "Security critic finding is declined"],
+    ["a fixed security finding checked by the security critic",
+      securityFinding("fixed").replace(FIXED_BY, "Fix check: security-critic, Sonnet, 0 findings"), NORMAL],
+    ["a fixed security finding checked by another agent", securityFinding("fixed"), NORMAL, "it is security-critic"],
+  ];
   let failed = 0;
+  for (const [what, body, diff, says] of RECORD_CASES) {
+    const expected = typeof diff === "string" ? levelOf(diff) : diff;
+    const found = recordProblems(body, () => expected);
+    const got = found.length === 0 ? "allow" : says && found.some((p) => p.includes(says)) ? "refuse" : `refuse without "${says}"`;
+    const want = says ? "refuse" : "allow";
+    if (got !== want) failed += 1;
+    console.log(`${got === want ? "ok  " : "FAIL"} record ${want.padEnd(6)} ${what}`);
+    if (got !== want) console.log(`     problems: ${found.join(" | ")}`);
+  }
+
   for (const c of cases) {
     const payload = c.tool
       ? { tool_name: c.tool, tool_input: c.input, cwd: c.cwd }
@@ -914,7 +973,8 @@ try {
     console.log(`${got === c.expect ? "ok  " : "FAIL"} ${c.hook.padEnd(6)} ${c.expect.padEnd(6)} ${shown}`);
     if (got !== c.expect && run.stderr) console.log(`     stderr: ${run.stderr.trim().split("\n")[0]}`);
   }
-  console.log(failed === 0 ? `\nAll ${cases.length} cases pass.` : `\n${failed} of ${cases.length} cases failed.`);
+  const total = RECORD_CASES.length + cases.length;
+  console.log(failed === 0 ? `\nAll ${total} cases pass.` : `\n${failed} of ${total} cases failed.`);
   process.exitCode = failed === 0 ? 0 : 1;
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
