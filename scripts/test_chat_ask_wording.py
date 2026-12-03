@@ -108,6 +108,66 @@ class ChatAskWording(unittest.TestCase):
                 with self.subTest(case, file=str(vp.rel(path))):
                     self.assertEditReported(path, old.replace("{whose}", whose), new, term.replace("{whose}", whose))
 
+    # (case, text put between the list sentence and the no-new-yes sentence, a second copy of both added at
+    # the end; {list} and {yes} stand for the two sentences)
+    BETWEEN_LIST_AND_NO_NEW_YES = [
+        ("a new sentence", "A push to main needs a new yes. ", ""),
+        ("a new paragraph", "\n\nAnother paragraph.\n\n", ""),
+        ("a new list item", "\n- Another item.\n", ""),
+        ("a second copy with text between them", "", "\n\n{list} Other text. {yes}\n"),
+    ]
+
+    def run_check(self, path, edited):
+        with mock.patch.multiple(vp, problems=[], read_or_fail=lambda _: edited, rule_docs=lambda: []):
+            vp.check_chat_asks({path: vp.CHAT_ASK_RULE_TERMS[path]})
+            return list(vp.problems)
+
+    def board_problems(self, path, between, second_copy=""):
+        text = path.read_text(encoding="utf-8")
+        board_list = vp.ASKS_BOARD_LIST.replace('{whose}', dict(self.BOARD_FILES)[path])
+        edited = text.replace(f"{board_list} An agent's", f"{board_list} {between}An agent's")
+        edited += second_copy.replace("{list}", board_list).replace("{yes}", vp.ASKS_BOARD_NO_NEW_YES)
+        self.assertEqual(edited != text, bool(between or second_copy))
+        return self.run_check(path, edited)
+
+    def test_text_between_the_list_and_the_no_new_yes_sentence_fails(self):
+        for path, _ in self.BOARD_FILES:
+            board_list = vp.ASKS_BOARD_LIST.replace("{whose}", dict(self.BOARD_FILES)[path])
+            for case, between, second_copy in self.BETWEEN_LIST_AND_NO_NEW_YES:
+                with self.subTest(case, file=str(vp.rel(path))):
+                    self.assertEqual(self.board_problems(path, between, second_copy), [
+                        f"{vp.rel(path)}: the sentence {vp.ASKS_BOARD_NO_NEW_YES!r} must come right after "
+                        f"{board_list!r}, in the same paragraph, with no text between them"])
+
+    # (case, text between the list and the no-new-yes sentence): both pass
+    RIGHT_AFTER_THE_LIST = [("a single space", ""), ("a plain line break", "\n")]
+
+    def test_the_no_new_yes_sentence_right_after_the_list_passes(self):
+        for path, _ in self.BOARD_FILES:
+            for case, joiner in self.RIGHT_AFTER_THE_LIST:
+                with self.subTest(case, file=str(vp.rel(path))):
+                    self.assertEqual(self.board_problems_joined(path, joiner), [])
+
+    def board_problems_joined(self, path, joiner):
+        board_list = vp.ASKS_BOARD_LIST.replace("{whose}", dict(self.BOARD_FILES)[path])
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(f"{board_list} An agent's", text)
+        edited = text.replace(f"{board_list} An agent's", f"{board_list}{joiner or ' '}An agent's")
+        self.assertIn(f"{board_list}{joiner or ' '}An agent's", edited)
+        return self.run_check(path, edited)
+
+    def test_a_missing_no_new_yes_sentence_reports_only_the_term(self):
+        for path, _ in self.BOARD_FILES:
+            with self.subTest(file=str(vp.rel(path))):
+                self.assertEqual(self.dropped_sentence_problems(path), [
+                    f"{vp.rel(path)}: must contain {vp.ASKS_BOARD_NO_NEW_YES!r} (any case), "
+                    "part of the rule for asks a board click cannot resolve"])
+
+    def dropped_sentence_problems(self, path):
+        edited = swap("An agent's normal work branch, worktree or push needs no new yes", "",
+                      path.read_text(encoding="utf-8"))
+        return self.run_check(path, edited)
+
     def test_the_home_is_the_only_full_list_file(self):
         # Pinned on purpose (#83): the pointers to it are tested in test_rule_homes.py.
         self.assertEqual(self.FULL_LIST_FILES, [vp.ROUTE_WORK])

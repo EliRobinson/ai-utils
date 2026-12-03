@@ -1003,10 +1003,30 @@ OLD_BOARD_RULE_MESSAGE = "puts every ask on the Asks board; asks a board click c
 MERGE_ON_BOARD_MESSAGE = "puts a merge ask on the Asks board; merge asks go in the coordinator chat"
 
 
+def check_board_list_then_no_new_yes(path: Path, path_terms: list[str]) -> None:
+    """In a file that keeps the short list and the "needs no new yes" sentence, one block holds the
+    sentence right after the list, so nothing can be put between them. A term check reports a
+    missing list or sentence first; this reports only text between them."""
+    list_terms = [term for term in path_terms if term.startswith(ASKS_BOARD_LIST[:ASKS_BOARD_LIST.index(":")])]
+    text = read_or_fail(path) if ASKS_BOARD_NO_NEW_YES in path_terms and list_terms else None
+    if text is None or not all(term.lower() in text.lower() for term in (*list_terms, ASKS_BOARD_NO_NEW_YES)):
+        return
+    joined = [" ".join(block.split()).lower() for block in blocks(text)]
+    for list_term in list_terms:
+        right_after = f"{list_term} {ASKS_BOARD_NO_NEW_YES}".lower()
+        # every block that holds the list, not only one of them
+        if any(list_term.lower() in block and right_after not in block for block in joined):
+            fail(f"{rel(path)}: the sentence {ASKS_BOARD_NO_NEW_YES!r} must come right after {list_term!r}, "
+                 "in the same paragraph, with no text between them")
+
+
 def check_chat_asks(terms: dict[Path, list[str]] | None = None) -> None:
     """The rule's words stay in each file (`terms`, the table by default), and no doc
     brings back a retired wording: every ask on the board (#33) or a merge row (#24)."""
-    check_terms(CHAT_ASK_RULE_TERMS if terms is None else terms, "rule for asks a board click cannot resolve")
+    terms = CHAT_ASK_RULE_TERMS if terms is None else terms
+    check_terms(terms, "rule for asks a board click cannot resolve")
+    for path, path_terms in terms.items():
+        check_board_list_then_no_new_yes(path, path_terms)
     fail_in_rule_docs(OLD_BOARD_RULE, OLD_BOARD_RULE_MESSAGE)
     fail_in_rule_docs(MERGE_ON_BOARD, MERGE_ON_BOARD_MESSAGE)
 
@@ -1302,12 +1322,10 @@ def blocks(text: str) -> list[str]:
     return found
 
 
-def pointer_block(text: str, pointer: Pointer, link: str, section: str | None) -> str | None:
-    """The paragraph or list item of `text` that holds `pointer`'s phrase and `link`, keeping the
-    most of its terms and `section`; None when no block holds both."""
-    held = [block for block in blocks(text) if pointer.phrase in block.lower() and link in block]
-    return max(held, key=lambda block: (sum(term in block.lower() for term in pointer.terms),
-                                        bool(section) and section in block), default=None)
+def pointer_blocks(text: str, pointer: Pointer, link: str) -> list[str]:
+    """Every paragraph or list item of `text` that holds `pointer`'s phrase and `link`: each is a
+    copy of the pointer, and must keep the terms."""
+    return [block for block in blocks(text) if pointer.phrase in block.lower() and link in block]
 
 
 def check_rule_homes() -> None:
@@ -1328,14 +1346,16 @@ def check_rule_homes() -> None:
             if text is None:
                 continue
             link = expected_link(rule, path)
-            block = pointer_block(text, pointer, link, rule.section)
-            if block is None:
+            held = pointer_blocks(text, pointer, link)
+            if not held:
                 fail(f"{rel(path)}: must say {pointer.phrase!r} and point to {link}")
                 continue
-            for term in pointer.terms:
-                if term not in block.lower():
-                    fail(f"{rel(path)}: must keep {term!r} (any case) in its pointer to {link}")
-            if rule.section and rule.section not in block:
+            for i, block in enumerate(held, 1):  # every copy keeps the terms, not only the best one
+                for term in pointer.terms:
+                    if term not in block.lower():
+                        fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} must keep "
+                             f"{term!r} (any case)")
+            if rule.section and not any(rule.section in block for block in held):
                 fail(f"{rel(path)}: must name the {rule.section!r} section of {link}")
         for doc in rule_docs():
             if doc.resolve() == rule.home.resolve():
