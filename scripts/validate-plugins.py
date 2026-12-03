@@ -1013,8 +1013,10 @@ def check_board_list_then_no_new_yes(path: Path, path_terms: list[str]) -> None:
         return
     joined = [" ".join(block.split()).lower() for block in blocks(text)]
     for list_term in list_terms:
-        if not any(f"{list_term} {ASKS_BOARD_NO_NEW_YES}".lower() in block for block in joined):
-            fail(f"{rel(path)}: the sentence {ASKS_BOARD_NO_NEW_YES!r} must directly follow the chat-only list, "
+        right_after = f"{list_term} {ASKS_BOARD_NO_NEW_YES}".lower()
+        # every block that holds the list, not only one of them
+        if any(list_term.lower() in block and right_after not in block for block in joined):
+            fail(f"{rel(path)}: the sentence {ASKS_BOARD_NO_NEW_YES!r} must come right after {list_term!r}, "
                  "in the same paragraph, with no text between them")
 
 
@@ -1348,10 +1350,11 @@ def check_rule_homes() -> None:
             if not held:
                 fail(f"{rel(path)}: must say {pointer.phrase!r} and point to {link}")
                 continue
-            for block in held:  # every copy keeps the terms, not only the best one
+            for i, block in enumerate(held, 1):  # every copy keeps the terms, not only the best one
                 for term in pointer.terms:
                     if term not in block.lower():
-                        fail(f"{rel(path)}: must keep {term!r} (any case) in its pointer to {link}")
+                        fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} must keep "
+                             f"{term!r} (any case)")
             if rule.section and not any(rule.section in block for block in held):
                 fail(f"{rel(path)}: must name the {rule.section!r} section of {link}")
         for doc in rule_docs():

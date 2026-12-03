@@ -51,6 +51,10 @@ def elsewhere(text: str, any_case: bool = True):
     return lambda body: f"{drop(text)(body) if any_case else body.replace(text, '')}\n\n{text}\n"
 
 
+def copy_problem(path: Path, link: str, i: int, n: int, what: str) -> str:
+    return f"{vp.rel(path)}: copy {i} of {n} of the pointer to {link} {what}"
+
+
 def must_say(pointer, link: str) -> str:
     return f"must say {pointer.phrase!r} and point to {link}"
 
@@ -83,7 +87,7 @@ class PointerChecks:
             for term in pointer.terms:
                 with self.subTest(file=str(vp.rel(path)), term=term):
                     self.assertEqual(pointer_problems(self.RULE, path, drop(term)),
-                                     [f"{vp.rel(path)}: must keep {term!r} (any case) in its pointer to {link}"])
+                                     [copy_problem(path, link, 1, 1, f"must keep {term!r} (any case)")])
 
 
     def test_a_link_only_outside_the_pointer_paragraph_fails(self):
@@ -95,7 +99,7 @@ class PointerChecks:
             for term in pointer.terms:
                 with self.subTest(file=str(vp.rel(path)), term=term):
                     self.assertEqual(pointer_problems(self.RULE, path, elsewhere(term)),
-                                     [f"{vp.rel(path)}: must keep {term!r} (any case) in its pointer to {link}"])
+                                     [copy_problem(path, link, 1, 1, f"must keep {term!r} (any case)")])
 
     def test_a_section_named_only_outside_the_pointer_paragraph_fails(self):
         if not self.RULE.section:
@@ -112,8 +116,7 @@ def with_copy(copy: str):
 class EveryPointerCopy(unittest.TestCase):
     """Every block that holds a pointer's phrase and link keeps its terms, not only the best one (#84)."""
 
-    # (rule) for each rule whose pointers keep terms
-    RULES = [CHAT_ASK_RULE, REVIEW_GATE_RULE, TICKET_CHAT_RULE, TICKET_CHAT_YES_RULE]
+    RULES = [rule for rule in vp.RULE_HOMES if any(pointer.terms for pointer in rule.pointers.values())]
 
     def pointers_with_terms(self):
         for rule in self.RULES:
@@ -124,8 +127,8 @@ class EveryPointerCopy(unittest.TestCase):
     def test_a_second_copy_without_its_terms_fails(self):
         for rule, path, pointer, link in self.pointers_with_terms():
             with self.subTest(file=str(vp.rel(path)), phrase=pointer.phrase):
-                problems = pointer_problems(rule, path, with_copy(f"{pointer.phrase} {link}"))
-                self.assertEqual(problems, [f"{vp.rel(path)}: must keep {term!r} (any case) in its pointer to {link}"
+                problems = pointer_problems(rule, path, with_copy(f"{pointer.phrase} {link} {rule.section or ''}"))
+                self.assertEqual(problems, [copy_problem(path, link, 2, 2, f"must keep {term!r} (any case)")
                                             for term in pointer.terms])
 
     def test_a_second_copy_with_its_terms_passes(self):
