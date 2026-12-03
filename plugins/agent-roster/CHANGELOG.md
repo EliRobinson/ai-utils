@@ -2,6 +2,19 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.27.1
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `docs/agents/coordinator-prompt.md`.
+3. Start a new coordinator chat from the new prompt.
+
+**Changes:**
+
+- The coordinator prompt's start-up step that checks the board now names the `asks-board` skill's "Check in" section, like its other pointer to that section (#86).
+- **Validator.** Every copy of a pointer, each paragraph or list item that holds its phrase and link, must name the home's section, not only one copy.
+
 ## 1.27.0
 
 The rule text moved; nothing changed in what any rule means (#83).
