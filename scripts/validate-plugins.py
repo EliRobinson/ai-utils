@@ -1191,8 +1191,10 @@ class RuleHome(NamedTuple):
     """A rule's one home, and the files that must point to it.
 
     A pointer says its phrase and gives the link (and, when `section` is set,
-    quotes the home's section). No rule doc but the home holds a `never_copied`
-    text. The home's own full terms are in the rule's term table.
+    quotes the home's section). Every block that holds the phrase and the link is
+    a copy of the pointer, and each copy keeps the terms and names the section.
+    No rule doc but the home holds a `never_copied` text. The home's own full
+    terms are in the rule's term table.
     """
 
     home: Path
@@ -1200,7 +1202,7 @@ class RuleHome(NamedTuple):
     pointers: dict  # pointer file -> Pointer
     skill: str | None = None  # a skill home: the skill name pointers give; None for a file the setup writes
     part: str = ""  # the part of the skill the link names after it, such as "rule 2"
-    section: str | None = None  # the heading text every pointer must quote
+    section: str | None = None  # the heading text every copy of every pointer must quote
     never_copied: tuple = ()  # text only the home holds (lowercase)
 
 
@@ -1324,13 +1326,23 @@ def blocks(text: str) -> list[str]:
 
 def pointer_blocks(text: str, pointer: Pointer, link: str) -> list[str]:
     """Every paragraph or list item of `text` that holds `pointer`'s phrase and `link`: each is a
-    copy of the pointer, and must keep the terms."""
+    copy of the pointer, and must keep the terms and name the section."""
     return [block for block in blocks(text) if pointer.phrase in block.lower() and link in block]
+
+
+def copy_gaps(rule: RuleHome, pointer: Pointer, block: str) -> list[str]:
+    """What one copy of `pointer` (the text `block`) lacks: each term it must keep, then the
+    home's section it must name."""
+    gaps = [f"must keep {term!r} (any case)" for term in pointer.terms if term not in block.lower()]
+    if rule.section and rule.section not in block:
+        gaps.append(f"must name the {rule.section!r} section")
+    return gaps
 
 
 def check_rule_homes() -> None:
     """Each rule in RULE_HOMES has a home its pointers can reach; each pointer says its
-    phrase and keeps its terms with the link; and no rule doc but the home copies it."""
+    phrase and, in every copy, keeps its terms and names the section with the link; and no
+    rule doc but the home copies it."""
     for rule in RULE_HOMES:
         if rule.heading not in (read_or_fail(rule.home) or ""):
             fail(f"{rel(rule.home)}: no {rule.heading!r} section, the home of a rule other files point to")
@@ -1350,13 +1362,9 @@ def check_rule_homes() -> None:
             if not held:
                 fail(f"{rel(path)}: must say {pointer.phrase!r} and point to {link}")
                 continue
-            for i, block in enumerate(held, 1):  # every copy keeps the terms, not only the best one
-                for term in pointer.terms:
-                    if term not in block.lower():
-                        fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} must keep "
-                             f"{term!r} (any case)")
-            if rule.section and not any(rule.section in block for block in held):
-                fail(f"{rel(path)}: must name the {rule.section!r} section of {link}")
+            for i, block in enumerate(held, 1):  # every copy, not only the best one
+                for gap in copy_gaps(rule, pointer, block):
+                    fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} {gap}")
         for doc in rule_docs():
             if doc.resolve() == rule.home.resolve():
                 continue
