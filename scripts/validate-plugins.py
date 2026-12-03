@@ -1330,6 +1330,15 @@ def pointer_blocks(text: str, pointer: Pointer, link: str) -> list[str]:
     return [block for block in blocks(text) if pointer.phrase in block.lower() and link in block]
 
 
+def copy_gaps(rule: RuleHome, pointer: Pointer, block: str) -> list[str]:
+    """What one copy of `pointer` (the text `block`) lacks: each term it must keep, then the
+    home's section it must name."""
+    gaps = [f"must keep {term!r} (any case)" for term in pointer.terms if term not in block.lower()]
+    if rule.section and rule.section not in block:
+        gaps.append(f"must name the {rule.section!r} section")
+    return gaps
+
+
 def check_rule_homes() -> None:
     """Each rule in RULE_HOMES has a home its pointers can reach; each pointer says its
     phrase and, in every copy, keeps its terms and names the section with the link; and no
@@ -1354,13 +1363,8 @@ def check_rule_homes() -> None:
                 fail(f"{rel(path)}: must say {pointer.phrase!r} and point to {link}")
                 continue
             for i, block in enumerate(held, 1):  # every copy, not only the best one
-                for term in pointer.terms:
-                    if term not in block.lower():
-                        fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} must keep "
-                             f"{term!r} (any case)")
-                if rule.section and rule.section not in block:
-                    fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} must name the "
-                         f"{rule.section!r} section")
+                for gap in copy_gaps(rule, pointer, block):
+                    fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} {gap}")
         for doc in rule_docs():
             if doc.resolve() == rule.home.resolve():
                 continue

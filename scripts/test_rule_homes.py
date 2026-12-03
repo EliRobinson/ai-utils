@@ -55,13 +55,40 @@ def copy_problem(path: Path, link: str, i: int, n: int, what: str) -> str:
     return f"{vp.rel(path)}: copy {i} of {n} of the pointer to {link} {what}"
 
 
+# (rule, pointer file, copies of the pointer it holds today) for each file with more than one copy.
+# Pinned on purpose, so the expected counts do not come from the code under test.
+MORE_THAN_ONE_COPY = [
+    (CHECK_IN_RULE, vp.COORDINATOR_PROMPT, 2),
+    (CHECK_IN_RULE, vp.REPO_COORDINATOR_PROMPT, 2),
+]
+
+
 def copies(rule, path: Path) -> int:
-    """How many copies of `rule`'s pointer `path` holds today."""
-    return len(vp.pointer_blocks(path.read_text(encoding="utf-8"), rule.pointers[path], vp.expected_link(rule, path)))
+    """How many copies of `rule`'s pointer `path` holds today: as pinned above, else one."""
+    return next((n for pinned, file, n in MORE_THAN_ONE_COPY if pinned is rule and file == path), 1)
 
 
 def must_say(pointer, link: str) -> str:
     return f"must say {pointer.phrase!r} and point to {link}"
+
+
+def must_keep(term: str) -> str:
+    return f"must keep {term!r} (any case)"
+
+
+def must_name(section: str) -> str:
+    return f"must name the {section!r} section"
+
+
+def full_copy(rule, pointer, link: str, terms: bool = True, section: bool = True) -> str:
+    """A well-formed copy of `pointer`: its phrase and link, with its terms and the home's section
+    unless left out."""
+    parts = [pointer.phrase, link]
+    if terms:
+        parts += pointer.terms
+    if section and rule.section:
+        parts.append(rule.section)
+    return " ".join(parts)
 
 
 class PointerChecks:
@@ -86,35 +113,34 @@ class PointerChecks:
     def test_a_missing_link_fails(self):
         self.assertEachPointer(lambda pointer, link: drop(link), must_say)
 
+    def assertEveryCopyLacks(self, path: Path, edit, what: str) -> None:
+        """`edit` on the pointer file `path` leaves each of its pinned copies lacking `what`."""
+        link, n = vp.expected_link(self.RULE, path), copies(self.RULE, path)
+        self.assertEqual(pointer_problems(self.RULE, path, edit),
+                         [copy_problem(path, link, i, n, what) for i in range(1, n + 1)])
+
     def test_a_missing_safety_term_fails(self):
         for path, pointer in self.RULE.pointers.items():
-            link = vp.expected_link(self.RULE, path)
             for term in pointer.terms:
                 with self.subTest(file=str(vp.rel(path)), term=term):
-                    self.assertEqual(pointer_problems(self.RULE, path, drop(term)),
-                                     [copy_problem(path, link, 1, 1, f"must keep {term!r} (any case)")])
-
+                    self.assertEveryCopyLacks(path, drop(term), must_keep(term))
 
     def test_a_link_only_outside_the_pointer_paragraph_fails(self):
         self.assertEachPointer(lambda pointer, link: elsewhere(link), must_say)
 
     def test_a_safety_term_only_outside_the_pointer_paragraph_fails(self):
         for path, pointer in self.RULE.pointers.items():
-            link = vp.expected_link(self.RULE, path)
             for term in pointer.terms:
                 with self.subTest(file=str(vp.rel(path)), term=term):
-                    self.assertEqual(pointer_problems(self.RULE, path, elsewhere(term)),
-                                     [copy_problem(path, link, 1, 1, f"must keep {term!r} (any case)")])
+                    self.assertEveryCopyLacks(path, elsewhere(term), must_keep(term))
 
     def test_a_section_named_only_outside_the_pointer_paragraph_fails(self):
         if not self.RULE.section:
             self.skipTest("this rule names no section")
         for path in self.RULE.pointers:
-            link, n = vp.expected_link(self.RULE, path), copies(self.RULE, path)
             with self.subTest(file=str(vp.rel(path))):
-                self.assertEqual(pointer_problems(self.RULE, path, elsewhere(self.RULE.section, any_case=False)),
-                                 [copy_problem(path, link, i, n, f"must name the {self.RULE.section!r} section")
-                                  for i in range(1, n + 1)])
+                self.assertEveryCopyLacks(path, elsewhere(self.RULE.section, any_case=False),
+                                          must_name(self.RULE.section))
 
 
 def with_copy(copy: str):
@@ -122,56 +148,36 @@ def with_copy(copy: str):
     return lambda text: f"{text}\n\n{copy}\n"
 
 
+# (case, the parts the added copy leaves out, the gaps it must report: rule, pointer -> list)
+# A case runs only for pointers that have every part it leaves out.
+ADDED_COPY_CASES = [
+    ("missing terms", {"terms"}, lambda rule, pointer: [must_keep(term) for term in pointer.terms]),
+    ("missing section", {"section"}, lambda rule, pointer: [must_name(rule.section)]),
+    ("complete", set(), lambda rule, pointer: []),
+]
+
+
 class EveryPointerCopy(unittest.TestCase):
-    """Every block that holds a pointer's phrase and link keeps its terms, not only the best one (#84)."""
+    """Every block that holds a pointer's phrase and link keeps its terms (#84) and names the home's
+    section (#86), not only the best one."""
 
-    RULES = [rule for rule in vp.RULE_HOMES if any(pointer.terms for pointer in rule.pointers.values())]
-
-    def pointers_with_terms(self):
-        for rule in self.RULES:
-            for path, pointer in rule.pointers.items():
-                if pointer.terms:
-                    yield rule, path, pointer, vp.expected_link(rule, path)
-
-    def test_a_second_copy_without_its_terms_fails(self):
-        for rule, path, pointer, link in self.pointers_with_terms():
-            with self.subTest(file=str(vp.rel(path)), phrase=pointer.phrase):
-                problems = pointer_problems(rule, path, with_copy(f"{pointer.phrase} {link} {rule.section or ''}"))
-                self.assertEqual(problems, [copy_problem(path, link, 2, 2, f"must keep {term!r} (any case)")
-                                            for term in pointer.terms])
-
-    def test_a_second_copy_with_its_terms_passes(self):
-        for rule, path, pointer, link in self.pointers_with_terms():
-            with self.subTest(file=str(vp.rel(path)), phrase=pointer.phrase):
-                copy = f"{pointer.phrase} {link} {' '.join(pointer.terms)} {rule.section or ''}"
-                self.assertEqual(pointer_problems(rule, path, with_copy(copy)), [])
-
-
-class EveryPointerCopyNamesTheSection(unittest.TestCase):
-    """Every block that holds a pointer's phrase and link names the home's section, not only one (#86)."""
-
-    def pointers_with_a_section(self):
+    def every_pointer(self):
         for rule in vp.RULE_HOMES:
-            if rule.section:
-                for path, pointer in rule.pointers.items():
-                    yield rule, path, pointer, vp.expected_link(rule, path)
+            for path, pointer in rule.pointers.items():
+                yield rule, path, pointer, vp.expected_link(rule, path)
 
-    def assertAddedCopy(self, names_section: bool) -> None:
-        """Adds one more copy of each pointer that keeps its terms, naming the section or not; only a
-        copy without it fails."""
-        for rule, path, pointer, link in self.pointers_with_a_section():
-            with self.subTest(file=str(vp.rel(path)), phrase=pointer.phrase):
-                copy = f"{pointer.phrase} {link} {' '.join(pointer.terms)} {rule.section if names_section else ''}"
-                n = copies(rule, path) + 1  # the added copy is the last
-                expected = [] if names_section else [
-                    copy_problem(path, link, n, n, f"must name the {rule.section!r} section")]
-                self.assertEqual(pointer_problems(rule, path, with_copy(copy)), expected)
-
-    def test_an_added_copy_without_the_section_fails(self):
-        self.assertAddedCopy(names_section=False)
-
-    def test_an_added_copy_with_the_section_passes(self):
-        self.assertAddedCopy(names_section=True)
+    def test_an_added_copy_reports_only_what_it_leaves_out(self):
+        for case, left_out, gaps in ADDED_COPY_CASES:
+            for rule, path, pointer, link in self.every_pointer():
+                has = {"terms": bool(pointer.terms), "section": bool(rule.section)}
+                if not all(has[part] for part in left_out):
+                    continue
+                with self.subTest(case, file=str(vp.rel(path)), phrase=pointer.phrase):
+                    copy = full_copy(rule, pointer, link, terms="terms" not in left_out,
+                                     section="section" not in left_out)
+                    n = copies(rule, path) + 1  # the added copy is the last
+                    self.assertEqual(pointer_problems(rule, path, with_copy(copy)),
+                                     [copy_problem(path, link, n, n, gap) for gap in gaps(rule, pointer)])
 
 
 class HandOffPointers(PointerChecks, unittest.TestCase):
