@@ -62,12 +62,13 @@ Run every check in step 2 again for each item right before you remove it. If any
 
 For an item with a worktree:
 
-1. `git -C '<wt>' switch --detach '<target>'`
-2. `git -C '<wt>' rev-parse --verify --quiet '<branch>@{upstream}'`. If it prints a sha, run `git -C '<wt>' branch --unset-upstream '<branch>'`. No output with exit 1 means no upstream: go on.
-3. `git -C '<wt>' branch -d '<branch>'`. If it refuses, the branch holds work that is not merged. Put the worktree back with `git -C '<wt>' switch '<branch>'`, keep the item and say so.
-4. `git -C '<wt>' worktree remove '<wt>'`. It refuses a worktree with changes: that is the last guard. If it refuses, put the branch back with `git -C '<wt>' switch -c '<branch>' '<branch sha from step 1.5>'`, keep the item and say so.
+1. Record its state: `git -C '<wt>' rev-parse '<branch>'` gives `<sha>`, and `git -C '<wt>' rev-parse --verify --quiet '<branch>@{upstream}'` gives `<upstream>` (no output with exit 1 means none).
+2. `git -C '<wt>' switch --detach '<target>'`
+3. If there is an `<upstream>`: `git -C '<wt>' branch --unset-upstream '<branch>'`.
+4. `git -C '<wt>' branch -d '<branch>'`. If it refuses, the branch holds work that is not merged. Put the worktree back with `git -C '<wt>' switch '<branch>'`, and with `git -C '<wt>' branch --set-upstream-to='<upstream>' '<branch>'` if there was one. Keep the item and say so.
+5. `git -C '<wt>' worktree remove '<wt>'`. It refuses a worktree with changes: that is the last guard. If it refuses, put the branch back with `git -C '<wt>' switch -c '<branch>' '<sha>'` (and the upstream, as above). Keep the item and say so.
 
-Step 1 detaches first so `-d` compares the branch with the merged commit and not with an upstream. For an item with no worktree and an ancestor merge, run `git -C '<this worktree>' branch -d '<branch>'` and nothing else. If `-d` refuses, keep the branch and tell the user. Do not use any force option.
+Step 2 detaches first so `-d` compares the branch with the merged commit and not with an upstream. For an item with no worktree and an ancestor merge, run `git -C '<this worktree>' branch -d '<branch>'` and nothing else. If `-d` refuses, keep the branch and tell the user. This is common when this worktree's branch is behind the default branch. Do not use any force option.
 
 If a hook or permission rule refuses a command, stop, say which, and do not retry another way. Still do step 5.
 

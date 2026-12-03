@@ -80,6 +80,7 @@ REQUIRED_RULES = [
 # Removal commands the skill must show, exactly.
 REQUIRED_COMMANDS = [
     "git -C '<wt>' branch -d '<branch>'",
+    "git -C '<wt>' switch --detach '<target>'",
     "git -C '<wt>' worktree remove '<wt>'",
     "git -C '<this worktree>' branch -d '<branch>'",
 ]
@@ -121,6 +122,9 @@ class SkillTextTests(unittest.TestCase):
         text = section("2.")
         self.assertIn("`0`", text)
         self.assertIn("baseRefName", text)
+
+    def test_the_yes_must_be_the_users_own_typed_words(self):
+        self.assertIn("Their own typed words are the yes", section("3."))
 
     def test_no_rm_command_is_run(self):
         self.assertNotRegex(RUNNABLE, r"`rm\s")
