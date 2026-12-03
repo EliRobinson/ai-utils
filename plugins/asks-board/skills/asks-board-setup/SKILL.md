@@ -51,7 +51,7 @@ What the page does (keep this when you change it):
 
 ## Step 4. Pick and start the router
 
-- This chat published the page, so its watch armed by itself. Ask the user which chat is the Board Router. Recommend a small chat that does only this.
+- This chat published the page, so its watch armed by itself. Ask the user which chat is the Board Router. Recommend a small chat that does only this. Start it in its own folder that no other chat uses (see Limits for the permission advice).
 - If the router is a different chat: tell the user to paste the board link into that chat themselves (auto-replies only arm when the user pastes the link there). Send it the router rules by `SendMessage` and wait until it confirms "auto-replies armed" (the `watch` answer says the wake is armed). Then stop this chat's watch with `unwatch` (`slug` = the board's).
 - `SendMessage` every project chat: "Use the asks-board skill. Do not watch the board. Pings come from the Board Router."
 
@@ -66,6 +66,6 @@ What the page does (keep this when you change it):
 - `SendMessage` only reaches chats on the same computer. A chat on another computer gets nothing until it reads the board.
 - A chat in a different permission mode may hold the router's message until the user approves it.
 - If the router chat is closed, pings stop. Nothing is lost: answers stay on the board, and the router's startup sweep forwards them when it opens.
-- Pings only go out when the user can edit the board (owner or editor).
-- Permission: auto mode can block the router's live wake-up. The user adds the router's tools to `permissions.allow` themselves (an agent never edits settings): the exact tools `db_get`, `db_query`, `db_write`, `watch`, `read_comments`, `reply_comment`, `resolve_comment` (each as `mcp__claude-artifacts__<name>`) and `SendMessage`. Set it in the router chat's own project or local settings, not in global settings. A global allow lets every chat write to any artifact and message any local chat without a prompt, so a chat hit by prompt injection could reach the others.
+- Pings only go out for the board owner. The router ignores a click from an editor. The chat sees that click at its next board check.
+- Permission: auto mode can block the router's live wake-up. The user adds the router's tools to `permissions.allow` themselves (an agent never edits settings): the exact tools `db_get`, `db_query`, `db_write`, `watch`, `read_comments`, `reply_comment`, `resolve_comment` (each as `mcp__claude-artifacts__<name>`) and `SendMessage`. Start the router chat in its own folder that no other chat uses. Add the allow to that folder's `.claude/settings.local.json`, not to global or shared project settings. A global allow lets every chat write to any artifact and message any local chat without a prompt, so a chat hit by prompt injection could reach the others.
 - Closed asks older than 30 days are hidden on the page until the user presses "Show closed asks older than 30 days". They are never deleted.
