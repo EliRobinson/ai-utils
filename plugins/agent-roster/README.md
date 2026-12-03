@@ -168,7 +168,7 @@ From a coordinator or ticket chat, use the Agent tool with `subagent_type: "agen
 - Name each branch `<username>/<ticket>/<short-description>`, with the ticket ID from the repo's ticketing tool, and give the name in the brief.
 - A script picks each PR's review level (Small, Normal or Risky) from its diff, and the level sets which reviewers run. A PR gets one round of review, then a fix check by a different agent ("One round, then a fix check" in the [review-gate.md template](skills/setup-agentic-workflow/templates/docs-agents/review-gate.md#one-round-then-a-fix-check)).
 - Asks a board click cannot resolve go in chat, not on the Asks board: an ask for the owner goes on the Asks board (use the `asks-board` skill) only when a click alone unblocks the work, anything that needs the owner's own words (such as "merge N", a ticket or a PR) is asked in the coordinator chat, and a click there is not approval. The full rule, its chat-only list and its test are `agent-roster:route-work` rule 2.
-- A coordinator checks the board only when it starts and each time the owner messages it, as the `asks-board` skill's "Check in" section says; no chat watches the board. To wake a closed chat, the owner opens it and says "check board".
+- Only the Board Router watches the board for live pings; a coordinator never does (it reads the board at every check-in), and never messages the router back. Handle a ping as the `asks-board` skill's "If you are a project coordinator" section says.
 - Never use Fable.
 
 The `route-work` skill holds the full routing table and these rules for the coordinator to load.
@@ -180,7 +180,7 @@ Run the `setup-agentic-workflow` skill in a repo or a new coordinator chat ("set
 First it gets the companions ready:
 
 - the `agent-roster` and `asks-board` plugins;
-- the Asks board (through the `asks-board-setup` skill if there is none) and a project slug for this repo's tab;
+- the Asks board (through the `asks-board-setup` skill if there is none) and a route for this repo's coordinator;
 - the reviewer skills and the `accessibility-agents` plugin from "Skills the agents need".
 
 If it installs anything, it asks you to run `/reload-plugins` and then run it again, since new plugins load only after a reload.
@@ -280,7 +280,7 @@ The coordinator prompt's "Handoff notes", "Merging" (step 7) and "Quality counts
 
 ## Start a coordinator chat
 
-A coordinator is the main chat the owner talks to, not a subagent, so it starts from a prompt rather than an agent file. It starts one Opus chat per ticket, in its own worktree, as a new top-level chat and never a subagent, and does not build; a builder does one round and is never resumed, and a security risk, creating or editing a ticket, a delete and "merge N" each still need their own yes in the owner's own words. `agent-roster:route-work`, "Ticket chats", holds the full rule. Paste `coordinator/coordinator-prompt.md` as the first message of a new chat, with its placeholders filled (`setup-agentic-workflow` fills them for a repo). The prompt holds the start-up steps, the working rule (hand off every task, one chat per ticket, tickets in the configured tool), asking the owner (on the Asks board only when a board click can resolve the ask, in chat otherwise, "merge N" included, and a pointer to the `asks-board` skill for when to check the board), the ownership registry, the handoff notes, and the merge steps, which read the merge policy before each merge, record the token and quality counts, and include "Cleanup after a merge", where the coordinator itself deletes the merged branch and removes its worktree. The routing table stays in `route-work`, which the prompt links to.
+A coordinator is the main chat the owner talks to, not a subagent, so it starts from a prompt rather than an agent file. It starts one Opus chat per ticket, in its own worktree, as a new top-level chat and never a subagent, and does not build; a builder does one round and is never resumed, and a security risk, creating or editing a ticket, a delete and "merge N" each still need their own yes in the owner's own words. `agent-roster:route-work`, "Ticket chats", holds the full rule. Paste `coordinator/coordinator-prompt.md` as the first message of a new chat, with its placeholders filled (`setup-agentic-workflow` fills them for a repo). The prompt holds the start-up steps, the working rule (hand off every task, one chat per ticket, tickets in the configured tool), asking the owner (on the Asks board only when a board click can resolve the ask, in chat otherwise, "merge N" included, and and a pointer to the `asks-board` skill for Board Router pings), the ownership registry, the handoff notes, and the merge steps, which read the merge policy before each merge, record the token and quality counts, and include "Cleanup after a merge", where the coordinator itself deletes the merged branch and removes its worktree. The routing table stays in `route-work`, which the prompt links to.
 
 ## Override per repo
 

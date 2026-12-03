@@ -2,6 +2,29 @@
 
 Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-board`; 1.2.0 (chat-only asks) is described under agent-roster 1.14.0 in `plugins/agent-roster/CHANGELOG.md`.
 
+## 2.1.0
+
+The Board Router, pings and `routes` come back (#91). The 30-day hide of old closed rows, the Show older button and the other 2.0.0 gains stay. The waiting-on-you-in-your-chats count does not come back.
+
+**Upgrade steps:**
+
+1. Update both plugins together. `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils` and `claude plugin update agent-roster@ai-utils` (1.28.0), then restart Claude Code.
+2. Republish `board-template.html` as the `asks-board` skill's "Changing this skill or the board page" section says, now with `capabilities: {"assets": {}, "db": {}, "comments": {}}` and `contract: "latest"`. Until you do, a click only saves the row and no chat is pinged.
+3. Pick one chat as the Board Router and start it (the `asks-board-setup` skill, Step 4). It is the only chat that watches the board. Stop the watch in every other chat that lists the board, with `mcp__claude-artifacts__unwatch`.
+4. Check that each project has a `routes` row (`session` and `sessionId`). A coordinator adds or fixes its own row when it starts. The page sends no ping for a project with no route.
+5. Add the board tools to `permissions.allow` in `~/.claude/settings.json` yourself: the `mcp__claude-artifacts__db_*` tools, `watch`, `read_comments`, `reply_comment`, `resolve_comment` and `SendMessage`. No agent edits settings. Without them, auto mode can block the router's live wake-up.
+6. Rerun agent-roster's `setup-agentic-workflow` in each repo, as agent-roster 1.28.0 says, and start a new coordinator chat there.
+7. Run the ping test: click a test row, then see the asking chat wake.
+
+**Changes:**
+
+- **The Board Router is back.** One chat watches the board and forwards each ping to the chat that asked, by `sessionId`, with a `ListAgents` fallback. It only forwards: it never acts on a row, and logs one line per ping. The `asks-board` skill's "Instant pings through one router" section has the coordinator and router rules, with the board tools that exist now: the `mcp__claude-artifacts__db_*` tools for data, and `watch`, `unwatch`, `read_comments`, `reply_comment` and `resolve_comment` for comments. The old `ArtifactData` and `ArtifactComments` names are gone.
+- **A coordinator reads the row, not the ping.** It does not watch the board and does not message the router back. A chat still checks the board when it starts and each time you message it, as the backup.
+- **Two sweeps, no other timers.** One startup sweep (no `where` filter, limit 1000, skip closed rows) and one backup sweep every 30 minutes (the newest 50 rows, with a high-water mark).
+- **The page pings again.** A tick, an option, "Not needed" or a note saves the row and posts one comment that starts `[asks-board] project=<project> | from=<chat> | ask=<doc_id>`, keeping its `threadId`. The page reads `routes` (read only) and posts no ping for a project with no route (`hasRoute()`).
+- **Setup** picks and starts the router, seeds `routes`, lists the router limits and runs the ping test.
+- `scripts/check-board-page.mjs` tests the ping text, the one-click-one-ping rule, the `routes` read and the 30-day cases, and checks that no waiting-count code is in the page.
+
 ## 2.0.1
 
 - **The chat-only rule's text moved; nothing changed in its meaning** (#83). The skill and README keep one pointer: asks a board click cannot resolve go in chat, not on the Asks board, anything that needs the user's own words is asked in chat, and a click there is not approval. They keep a one-line chat-only list ("merge N", a ticket, a PR, creating or deleting a branch or worktree, the merge policy, a second fix check, any ask with an option that leads to a chat-only step, and anything else that needs the user's own words: a deploy, accepting a security risk, a value to paste, a push beyond normal work), and say that a normal work branch, worktree or push needs no new yes. The full rule and its test are in agent-roster's `route-work` rule 2 (agent-roster 1.27.0). Update with `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils`, and rerun agent-roster's `setup-agentic-workflow` in each repo.

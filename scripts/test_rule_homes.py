@@ -15,7 +15,7 @@ from unittest import mock
 from test_validate_plugins import rule_home, vp
 
 HAND_OFF_RULE = rule_home("## Hand off every task")
-CHECK_IN_RULE = rule_home("## Check in")
+BOARD_ROUTER_RULE = rule_home("### If you are a project coordinator (not the router)")
 CHAT_ASK_RULE = rule_home("2. **Asks a board click cannot resolve go in chat, not on the Asks board.**")
 REVIEW_GATE_RULE = rule_home("## One round, then a fix check")
 TICKET_CHAT_RULE = rule_home("## Ticket chats")
@@ -57,10 +57,7 @@ def copy_problem(path: Path, link: str, i: int, n: int, what: str) -> str:
 
 # (rule, pointer file, copies of the pointer it holds today) for each file with more than one copy.
 # Pinned on purpose, so the expected counts do not come from the code under test.
-MORE_THAN_ONE_COPY = [
-    (CHECK_IN_RULE, vp.COORDINATOR_PROMPT, 2),
-    (CHECK_IN_RULE, vp.REPO_COORDINATOR_PROMPT, 2),
-]
+MORE_THAN_ONE_COPY: list = []
 
 
 def copies(rule, path: Path) -> int:
@@ -184,8 +181,8 @@ class HandOffPointers(PointerChecks, unittest.TestCase):
     RULE = HAND_OFF_RULE
 
 
-class CheckInPointers(PointerChecks, unittest.TestCase):
-    RULE = CHECK_IN_RULE
+class BoardRouterPointers(PointerChecks, unittest.TestCase):
+    RULE = BOARD_ROUTER_RULE
 
 
 class ChatAskPointers(PointerChecks, unittest.TestCase):
@@ -242,7 +239,7 @@ class TicketChatYesPointers(PointerChecks, unittest.TestCase):
 
 # (rule, a rule doc that is not its home: a full copy there must fail, pointer or not)
 FULL_COPY_CASES = [
-    (CHECK_IN_RULE, vp.REPO_CI_DOC),
+    (BOARD_ROUTER_RULE, vp.REPO_CI_DOC),
     (CHAT_ASK_RULE, vp.REPO_ISSUE_TRACKER),
     (REVIEW_GATE_RULE, vp.TICKET_WRITER),
     (TICKET_CHAT_RULE, vp.REVIEW_GATE),
