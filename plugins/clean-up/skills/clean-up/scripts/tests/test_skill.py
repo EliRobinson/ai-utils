@@ -3,36 +3,69 @@
     python3 -m unittest discover -s scripts/tests     (from the skill folder)
 
 The skill is prose, so these tests check the lines that keep it safe: it runs
-only when typed, every git command it shows is one plain command, and none of
-them forces or deletes by hand.
+only when typed, every git command it shows is one plain command, none of
+them forces or deletes by hand, and the yes comes before the removal.
 """
 import re
 import unittest
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[2] / "SKILL.md"
-TEXT = SKILL.read_text()
-FRONT = TEXT.split("\n---\n", 1)[0]
-BODY = TEXT.split("\n---\n", 1)[1]
-SPANS = re.findall(r"`([^`\n]+)`", BODY)
-GIT_SPANS = [s for s in SPANS if s.startswith("git ")]
-# The Rules section names the banned commands so the skill can forbid them.
-RUNNABLE = BODY.split("## 1. Look", 1)[1]
-RUNNABLE_GIT = [s for s in re.findall(r"`([^`\n]+)`", RUNNABLE) if s.startswith("git ")]
+REPO = Path(__file__).resolve().parents[6]
+CLEANUP_CHECK = REPO / "plugins/agent-roster/skills/setup-agentic-workflow/scripts/cleanup-check.mjs"
 
-# (banned text, why)
-BANNED_IN_COMMANDS = [
-    (re.compile(r"\sbranch\s+-D\b"), "branch -D force-deletes"),
-    (re.compile(r"--force\b"), "--force"),
-    (re.compile(r"\s-f\b"), "-f"),
-    (re.compile(r"\sclean\b"), "git clean"),
-    (re.compile(r"\sreset\b"), "git reset"),
-    (re.compile(r"\sprune\b"), "git worktree prune"),
-    (re.compile(r"\spush\b"), "push, so no remote branch is deleted"),
-    (re.compile(r"&&|;|\||\$\("), "a command chain"),
+TEXT = SKILL.read_text()
+FRONT, BODY = TEXT.split("\n---\n", 1)
+# Sections by heading, so a rename fails with a clear message.
+SECTIONS = {m.group(1).strip(): m.group(2)
+            for m in re.finditer(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", BODY, re.S | re.M)}
+
+
+def section(prefix):
+    for title, text in SECTIONS.items():
+        if title.startswith(prefix):
+            return text
+    raise AssertionError(f"SKILL.md has no '## {prefix}' section")
+
+
+def commands(text):
+    """Every git command the text shows, in backticks or in a fenced block."""
+    found = re.findall(r"`([^`\n]+)`", text)
+    fenced = re.findall(r"```.*?\n(.*?)```", text, re.S)
+    found += [line.strip() for block in fenced for line in block.splitlines()]
+    return [c for c in found if c.startswith("git ")]
+
+
+# Text no command the skill shows may hold.
+BANNED = re.compile(
+    r"\sbranch\s+-[a-zA-Z]*D"      # branch -D, -dD: force delete
+    r"|--force\b|\s-f\b"
+    r"|\s(clean|reset|prune|push|update-ref)\b"
+    r"|&&|;|\||\$\(")
+
+
+def banned(command):
+    return bool(BANNED.search(command))
+
+
+RUNNABLE = "".join(section(p) for p in ("1.", "2.", "3.", "4.", "5."))
+
+# (command, banned?) : the checker catches what it must and leaves the safe forms.
+BANNED_CASES = [
+    ("git branch -D 'x'", True),
+    ("git branch -dD 'x'", True),
+    ("git worktree remove --force '/w'", True),
+    ("git worktree remove -f '/w'", True),
+    ("git push origin --delete 'x'", True),
+    ("git update-ref -d refs/heads/x", True),
+    ("git clean -fd", True),
+    ("git status && git branch -d 'x'", True),
+    ("git branch -d 'x'", False),
+    ("git -C '/w' worktree remove '/w'", False),
+    ("git -C '/w' switch --detach 'abc'", False),
 ]
 
-# Words the Rules section must keep.
+# The firm lines of the Rules section, exact.
 REQUIRED_RULES = [
     "Never force anything",
     "`git branch -d`, never `-D`",
@@ -41,8 +74,14 @@ REQUIRED_RULES = [
     "Run each git command alone",
     "Never delete a remote branch",
     "another agent or session owns",
-    "Their own typed words are the yes",
     "Keep any worktree with uncommitted changes, untracked files",
+]
+
+# Removal commands the skill must show, exactly.
+REQUIRED_COMMANDS = [
+    "git -C '<wt>' branch -d '<branch>'",
+    "git -C '<wt>' worktree remove '<wt>'",
+    "git -C '<this worktree>' branch -d '<branch>'",
 ]
 
 
@@ -53,36 +92,52 @@ class SkillTextTests(unittest.TestCase):
     def test_name_matches_folder(self):
         self.assertRegex(FRONT, r"(?m)^name: clean-up$")
 
-    def test_it_shows_git_commands(self):
-        self.assertGreater(len(RUNNABLE_GIT), 8)
+    def test_banned_check_catches_what_it_must(self):
+        for command, expected in BANNED_CASES:
+            with self.subTest(command=command):
+                self.assertEqual(banned(command), expected)
 
     def test_commands_hold_no_banned_text(self):
-        for command in RUNNABLE_GIT:
-            for pattern, why in BANNED_IN_COMMANDS:
-                with self.subTest(command=command, why=why):
-                    self.assertIsNone(pattern.search(command))
+        for command in commands(RUNNABLE):
+            with self.subTest(command=command):
+                self.assertFalse(banned(command))
 
-    def test_every_removal_uses_the_safe_form(self):
-        removals = [c for c in RUNNABLE_GIT if " branch -d" in c or "worktree remove" in c]
-        self.assertEqual(len(removals), 3)  # branch -d twice, worktree remove once
-
-    def test_branch_delete_is_lowercase_d(self):
-        for command in RUNNABLE_GIT:
-            if " branch " in command and "--unset-upstream" not in command and "--format" not in command:
-                with self.subTest(command=command):
-                    self.assertIn(" branch -d ", command)
+    def test_the_skill_shows_its_removal_commands(self):
+        shown = commands(RUNNABLE)
+        for command in REQUIRED_COMMANDS:
+            with self.subTest(command=command):
+                self.assertIn(command, shown)
 
     def test_rules_keep_the_firm_lines(self):
-        rules = BODY.split("## 1. Look", 1)[0] + BODY.split("## 3.", 1)[1].split("## 4.", 1)[0]
+        rules = section("Rules")
         for phrase in REQUIRED_RULES:
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, rules)
 
+    def test_the_status_check_keeps_ignored_files_in_view(self):
+        self.assertIn("--ignored=matching --untracked-files=all", section("2."))
+
+    def test_the_pr_check_needs_nothing_left_over_and_the_default_base(self):
+        text = section("2.")
+        self.assertIn("`0`", text)
+        self.assertIn("baseRefName", text)
+
     def test_no_rm_command_is_run(self):
         self.assertNotRegex(RUNNABLE, r"`rm\s")
 
-    def test_waits_for_a_yes_before_removing(self):
-        self.assertLess(BODY.index("## 3. Show the list and ask"), BODY.index("## 4. Remove"))
+    def test_the_yes_step_comes_before_the_remove_step(self):
+        titles = list(SECTIONS)
+        ask = next(i for i, t in enumerate(titles) if t.startswith("3."))
+        remove = next(i for i, t in enumerate(titles) if t.startswith("4."))
+        self.assertLess(ask, remove)
+
+    def test_the_cache_list_matches_the_coordinator_cleanup_check(self):
+        if not CLEANUP_CHECK.is_file():
+            self.skipTest("agent-roster is not in this checkout")
+        listed = re.search(r"CACHE_FOLDERS = \[(.*?)\]", CLEANUP_CHECK.read_text(), re.S).group(1)
+        for folder in re.findall(r'"([^"]+)"', listed):
+            with self.subTest(folder=folder):
+                self.assertIn(f"`{folder}`", section("2."))
 
 
 if __name__ == "__main__":

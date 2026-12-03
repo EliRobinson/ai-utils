@@ -55,7 +55,7 @@
     },
     {
       "name": "clean-up",
-      "description": "A manual-only /clean-up skill. It lists old git branches and worktrees, shows what it would remove and what it keeps with the reason for each, waits for your yes, then removes only fully merged work. Never force.",
+      "description": "Manual-only /clean-up skill. It lists old git branches and worktrees, shows what it will remove and what it keeps (with a reason for each), waits for your yes, then removes only fully merged work. Never forces.",
       "source": "./plugins/clean-up",
       "version": "0.1.0",
       "author": {
