@@ -29,7 +29,9 @@ Owner: <first name>
 
 ## /ask-me
 
-Type `/ask-me` in any chat. The chat looks back over its own conversation and finds every question, decision, approval or ask you have not answered. It asks them one per turn. Each question stands alone, gives at most 2 options and names the chat's own pick. When none are left, it says so in one line.
+Type `/ask-me` in any Claude Code chat. The chat looks back over its own conversation and finds every question, decision, approval or ask you have not answered. It asks them one per turn. Each question stands alone, gives at most 2 options and names the chat's own pick. When none are left, it says so in one line.
+
+It reads the board first and closes a board row when you answer it here. For anything on the chat-only list, you type the exact words (such as `merge 42`); an option pick does not count. You can say "skip" or "stop".
 
 It runs only when you type it. Its frontmatter sets `disable-model-invocation: true`, so Claude never loads it on its own. If the bare `/ask-me` does not run, type `/asks-board:ask-me`.
 

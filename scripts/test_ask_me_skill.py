@@ -24,12 +24,10 @@ class AskMeSkill(unittest.TestCase):
     def setUp(self):
         self.text = SKILL.read_text()
         self.fields = vp.frontmatter_fields(self.text)
-
-    def test_frontmatter_parses(self):
         self.assertIsNotNone(self.fields)
 
     def test_name_matches_folder(self):
-        self.assertEqual(self.fields["name"].strip(), "ask-me")
+        self.assertEqual(self.fields["name"].strip(), SKILL.parent.name)
 
     def test_model_invocation_is_off(self):
         self.assertEqual(self.fields.get("disable-model-invocation", "").strip(), "true")
@@ -40,7 +38,14 @@ class AskMeSkill(unittest.TestCase):
             "one item per turn",
             "at most 2 options",
             "your own pick",
-            "none are left, say so in one line",
+            "nothing else is waiting on you",
+            "do not list the rest",
+            "skip anything the user has since answered",
+            "chat-only list in the `asks-board` skill's \"add an ask\" section",
+            "only those words count",
+            "never \"yes\" or an option number",
+            "close it as the `asks-board` skill says",
+            "\"skip\" or \"later\" leaves an item open",
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule.lower(), self.text.lower())
