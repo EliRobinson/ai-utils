@@ -1,7 +1,7 @@
 {
   "name": "asks-board",
   "version": "2.1.0",
-  "description": "One claude.ai artifact board for the asks your Claude chats need you to settle with a click. Chats add asks and read your clicks when they start and each time you message them. Includes the daily-use skill, a setup skill with the board page template, and a manual-only /ask-me skill that asks back what you have not answered.",
+  "description": "One claude.ai artifact board for the asks your Claude chats need you to settle with a click. Chats add asks and read your clicks when they start and each time you message them. Includes the daily-use skill and a setup skill with the board page template.",
   "author": {
     "name": "Eli Robinson"
   },
