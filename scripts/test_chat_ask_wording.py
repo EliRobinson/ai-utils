@@ -108,6 +108,35 @@ class ChatAskWording(unittest.TestCase):
                 with self.subTest(case, file=str(vp.rel(path))):
                     self.assertEditReported(path, old.replace("{whose}", whose), new, term.replace("{whose}", whose))
 
+    # (case, text put between the list sentence and the no-new-yes sentence)
+    BETWEEN_LIST_AND_NO_NEW_YES = [
+        ("a new sentence", "A push to main needs a new yes. "),
+        ("a new paragraph", "\n\nAnother paragraph.\n\n"),
+        ("a new list item", "\n- Another item.\n"),
+    ]
+
+    def board_problems(self, path, between):
+        text = path.read_text(encoding="utf-8")
+        edited = text.replace(f"{vp.ASKS_BOARD_LIST.replace('{whose}', dict(self.BOARD_FILES)[path])} An agent's",
+                              f"{vp.ASKS_BOARD_LIST.replace('{whose}', dict(self.BOARD_FILES)[path])} {between}An agent's")
+        self.assertEqual(edited != text, bool(between))
+        with mock.patch.multiple(vp, problems=[], read_or_fail=lambda _: edited, rule_docs=lambda: []):
+            vp.check_chat_asks({path: vp.CHAT_ASK_RULE_TERMS[path]})
+            return list(vp.problems)
+
+    def test_text_between_the_list_and_the_no_new_yes_sentence_fails(self):
+        for path, _ in self.BOARD_FILES:
+            for case, between in self.BETWEEN_LIST_AND_NO_NEW_YES:
+                with self.subTest(case, file=str(vp.rel(path))):
+                    self.assertEqual(self.board_problems(path, between), [
+                        f"{vp.rel(path)}: the sentence {vp.ASKS_BOARD_NO_NEW_YES!r} must directly follow the "
+                        "chat-only list, in the same paragraph, with no text between them"])
+
+    def test_the_no_new_yes_sentence_right_after_the_list_passes(self):
+        for path, _ in self.BOARD_FILES:
+            with self.subTest(file=str(vp.rel(path))):
+                self.assertEqual(self.board_problems(path, ""), [])
+
     def test_the_home_is_the_only_full_list_file(self):
         # Pinned on purpose (#83): the pointers to it are tested in test_rule_homes.py.
         self.assertEqual(self.FULL_LIST_FILES, [vp.ROUTE_WORK])

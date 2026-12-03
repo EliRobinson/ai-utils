@@ -104,6 +104,37 @@ class PointerChecks:
                                lambda pointer, link: f"must name the {self.RULE.section!r} section of {link}")
 
 
+def with_copy(copy: str):
+    """An edit that adds `copy` as a paragraph of its own at the end."""
+    return lambda text: f"{text}\n\n{copy}\n"
+
+
+class EveryPointerCopy(unittest.TestCase):
+    """Every block that holds a pointer's phrase and link keeps its terms, not only the best one (#84)."""
+
+    # (rule) for each rule whose pointers keep terms
+    RULES = [CHAT_ASK_RULE, REVIEW_GATE_RULE, TICKET_CHAT_RULE, TICKET_CHAT_YES_RULE]
+
+    def pointers_with_terms(self):
+        for rule in self.RULES:
+            for path, pointer in rule.pointers.items():
+                if pointer.terms:
+                    yield rule, path, pointer, vp.expected_link(rule, path)
+
+    def test_a_second_copy_without_its_terms_fails(self):
+        for rule, path, pointer, link in self.pointers_with_terms():
+            with self.subTest(file=str(vp.rel(path)), phrase=pointer.phrase):
+                problems = pointer_problems(rule, path, with_copy(f"{pointer.phrase} {link}"))
+                self.assertEqual(problems, [f"{vp.rel(path)}: must keep {term!r} (any case) in its pointer to {link}"
+                                            for term in pointer.terms])
+
+    def test_a_second_copy_with_its_terms_passes(self):
+        for rule, path, pointer, link in self.pointers_with_terms():
+            with self.subTest(file=str(vp.rel(path)), phrase=pointer.phrase):
+                copy = f"{pointer.phrase} {link} {' '.join(pointer.terms)} {rule.section or ''}"
+                self.assertEqual(pointer_problems(rule, path, with_copy(copy)), [])
+
+
 class HandOffPointers(PointerChecks, unittest.TestCase):
     RULE = HAND_OFF_RULE
 
