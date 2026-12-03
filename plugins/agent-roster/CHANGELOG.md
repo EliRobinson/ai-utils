@@ -4,6 +4,8 @@
 
 ## 1.27.1
 
+The coordinator prompt change is wording only; nothing changed in what any rule means (#86).
+
 **Upgrade steps:**
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
@@ -13,7 +15,7 @@
 **Changes:**
 
 - The coordinator prompt's start-up step that checks the board now names the `asks-board` skill's "Check in" section, like its other pointer to that section (#86).
-- **Validator.** Every copy of a pointer, each paragraph or list item that holds its phrase and link, must name the home's section, not only one copy.
+- **Validator (#86).** Every copy of a pointer (each paragraph or list item that has its phrase and link) must now name the home's section. Before, one copy naming it was enough.
 
 ## 1.27.0
 

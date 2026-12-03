@@ -1193,8 +1193,8 @@ class RuleHome(NamedTuple):
     A pointer says its phrase and gives the link (and, when `section` is set,
     quotes the home's section). Every block that holds the phrase and the link is
     a copy of the pointer, and each copy keeps the terms and names the section.
-    No rule doc but the home holds a `never_copied`
-    text. The home's own full terms are in the rule's term table.
+    No rule doc but the home holds a `never_copied` text. The home's own full
+    terms are in the rule's term table.
     """
 
     home: Path
@@ -1353,7 +1353,7 @@ def check_rule_homes() -> None:
             if not held:
                 fail(f"{rel(path)}: must say {pointer.phrase!r} and point to {link}")
                 continue
-            for i, block in enumerate(held, 1):  # every copy keeps the terms and the section, not only the best one
+            for i, block in enumerate(held, 1):  # every copy, not only the best one
                 for term in pointer.terms:
                     if term not in block.lower():
                         fail(f"{rel(path)}: copy {i} of {len(held)} of the pointer to {link} must keep "
