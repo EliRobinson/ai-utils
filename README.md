@@ -13,7 +13,7 @@ plugins/
                                    setup-agentic-workflow (installs the workflow into a repo),
                                    thermo-nuclear-code-quality-review (Cursor's, vendored)
   asks-board/                    Asks board: one artifact for the asks chats need you to click
-    skills/                        asks-board (daily rules), asks-board-setup (+ board page template)
+    skills/                        asks-board (daily rules), ask-me (manual /ask-me), asks-board-setup (+ board page template)
   mutation-guided-testing/       opt-in proof of concept: tests that catch bugs, not coverage
     skills/                        mutation-guided-testing (+ scripts and their tests)
 .claude-plugin/marketplace.json  marketplace index, lists everything in plugins/
