@@ -12,10 +12,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_validate_plugins import rule_home, vp
+from test_validate_plugins import BOARD_RULE as BOARD_ROUTER_RULE, rule_home, vp
 
 HAND_OFF_RULE = rule_home("## Hand off every task")
-BOARD_ROUTER_RULE = rule_home("### If you are a project coordinator (not the router)")
 CHAT_ASK_RULE = rule_home("2. **Asks a board click cannot resolve go in chat, not on the Asks board.**")
 REVIEW_GATE_RULE = rule_home("## One round, then a fix check")
 TICKET_CHAT_RULE = rule_home("## Ticket chats")

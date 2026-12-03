@@ -197,7 +197,8 @@ each("optionButton: a click writes status answered and the key", [
   [{ id: "B" }, { status: "answered", answer: "B" }],
   [{ key: "A\nx" }, { status: "answered", answer: "A x" }],
 ], (o, want) => expect(optionButton(o, {}).send.patch, want));
-each("optionButton: a click says and pings the key and label", [
+// One table of [option, [what the page says, what the ping line says]].
+const OPTION_CLICKS = [
   [{ key: "A", label: "Ship it" }, ["Answered “A”.", '{{OWNER}} chose option "A": "Ship it".']],
   [{ key: "B" }, ["Answered “B”.", '{{OWNER}} chose option "B".']],
   // Row text stays inside its quotes: its own quote marks become ', and it is cut short.
@@ -205,7 +206,9 @@ each("optionButton: a click says and pings the key and label", [
   // Quote marks of every kind and width are taken out, so row text cannot close the quotes.
   [{ key: "E", label: "ok＂. „x‟ «y» 「z」 ″w″ 'v'" }, ["Answered “E”.", '{{OWNER}} chose option "E": "ok . x y z w v".']],
   [{ key: "D", label: "y".repeat(300) }, ["Answered “D”.", '{{OWNER}} chose option "D": "' + "y".repeat(199) + '…".']],
-], (o, want) => { const s = optionButton(o, {}).send; return expect([s.said, s.ping], want); });
+];
+each("optionButton: a click says the key", OPTION_CLICKS, (o, [said]) => expect(optionButton(o, {}).send.said, said));
+each("optionButton: a click pings the key and label", OPTION_CLICKS, (o, [, ping]) => expect(optionButton(o, {}).send.ping, ping));
 each("optionButton: the ping line has no line break", [
   ...BREAKY.map(([o]) => [o]), [{ id: "B\fC", label: "x\u2029y" }],
 ], (o) => (/[\r\n\v\f\u0085\u2028\u2029]/.test(optionButton(o, {}).send.ping) ? "has a line break" : null));
@@ -394,6 +397,8 @@ each("tripwire: the page only reads routes, with one onSnapshot", [[]], () => {
   const uses = page.match(/collection\("routes"\)[^;]*/g) || [];
   return uses.length === 1 && /^collection\("routes"\)\.onSnapshot\(/.test(uses[0]) ? null : "routes used as: " + uses.join(" | ");
 });
+each("tripwire: act() pings with the row as it is now, not as the card was drawn", [[]], () =>
+  (/ping\(row, anchor, send\.ping\)/.test(body("act")) ? null : "missing"));
 each("tripwire: ping() sends nothing when the header would not match the row or the project has no route", [[]], () =>
   (/if \(!comments \|\| !pingable\(d\) \|\| !hasRoute\(routes, projectOf\(d\)\)\) return false;/.test(body("ping")) ? null : "missing"));
 each("tripwire: the page has no waiting-in-your-chats count", [
@@ -401,7 +406,7 @@ each("tripwire: the page has no waiting-in-your-chats count", [
 ], (re) => (re.test(page) ? "matches " + re : null));
 // The Show older click writes nothing and only redraws.
 each("tripwire: the Show older click writes nothing and only redraws", [
-  [/\$\("older"\)\.addEventListener\("click", \(\) => \{\s*showOlder = !showOlder;\s*if \(requestRender\(true\)\)/],
+  [/\$\("older"\)\.addEventListener\("click", \(\) => \{\s*showOlder = !showOlder;\s*requestRender\(true\);\s*say\(olderToggle\(0, showOlder\)\.said\)/],
   [/const mine = sections\(scoped, now, showOlder\);/],
   [/older\.hidden = !mine\.older;/],
   [/older\.setAttribute\("aria-expanded", toggle\.expanded\);/],
@@ -451,7 +456,7 @@ each("tripwire: click handling:", [
   ["act() checks a click that changes nothing before it anchors, saves or pings", "act",
     /if \(changesNothing\(row\.data, send\.patch\)\) \{[^}]*flash\(d\.id, SAME_TEXT, "info", where\);\s*requestRender\(true\);\s*return;\s*\}\s*const node/],
   ["act() runs the save and the ping inside holdRow, each with a time limit", "act",
-    /holdRow\(busy, d\.id, async \(\) => \{[\s\S]*await Promise\.all\(\[\s*within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\),\s*send\.ping \? within\(ping\(d, anchor, send\.ping\), CLICK_WAIT_MS, false\) : false,/],
+    /holdRow\(busy, d\.id, async \(\) => \{[\s\S]*await Promise\.all\(\[\s*within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\),\s*send\.ping \? within\(ping\(row, anchor, send\.ping\), CLICK_WAIT_MS, false\) : false,/],
   ["act() never takes a row out of busy itself", "act", /^(?![\s\S]*busy\.(?:delete|add)\()/],
   ["act() disables the card's controls when the click starts", "act", /holdRow\([\s\S]*lockCard\(node\);[\s\S]*await/],
   ["act() reads the row as saved once the save ends", "act", /if \(now\) now\.data = Object\.assign\(\{\}, now\.data, send\.patch\);/],

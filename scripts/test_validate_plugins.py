@@ -450,6 +450,7 @@ class RepoChecks(unittest.TestCase):
         ("ticketing tool setting", vp.check_tracker_setting),
         ("merge policy", vp.check_merge_policy),
         ("rule for asks a board click cannot resolve", vp.check_chat_asks),
+        ("no waiting-on-you-in-your-chats count", vp.check_no_waiting_count),
         ("review level rule", vp.check_review_levels),
         ("status scripts and model rule", vp.check_status_scripts_and_models),
         ("merge and cleanup check scripts", vp.check_merge_scripts),
@@ -771,6 +772,16 @@ OLD_BOARD_RULE_CASES = [
     ("Every ask on the list. It goes on the Asks board later.", False),
 ]
 
+# (line, whether it brings back the waiting count #77 removed)
+OLD_WAITING_COUNT_CASES = [
+    ("The header shows \"N waiting on you in your chats\".", True),
+    ("5. Set your route's `chatWaiting` to the number of chat-only asks still waiting.", True),
+    ("Each coordinator writes `chatWaiting` on its own route.", True),
+    ("An old `chatWaiting` field on it can stay as it is; nothing reads it.", False),
+    ("Ignore `chatWaiting` on the `routes` rows, if an old one is still there.", False),
+    ("While any PR waits, list it in the \"Waiting on you in chat\" line.", False),
+]
+
 # (line, whether it names a dropped tool)
 RETIRED_A11Y_CASES = [
     ("   - Run `run_axe_scan`.", True),
@@ -806,6 +817,7 @@ class LinePatterns(unittest.TestCase):
         ("merge ask on the board", vp.MERGE_ON_BOARD, MERGE_ON_BOARD_CASES),
         ("old board rule", vp.OLD_BOARD_RULE, OLD_BOARD_RULE_CASES),
         ("old rounds rule", vp.OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_CASES),
+        ("old waiting count", vp.OLD_WAITING_COUNT, OLD_WAITING_COUNT_CASES),
         ("retired accessibility names", vp.RETIRED_A11Y_NAMES, RETIRED_A11Y_CASES),
     ]
 

@@ -19,7 +19,7 @@ Do every step below, in order. Ask the user for anything marked ASK.
 
 ## Step 2. Publish the board page
 
-1. Load the `artifact-capabilities` skill. Load the `mcp__claude-artifacts__db_*` tools, the comment tools (`watch`, `read_comments`, `reply_comment`, `resolve_comment`) and `SendMessage` with ToolSearch.
+1. Load the `artifact-capabilities` skill. Load the `mcp__claude-artifacts__db_*` tools, the comment tools (`watch`, `unwatch`, `read_comments`, `reply_comment`, `resolve_comment`) and `SendMessage` with ToolSearch.
 2. Copy `board-template.html` (next to this file) to your scratchpad as `index.html`. Replace every `{{OWNER}}` with the user's name.
 3. Publish it with the `Artifact` tool: `file_path` = that copy, `capabilities: {"assets": {}, "db": {}, "comments": {}}`, `contract: "latest"` (sending comments to Claude needs a recent runtime), `icon: "checklist"`.
 4. Seed the `routes` collection with `db_write` (`ops`, one `set` per project, each with `path` `routes/<slug>` and `data` `{project, session: "<exact chat name>", sessionId: "<local_... id>", note: "", updatedAt: "<now>"}`). Get each `sessionId` from `mcp__ccd_session_mgmt__list_sessions` by exact title. Leave it out if the chat is not on this computer. When you re-seed a project that already has a route, change it with `update` instead (only the wrong fields; an old `chatWaiting` field stays as it is).
@@ -67,5 +67,5 @@ What the page does (keep this when you change it):
 - A chat in a different permission mode may hold the router's message until the user approves it.
 - If the router chat is closed, pings stop. Nothing is lost: answers stay on the board, and the router's startup sweep forwards them when it opens.
 - Pings only go out when the user can edit the board (owner or editor).
-- Permission: auto mode can block the router's live wake-up. The user adds the `mcp__claude-artifacts__db_*` tools, the comment tools and `SendMessage` to `permissions.allow` in `~/.claude/settings.json` themselves. No agent edits it.
+- Permission: auto mode can block the router's live wake-up. The user adds the router's tools to `permissions.allow` themselves (an agent never edits settings): the exact tools `db_get`, `db_query`, `db_write`, `watch`, `read_comments`, `reply_comment`, `resolve_comment` (each as `mcp__claude-artifacts__<name>`) and `SendMessage`. Set it in the router chat's own project or local settings, not in global settings. A global allow lets every chat write to any artifact and message any local chat without a prompt, so a chat hit by prompt injection could reach the others.
 - Closed asks older than 30 days are hidden on the page until the user presses "Show closed asks older than 30 days". They are never deleted.

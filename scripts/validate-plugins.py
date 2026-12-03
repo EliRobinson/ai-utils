@@ -1060,6 +1060,18 @@ OLD_ROUNDS_RULE = re.compile(r"at most two rounds|`rounds:|owner allowed round \
                              r"|run every reviewer (in the table below )?on every pr", re.I)
 OLD_ROUNDS_RULE_MESSAGE = ("brings back the two-round rule; a PR gets one round at its review level, then a fix "
                            "check (templates/docs-agents/review-gate.md)")
+# The waiting-on-you-in-your-chats count that #77 removed and #91 keeps out: the
+# board header text, and coordinators writing a chatWaiting field.
+OLD_WAITING_COUNT = re.compile(
+    r"\bwaiting on you in your chats\b|\b(set|write|update)s? (your (route's |project's )?)?`?chatwaiting\b",
+    re.I)
+OLD_WAITING_COUNT_MESSAGE = ("brings back the waiting-on-you-in-your-chats count or a coordinator writing chatWaiting; "
+                             "chat-only asks are asked in chat and not counted on the board")
+
+
+def check_no_waiting_count() -> None:
+    """No rule doc brings back the waiting count (#77, kept out by #91)."""
+    fail_in_rule_docs(OLD_WAITING_COUNT, OLD_WAITING_COUNT_MESSAGE)
 
 
 def check_review_levels() -> None:
@@ -1638,6 +1650,7 @@ def main() -> int:
     check_tracker_setting()
     check_merge_policy()
     check_chat_asks()
+    check_no_waiting_count()
     check_review_levels()
     check_status_scripts_and_models()
     check_merge_scripts()

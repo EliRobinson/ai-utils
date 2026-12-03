@@ -754,7 +754,7 @@ details.closed-wrap #older { margin-top: 8px; }
       if (anchor) { anchoring++; anchor.then(() => { anchoring--; requestRender(true); }); }
       const [err, sent] = await Promise.all([
         within(write(d.id, send.patch), CLICK_WAIT_MS, SLOW_SAVE),
-        send.ping ? within(ping(d, anchor, send.ping), CLICK_WAIT_MS, false) : false,
+        send.ping ? within(ping(row, anchor, send.ping), CLICK_WAIT_MS, false) : false,
       ]);
       if (err) { flash(d.id, err, "error", where); return; }
       // The live update with this change may come after the save: until then, the page
@@ -1137,12 +1137,12 @@ details.closed-wrap #older { margin-top: 8px; }
     // means every click pings.
     db.collection("routes").onSnapshot((snap) => {
       routes = rowsOf(snap);
-      requestRender(false);
-    }, () => { routes = null; requestRender(false); });
+    }, () => { routes = null; });
     // Show older changes only what Closed shows: it writes nothing.
     $("older").addEventListener("click", () => {
       showOlder = !showOlder;
-      if (requestRender(true)) say(olderToggle(0, showOlder).said);
+      requestRender(true);
+      say(olderToggle(0, showOlder).said);
     });
     setTimeout(() => {
       if (docs || lost) return;

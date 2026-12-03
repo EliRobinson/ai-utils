@@ -38,7 +38,7 @@ Owner: <first name>
 
 Project-to-chat routes live in the board's own `routes` collection.
 
-Then ask Claude: "Set up my Asks board". The `asks-board-setup` skill publishes the page, writes the config file, seeds the routes and tests a ping.
+To set up, ask Claude: "Set up my Asks board". The `asks-board-setup` skill publishes the page, writes the config file, seeds the routes and tests a ping.
 
 To edit the skill from a local clone of this repo instead, symlink it (do not also install the plugin):
 
@@ -55,4 +55,4 @@ The source lives here, in the public `ai-utils` repo (EliRobinson/ai-utils). Eve
 - Pings reach only chats on the same computer. A chat on another one sees the click when it next checks the board.
 - If the router chat is closed, pings stop. Answers stay on the board, and the router forwards them when it opens. A chat also checks the board when it starts and each time you message it.
 - Only one chat may watch the board.
-- The router needs permission to use the board tools. If auto mode blocks the wake-up, add the board tools and `SendMessage` to `permissions.allow` yourself. An agent never edits that file.
+- The router needs permission to use the board tools. If auto mode blocks the wake-up, you allow its tools yourself, in the router chat's own settings. An agent never edits that file. The `asks-board-setup` skill's "Limits to tell the user" lists the tools.
