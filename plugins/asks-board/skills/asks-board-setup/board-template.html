@@ -712,7 +712,7 @@ details.closed-wrap #older { margin-top: 8px; }
         r = await comments.sendToClaude({ anchor, text });
       }
       if (r && r.threadId && r.threadId !== tid && db) {
-        db.collection("asks").doc(d.id).update({ threadId: r.threadId }).catch(() => {});
+        await db.collection("asks").doc(d.id).update({ threadId: r.threadId }).catch(() => {});
       }
       return true;
     } catch (e) {
