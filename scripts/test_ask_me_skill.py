@@ -52,6 +52,11 @@ class AskMeSkill(unittest.TestCase):
             "never \"yes\" or an option number",
             "close it as the `asks-board` skill says",
             "\"skip\" or \"later\" leaves an item open",
+            "only words typed in answer to this ask count",
+            "for an item that is not chat-only",
+            "give no options and suggest a value",
+            "a click, option or note on a chat-only row does not count as an answer; keep the item on the list",
+            "if the item has a board row and is not chat-only, close it",
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule.lower(), self.text.lower())
