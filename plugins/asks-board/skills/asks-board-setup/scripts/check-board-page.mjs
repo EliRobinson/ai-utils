@@ -239,7 +239,7 @@ each("ACTIONS: what the page says for each click", [
 each("ACTIONS: an empty note with no images removes the note", [[""], ["  "]], (t) => expect(ACTIONS.note(t, [], NOW).said, "Note removed."));
 
 each("resultText: says whether the ping reached the chat", [
-  ["Marked done.", true, true, "Marked done. Sent to the chat."],
+  ["Marked done.", true, true, "Marked done. Sent to the Board Router, which passes it to the chat."],
   ["Marked done.", true, false, "Marked done. The chat sees it on its next check."],
   ["Moved back to To do.", false, false, "Moved back to To do."],
 ], (said, pinged, sent, want) => expect(resultText(said, pinged, sent), want));
@@ -281,7 +281,7 @@ each("headerValue: letters, digits and plain punctuation only, look-alikes folde
 each("quoted: row text in quotes, with no quote marks of its own", [['say "hi"', 20, '"say hi"'], ["a\nb", 20, '"a b"'], ["x＂y", 20, '"x y"']],
   (v, n, want) => expect(quoted(v, n), want));
 each("pingable: the header names the ask and its project exactly", [
-  [row("web-1", { project: "web" }), true], [row("web-1", {}), true], [row("a|b", { project: "web" }), false],
+  [row("web-1", { project: "web" }), true], [row("web-1", {}), false], [row("a|b", { project: "web" }), false],
   [row("a1", { project: "x=y" }), false], [row("x".repeat(81), { project: "web" }), false], [row("", { project: "web" }), false],
 ], (d, want) => expect(pingable(d), want));
 each("LINE_BREAKS: every line break oneLine folds", [["a\nb"], ["a\rb"], ["a" + String.fromCharCode(0x2028) + "b"]],
@@ -455,8 +455,10 @@ each("tripwire: click handling:", [
   ["the anchor wait has a time limit", "act", /within\(anchorP, ANCHOR_WAIT_MS, null\)/],
   ["act() checks a click that changes nothing before it anchors, saves or pings", "act",
     /if \(changesNothing\(row\.data, send\.patch\)\) \{[^}]*flash\(d\.id, SAME_TEXT, "info", where\);\s*requestRender\(true\);\s*return;\s*\}\s*const node/],
-  ["act() runs the save and the ping inside holdRow, each with a time limit", "act",
-    /holdRow\(busy, d\.id, async \(\) => \{[\s\S]*await Promise\.all\(\[\s*within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\),\s*send\.ping \? within\(ping\(row, anchor, send\.ping\), CLICK_WAIT_MS, false\) : false,/],
+  ["act() runs the save inside holdRow with a time limit", "act",
+    /holdRow\(busy, d\.id, async \(\) => \{[\s\S]*await within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\)/],
+  ["act() pings only after the save, with a time limit", "act",
+    /await within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\);\s*if \(err\) \{[^}]*return;\s*\}[\s\S]*send\.ping \? await within\(ping\(row, anchor, send\.ping\), CLICK_WAIT_MS, false\) : false/],
   ["act() never takes a row out of busy itself", "act", /^(?![\s\S]*busy\.(?:delete|add)\()/],
   ["act() disables the card's controls when the click starts", "act", /holdRow\([\s\S]*lockCard\(node\);[\s\S]*await/],
   ["act() reads the row as saved once the save ends", "act", /if \(now\) now\.data = Object\.assign\(\{\}, now\.data, send\.patch\);/],

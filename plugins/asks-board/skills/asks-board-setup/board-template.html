@@ -207,7 +207,7 @@ details.closed-wrap #older { margin-top: 8px; }
   <header>
     <h1>Asks for {{OWNER}}</h1>
     <p class="summary" id="summary"></p>
-    <p class="sub">Asks a click can settle. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats. Tick one when done, pick an answer, or add a note. Each click is saved and sent to the chat that asked.</p>
+    <p class="sub">Asks a click can settle. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats. Tick one when done, pick an answer, or add a note. Each click is saved, and the chat that asked is pinged when it can be.</p>
   </header>
   <div class="banner" id="banner" role="alert" hidden></div>
   <div class="filters" id="projects" role="group" aria-label="Show project" hidden></div>
@@ -317,7 +317,7 @@ details.closed-wrap #older { margin-top: 8px; }
   // the row does: the router looks both up by that name.
   function pingable(d) {
     const id = oneLine(d.id), p = oneLine(d.data.project);
-    return id !== "" && headerValue(id, "") === id && (p === "" || headerValue(p, "") === p);
+    return id !== "" && headerValue(id, "") === id && p !== "" && headerValue(p, "") === p;
   }
   // Row text inside a ping line: in quotes, so the router reads it as the ask's words and
   // not the owner's. One line, no quote marks of its own of any kind, at most n characters.
@@ -398,7 +398,7 @@ details.closed-wrap #older { margin-top: 8px; }
   // What the page says once a click is saved, and whether the ping reached the chat.
   function resultText(said, pinged, sent) {
     if (!pinged) return said;
-    return said + (sent ? " Sent to the chat." : " The chat sees it on its next check.");
+    return said + (sent ? " Sent to the Board Router, which passes it to the chat." : " The chat sees it on its next check.");
   }
   // The comment a click posts. The first line is the header the Board Router reads, so
   // every part of it is one headerValue. The whole comment fits in PING_BYTES.
@@ -752,15 +752,14 @@ details.closed-wrap #older { margin-top: 8px; }
       lockCard(node);
       flash(d.id, "Saving…", "busy", where);
       if (anchor) { anchoring++; anchor.then(() => { anchoring--; requestRender(true); }); }
-      const [err, sent] = await Promise.all([
-        within(write(d.id, send.patch), CLICK_WAIT_MS, SLOW_SAVE),
-        send.ping ? within(ping(row, anchor, send.ping), CLICK_WAIT_MS, false) : false,
-      ]);
+      const err = await within(write(d.id, send.patch), CLICK_WAIT_MS, SLOW_SAVE);
       if (err) { flash(d.id, err, "error", where); return; }
       // The live update with this change may come after the save: until then, the page
       // reads the row as saved, so a quick click on the same answer still changes nothing.
       const now = rowNow(d.id);
       if (now) now.data = Object.assign({}, now.data, send.patch);
+      // The ping goes after the save: the router reads the saved row, and it drops a ping for a row that is still open.
+      const sent = send.ping ? await within(ping(row, anchor, send.ping), CLICK_WAIT_MS, false) : false;
       flash(d.id, resultText(send.said, !!send.ping, sent), "ok", where);
     });
     if (!run) return; // Cannot happen after the busy check above; holdRow refuses a busy row too.

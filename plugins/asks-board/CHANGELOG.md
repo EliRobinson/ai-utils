@@ -18,7 +18,13 @@ The Board Router, pings and `routes` come back (#91). The 30-day hide of old clo
 
 **Changes:**
 
-- **The Board Router is back.** One chat watches the board and forwards each ping to the chat that asked, by `sessionId`, with a `ListAgents` fallback. It only forwards: it never acts on a row, forwards only the owner's comments, takes the project and the message from the row and not from the comment, and logs one line per ping. The `asks-board` skill's "Instant pings through one router" section has the coordinator and router rules, with the board tools that exist now: the `mcp__claude-artifacts__db_*` tools for data, and `watch`, `unwatch`, `read_comments`, `reply_comment` and `resolve_comment` for comments. The old `ArtifactData` and `ArtifactComments` names are gone.
+- **The Board Router is back.** One chat watches the board and forwards each ping to the chat that asked, by `sessionId`, with a `ListAgents` fallback. It only forwards. Its limits:
+  - It never acts on a row.
+  - It forwards only when the newest comment in the thread is the owner's.
+  - It takes the project and the message from the row, not from the comment.
+  - It logs one line per ping.
+
+  The `asks-board` skill's "Instant pings through one router" section has the coordinator and router rules, with the board tools that exist now: the `mcp__claude-artifacts__db_*` tools for data, and `watch`, `unwatch`, `read_comments`, `reply_comment` and `resolve_comment` for comments. The old `ArtifactData` and `ArtifactComments` names are gone.
 - **A coordinator reads the row, not the ping.** It does not watch the board and does not message the router back. A chat still checks the board when it starts and each time you message it, as the backup.
 - **Two sweeps, no other timers.** One startup sweep (no `where` filter, limit 1000, skip closed rows) and one backup sweep every 30 minutes (the newest 50 rows, with a high-water mark).
 - **The page pings again.** A tick, an option, "Not needed" or a note saves the row and posts one comment that starts `[asks-board] project=<project> | from=<chat> | ask=<doc_id>`, keeping its `threadId`. The page reads `routes` (read only) and posts no ping for a project with no route (`hasRoute()`).
