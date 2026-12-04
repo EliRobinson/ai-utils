@@ -2,6 +2,8 @@
 
 ## 0.1.1
 
+Tests only. The skill is unchanged, so you can skip this upgrade.
+
 **Upgrade steps:**
 
 1. Run `claude plugin marketplace update ai-utils`.
@@ -10,7 +12,7 @@
 
 **Changes:**
 
-- **Tests now check that the delete steps match `cleanup-check.mjs`** (#93). They fail if the skill's "4. Remove" steps (detach, unset the upstream, `branch -d`, `worktree remove`) differ from the script's local delete steps or run in another order. They also fail if the skill deletes a remote branch. The skill itself is unchanged, so this upgrade is optional.
+- **Tests now check that the delete steps match `cleanup-check.mjs`** (#93). They fail if the skill's "4. Remove" steps (detach, unset the upstream, `branch -d`, `worktree remove`) differ from the script's local delete steps or run in another order. They also fail if the skill deletes a remote branch.
 
 ## 0.1.0
 

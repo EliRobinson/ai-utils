@@ -165,13 +165,17 @@ class SkillTextTests(unittest.TestCase):
     def test_every_delete_step_entry_in_the_script_is_read(self):
         # An entry the pattern cannot parse would otherwise drop out unseen.
         entries = re.findall(r"^\s*\[", self._script_block(), re.M)
-        self.assertEqual(len(re.findall(r'\["([^"]+)", "([^"]+)"\]', self._script_block())), len(entries))
+        parsed = re.findall(r'\["([^"]+)", "([^"]+)"\]', self._script_block())
+        self.assertEqual(len(parsed), len(entries),
+                         "DELETE_STEPS has an entry the test's regex cannot read: fix the regex")
 
     def test_the_skill_shows_each_local_delete_step_of_the_coordinator_cleanup_check(self):
         shown = self._skill_steps()
         for label, command in self._delete_steps():
             with self.subTest(step=label):
-                self.assertIn(command, shown)
+                self.assertIn(command, shown,
+                              f"cleanup-check.mjs step {label} is not in the skill's section 4: "
+                              "update SKILL.md to match, or the script if it changed on purpose")
 
     def test_the_skill_runs_no_delete_command_the_coordinator_cleanup_check_lacks(self):
         # Catches a step removed from the script, or reworded in the skill.
@@ -180,18 +184,21 @@ class SkillTextTests(unittest.TestCase):
         for command in self._skill_steps():
             if any(mark in command for mark in marks):
                 with self.subTest(command=command):
-                    self.assertIn(command, allowed)
+                    self.assertIn(command, allowed,
+                                  f"the skill runs a delete command the script lacks: {command}")
 
     def test_the_skill_runs_its_delete_steps_in_the_coordinator_order(self):
         # The upstream read (rev-parse) is left out: the skill reads it first on
         # purpose, to know what to restore if a later step fails.
         shown = self._skill_steps()
         wanted = [c for _, c in self._delete_steps() if "rev-parse" not in c and c in shown]
-        self.assertEqual(wanted, [c for c in shown if c in wanted])
+        self.assertEqual(wanted, [c for c in shown if c in wanted],
+                         "section 4 runs the delete steps in a different order than DELETE_STEPS")
 
     def test_the_skill_does_not_delete_a_remote_branch(self):
         # Pins D1 by name, on top of the banned-command check.
-        self.assertNotIn("push origin --delete", RUNNABLE)
+        self.assertNotIn("push origin --delete", RUNNABLE,
+                         "the skill must never delete a remote branch")
 
 
 if __name__ == "__main__":
