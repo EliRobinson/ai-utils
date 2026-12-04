@@ -26,7 +26,7 @@ It then:
 
 ## Other cleanup tools
 
-The `agent-roster` coordinator has "Cleanup after a merge" (`docs/agents/coordinator-prompt.md`) and `scripts/cleanup-check.mjs`. They clean up one named PR's branch and worktree after its merge. This skill follows the same delete steps (detach at the merged commit, unset the upstream, `branch -d`, `worktree remove`), but sweeps the whole repo, only when you type it, and only after you approve the list. A test keeps its list of allowed cache folders the same as that script's.
+The `agent-roster` coordinator has "Cleanup after a merge" (`docs/agents/coordinator-prompt.md`) and `scripts/cleanup-check.mjs`. They clean up one named PR's branch and worktree after its merge. This skill follows the same delete steps (detach at the merged commit, unset the upstream, `branch -d`, `worktree remove`), but sweeps the whole repo, only when you type it, and only after you approve the list. Tests keep this skill's cache-folder list and delete steps the same as that script's.
 
 If you also have the `clean-up-branches` plugin, the two do not interact. Use `/clean-up` when you want the rules above, the shown list and the typed yes.
 
