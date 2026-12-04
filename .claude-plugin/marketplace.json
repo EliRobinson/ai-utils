@@ -28,7 +28,7 @@
       "name": "asks-board",
       "description": "One claude.ai artifact board for the asks your Claude chats need you to settle with a click. Chats add asks; your clicks ping the asking chat through one Board Router chat. Includes the daily-use skill and a setup skill with the board page template.",
       "source": "./plugins/asks-board",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "category": "productivity",
       "tags": [
         "artifact",
@@ -51,6 +51,22 @@
         "mutation-testing",
         "tdd",
         "property-based-testing"
+      ]
+    },
+    {
+      "name": "clean-up",
+      "description": "Manual-only /clean-up skill. It lists old git branches and worktrees, shows what it will remove and what it keeps (with a reason for each), waits for your yes, then removes only fully merged work. Never forces.",
+      "source": "./plugins/clean-up",
+      "version": "0.1.1",
+      "author": {
+        "name": "Eli Robinson"
+      },
+      "category": "development",
+      "tags": [
+        "git",
+        "worktree",
+        "branches",
+        "cleanup"
       ]
     }
   ]

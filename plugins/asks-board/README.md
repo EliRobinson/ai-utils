@@ -15,6 +15,7 @@ To get a fixed board page after a change merges, republish `board-template.html`
 
 ```
 skills/asks-board/            daily rules: add asks, check in, coordinator and router rules
+skills/ask-me/                manual-only /ask-me: the chat asks back what you have not answered, one at a time
 skills/asks-board-setup/      setup steps + board-template.html (the board page)
                               + scripts/check-board-page.mjs (tests the page's section, 30-day hide, click, ping, option, filter and receipt logic, that one click sends one ping, and that the page only reads routes)
 ```
@@ -25,6 +26,14 @@ Personal values never go in this repo. Each user keeps them in `~/.claude/asks-b
 Board: https://claude.ai/artifact/<id>
 Owner: <first name>
 ```
+
+## /ask-me
+
+Type `/ask-me` in any Claude Code chat. The chat looks back over its own conversation and finds every question, decision, approval or ask you have not answered. It asks them one per turn. Each question stands alone, gives at most 2 options and names the chat's own pick. When none are left, it says so in one line.
+
+It reads the board first and closes a board row when you answer it here. For anything on the chat-only list, you type the exact words (such as `merge 42`); an option pick does not count. You can say "skip" or "stop".
+
+It runs only when you type it. Its frontmatter sets `disable-model-invocation: true`, so Claude never loads it on its own. If the bare `/ask-me` does not run, type `/asks-board:ask-me`.
 
 ## Set it up
 

@@ -2,7 +2,7 @@
 
 Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-board`; 1.2.0 (chat-only asks) is described under agent-roster 1.14.0 in `plugins/agent-roster/CHANGELOG.md`.
 
-## 2.1.0
+## 2.2.0
 
 The Board Router, pings and `routes` come back (#91). The 30-day hide of old closed rows, the Show older button and the other 2.0.0 gains stay. The waiting-on-you-in-your-chats count does not come back.
 
@@ -30,6 +30,10 @@ The Board Router, pings and `routes` come back (#91). The 30-day hide of old clo
 - **The page pings again.** A tick, an option, "Not needed" or a note saves the row and posts one comment that starts `[asks-board] project=<project> | from=<chat> | ask=<doc_id>`, keeping its `threadId`. The page reads `routes` (read only) and posts no ping for a project with no route (`hasRoute()`).
 - **Setup** picks and starts the router, seeds `routes`, lists the router limits and runs the ping test.
 - `scripts/check-board-page.mjs` tests the ping text, the one-click-one-ping rule, the `routes` read and the 30-day cases, and checks that no waiting-count code is in the page.
+
+## 2.1.0
+
+- **New `/ask-me` skill** (#90). Type `/ask-me` in a chat and it looks back over its own conversation for every question, decision, approval or ask you have not answered. It asks them one per turn, with at most 2 options and its own pick named, and says so in one line when none are left. It sets `disable-model-invocation: true`, so it runs only when you type it. Update with `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils`. If the bare `/ask-me` does not run, type `/asks-board:ask-me`.
 
 ## 2.0.1
 
