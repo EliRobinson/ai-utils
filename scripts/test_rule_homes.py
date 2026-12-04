@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_validate_plugins import BOARD_RULE as BOARD_ROUTER_RULE, rule_home, vp
+from test_validate_plugins import BOARD_ROUTER_RULE, rule_home, vp
 
 HAND_OFF_RULE = rule_home("## Hand off every task")
 CHAT_ASK_RULE = rule_home("2. **Asks a board click cannot resolve go in chat, not on the Asks board.**")

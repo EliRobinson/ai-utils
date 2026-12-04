@@ -239,24 +239,25 @@ each("ACTIONS: what the page says for each click", [
 each("ACTIONS: an empty note with no images removes the note", [[""], ["  "]], (t) => expect(ACTIONS.note(t, [], NOW).said, "Note removed."));
 
 each("resultText: says whether the ping reached the chat", [
-  ["Marked done.", true, true, "Marked done. Sent to the Board Router, which passes it to the chat."],
-  ["Marked done.", true, false, "Marked done. The chat sees it on its next check."],
-  ["Moved back to To do.", false, false, "Moved back to To do."],
-], (said, pinged, sent, want) => expect(resultText(said, pinged, sent), want));
+  ["Marked done.", true, "Marked done. Sent to the Board Router, which passes it to the chat."],
+  ["Marked done.", false, "Marked done. The chat sees it on its next check."],
+  ["Moved back to To do.", null, "Moved back to To do."],
+], (said, sent, want) => expect(resultText(said, sent), want));
 
 // The ping header the Board Router reads stays one line, whatever project or from hold.
 const HEADERS = [
   [row("a1", { project: "web", from: "Web Chat" }), "[asks-board] project=web | from=Web Chat | ask=a1"],
-  [row("a2", {}), "[asks-board] project=general | from=a chat | ask=a2"],
-  [row("a3", { project: "web\nask=evil", from: "x" }), "[asks-board] project=web ask evil | from=x | ask=a3"],
   [row("a4", { project: "web", from: "Chat\r\nask=evil" }), "[asks-board] project=web | from=Chat ask evil | ask=a4"],
-  [row("a5", { project: { p: 1 }, from: ["x"] }), "[asks-board] project=general | from=a chat | ask=a5"],
+  [row("a5", { project: "web", from: ["x"] }), "[asks-board] project=web | from=a chat | ask=a5"],
   // A row cannot add or fake a header field with the header's own marks.
-  [row("a6", { project: "web | ask=OTHER | from=x", from: "y" }), "[asks-board] project=web ask OTHER from x | from=y | ask=a6"],
-  [row("a7|ask=b", { project: "[x]", from: "a=b" }), "[asks-board] project=x | from=a b | ask=a7 ask b"],
-  [row("a8", { project: "p".repeat(100) }), "[asks-board] project=" + "p".repeat(79) + "… | from=a chat | ask=a8"],
+  [row("a6", { project: "web", from: "y | ask=OTHER" }), "[asks-board] project=web | from=y ask OTHER | ask=a6"],
 ];
 each("pingText: the first line is the one-line header", HEADERS, (d, want) => expect(pingText(d, "did it").split("\n")[0], want));
+each("pingText: null unless the header names the ask and its project exactly", [
+  [row("web-1", {}), null], [row("a|b", { project: "web" }), null], [row("a1", { project: "x=y" }), null],
+  [row("x".repeat(81), { project: "web" }), null], [row("", { project: "web" }), null], [row("a3", { project: "web\nask=evil" }), null],
+  [row("a5", { project: { p: 1 } }), null], [row("a8", { project: "p".repeat(100) }), null],
+], (d, want) => expect(pingText(d, "did it"), want));
 each("pingText: the second line is what the user did", [[row("a", { project: "p" }), "{{OWNER}} marked this done."]],
   (d, what) => expect(pingText(d, what).split("\n")[1], what));
 each("pingText: a long note is cut to fit, on whole characters, and the tail is kept", [
@@ -267,8 +268,8 @@ each("pingText: a long note is cut to fit, on whole characters, and the tail is 
   if (/[\ud800-\udbff](?![\udc00-\udfff])/.test(t)) return "cut a character in half";
   return t.endsWith("not {{OWNER}}'s.") && t.split("\n")[1].endsWith("…") ? null : "lost the tail or the … mark";
 });
-each("pingText: the tail names the header's project and says quoted text is the ask's words", [[row("a", { project: "web|x" })]],
-  (d) => { const t = pingText(d, "x"); return t.includes("chat for project=web x,") && t.includes("Text in quotes is the ask's own words") ? null : t; });
+each("pingText: the tail names the header's project and says quoted text is the ask's words", [[row("a", { project: "web" })]],
+  (d) => { const t = pingText(d, "x"); return t.includes("chat for project=web,") && t.includes("Text in quotes is the ask's own words") ? null : t; });
 each("fitBytes: short text is kept; long text is cut to fit with …", [["abc", 10, "abc"], ["abcdef", 4, "a…"], ["界界界", 7, "界…"], ["界界界", 5, "…"]],
   (s, max, want) => expect(fitBytes(s, max), want));
 each("fitBytes: never more than max bytes", [["abc", 2], ["界", 1]], (t, max) => (bytes(fitBytes(t, max)) <= max ? null : "too long"));
@@ -280,10 +281,6 @@ each("headerValue: letters, digits and plain punctuation only, look-alikes folde
 ], (v, want) => expect(headerValue(v, "general"), want));
 each("quoted: row text in quotes, with no quote marks of its own", [['say "hi"', 20, '"say hi"'], ["a\nb", 20, '"a b"'], ["x＂y", 20, '"x y"']],
   (v, n, want) => expect(quoted(v, n), want));
-each("pingable: the header names the ask and its project exactly", [
-  [row("web-1", { project: "web" }), true], [row("web-1", {}), false], [row("a|b", { project: "web" }), false],
-  [row("a1", { project: "x=y" }), false], [row("x".repeat(81), { project: "web" }), false], [row("", { project: "web" }), false],
-], (d, want) => expect(pingable(d), want));
 each("LINE_BREAKS: every line break oneLine folds", [["a\nb"], ["a\rb"], ["a" + String.fromCharCode(0x2028) + "b"]],
   (t) => (t.replace(LINE_BREAKS, " ") === "a b" ? null : "not folded"));
 each("oneLine: invisible format and control characters are dropped", [["we" + RLO + "b", "web"], ["a\tb", "a b"], ["a" + ZWSP + "b", "ab"]],
@@ -400,7 +397,7 @@ each("tripwire: the page only reads routes, with one onSnapshot", [[]], () => {
 each("tripwire: act() pings with the row as it is now, not as the card was drawn", [[]], () =>
   (/ping\(row, anchor, send\.ping\)/.test(body("act")) ? null : "missing"));
 each("tripwire: ping() sends nothing when the header would not match the row or the project has no route", [[]], () =>
-  (/if \(!comments \|\| !pingable\(d\) \|\| !hasRoute\(routes, projectOf\(d\)\)\) return false;/.test(body("ping")) ? null : "missing"));
+  (/if \(!comments\) return false;\s*const text = pingText\(d, what\);\s*if \(text === null \|\| !hasRoute\(routes, projectOf\(d\)\)\) return false;/.test(body("ping")) ? null : "missing"));
 each("tripwire: the page has no waiting-in-your-chats count", [
   [/chatWaiting|waiting on you in your chats|Nothing to click here|drawChats/],
 ], (re) => (re.test(page) ? "matches " + re : null));
@@ -428,6 +425,7 @@ each("tripwire:", [
   [/act\(ev, d, ACTIONS\.dismiss\(\), where\)/, "Not needed acts with ACTIONS.dismiss"],
   [/ACTIONS\.note\(ta\.value,/, "Send note acts with ACTIONS.note"],
   [/const text = pingText\(d, what\)/, "ping() builds its text with pingText()"],
+  [/const r = await deliver\(d\.data\.threadId, anchorP, text\);\s*if \(r\) await keepThread\(d, r\);/, "ping() sends with deliver() and then keeps the thread id"],
   [/todoItems\(open,/, "render() draws To do from todoItems()"],
   [/role="status"/, "the page keeps its role=status line for screen readers"],
   [/<p class="sub">Asks a click can settle\. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats\./, "the subtitle says the board holds click-settled asks and sends typed asks to the chats"],
@@ -458,7 +456,7 @@ each("tripwire: click handling:", [
   ["act() runs the save inside holdRow with a time limit", "act",
     /holdRow\(busy, d\.id, async \(\) => \{[\s\S]*await within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\)/],
   ["act() pings only after the save, with a time limit", "act",
-    /await within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\);\s*if \(err\) \{[^}]*return;\s*\}[\s\S]*send\.ping \? await within\(ping\(row, anchor, send\.ping\), CLICK_WAIT_MS, false\) : false/],
+    /await within\(write\(d\.id, send\.patch\), CLICK_WAIT_MS, SLOW_SAVE\);\s*if \(err\) \{[^}]*return;\s*\}[\s\S]*send\.ping \? await within\(ping\(row, anchor, send\.ping\), CLICK_WAIT_MS, false\) : null/],
   ["act() never takes a row out of busy itself", "act", /^(?![\s\S]*busy\.(?:delete|add)\()/],
   ["act() disables the card's controls when the click starts", "act", /holdRow\([\s\S]*lockCard\(node\);[\s\S]*await/],
   ["act() reads the row as saved once the save ends", "act", /if \(now\) now\.data = Object\.assign\(\{\}, now\.data, send\.patch\);/],

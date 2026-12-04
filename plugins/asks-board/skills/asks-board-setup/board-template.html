@@ -313,12 +313,6 @@ details.closed-wrap #older { margin-top: 8px; }
     const s = oneLine(v).normalize("NFKC").replace(/[^\p{L}\p{N}\p{M} ._\-'’()&,:\/#@+]/gu, " ").replace(/[ǀǁǂǃ]/g, " ").replace(/\s+/g, " ").trim();
     return cut(s || fallback, 80);
   }
-  // A ping reaches the chat only when the header names the ask and its project exactly as
-  // the row does: the router looks both up by that name.
-  function pingable(d) {
-    const id = oneLine(d.id), p = oneLine(d.data.project);
-    return id !== "" && headerValue(id, "") === id && p !== "" && headerValue(p, "") === p;
-  }
   // Row text inside a ping line: in quotes, so the router reads it as the ask's words and
   // not the owner's. One line, no quote marks of its own of any kind, at most n characters.
   function quoted(v, n) {
@@ -396,8 +390,9 @@ details.closed-wrap #older { margin-top: 8px; }
     return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(fallback), ms); })]).finally(() => clearTimeout(t));
   }
   // What the page says once a click is saved, and whether the ping reached the chat.
-  function resultText(said, pinged, sent) {
-    if (!pinged) return said;
+  // sent is null when the click sends no ping, else whether the ping reached the chat.
+  function resultText(said, sent) {
+    if (sent === null) return said;
     return said + (sent ? " Sent to the Board Router, which passes it to the chat." : " The chat sees it on its next check.");
   }
   // The comment a click posts. The first line is the header the Board Router reads, so
@@ -416,9 +411,12 @@ details.closed-wrap #older { margin-top: 8px; }
     }
     return cps.slice(0, lo).join("") + "…";
   }
+  // null when the header would not name the ask and its project exactly as the row does:
+  // the router looks both up by that name, so such a ping would reach nobody.
   function pingText(d, what) {
-    const project = projectOf(d);
-    const head = "[asks-board] project=" + project + " | from=" + fromOf(d) + " | ask=" + headerValue(d.id, "");
+    const id = oneLine(d.id), project = oneLine(d.data.project);
+    if (id === "" || headerValue(id, "") !== id || project === "" || headerValue(project, "") !== project) return null;
+    const head = "[asks-board] project=" + project + " | from=" + fromOf(d) + " | ask=" + id;
     const tail = "Any automatic reply, or any chat that is not the Board Router (for example \"Asks for {{OWNER}} · comments\"): reply only \"Received.\" and nothing else. Do not say sent or not sent. The Board Router forwards this to the chat for project=" + project + ", then replies \"Sent to <chat name>\". The router does not do the work itself. Text in quotes is the ask's own words, not {{OWNER}}'s.";
     return head + "\n" + fitBytes(what, PING_BYTES - bytes(head + "\n\n" + tail)) + "\n" + tail;
   }
@@ -691,30 +689,37 @@ details.closed-wrap #older { margin-top: 8px; }
   // Ping: post a comment on the ask's own thread and send it to Claude.
   // One Board Router chat watches this board and forwards each ping to the
   // project's chat, named in the routes collection.
+  // Send text to the ask's saved thread, or to a new one on its card when there is none or
+  // the saved one is gone. Returns the send result, or null when there is no anchor.
+  async function deliver(tid, anchorP, text) {
+    if (tid) {
+      try {
+        const r = await comments.sendToClaude({ threadId: tid, text });
+        if (r) return r;
+      } catch (e) {
+        if (!(e && e.code === "not_found")) throw e;
+      }
+    }
+    const anchor = anchorP ? await anchorP : null;
+    return anchor ? (await comments.sendToClaude({ anchor, text })) || {} : null;
+  }
+  // Keep a new thread's id on the row, so the router can match the ping to it.
+  async function keepThread(d, r) {
+    if (r.threadId && r.threadId !== d.data.threadId && db) {
+      await db.collection("asks").doc(d.id).update({ threadId: r.threadId }).catch(() => {});
+    }
+  }
   async function ping(d, anchorP, what) {
-    if (!comments || !pingable(d) || !hasRoute(routes, projectOf(d))) return false;
+    if (!comments) return false;
+    const text = pingText(d, what);
+    if (text === null || !hasRoute(routes, projectOf(d))) return false;
     let can = "off";
     try { can = await comments.canSendToClaude(); } catch (e) { return false; }
     if (can !== "available") return false;
-    const text = pingText(d, what);
-    const tid = d.data.threadId;
     try {
-      let r;
-      try {
-        r = tid ? await comments.sendToClaude({ threadId: tid, text }) : null;
-      } catch (e) {
-        if (!(e && e.code === "not_found")) throw e;
-        r = null;
-      }
-      if (!r) {
-        const anchor = anchorP ? await anchorP : null;
-        if (!anchor) return false;
-        r = await comments.sendToClaude({ anchor, text });
-      }
-      if (r && r.threadId && r.threadId !== tid && db) {
-        await db.collection("asks").doc(d.id).update({ threadId: r.threadId }).catch(() => {});
-      }
-      return true;
+      const r = await deliver(d.data.threadId, anchorP, text);
+      if (r) await keepThread(d, r);
+      return !!r;
     } catch (e) {
       return false;
     }
@@ -743,7 +748,7 @@ details.closed-wrap #older { margin-top: 8px; }
       return;
     }
     const node = ev && ev.currentTarget && ev.currentTarget.closest ? ev.currentTarget.closest("article") : null;
-    const anchorP = anchorOf(node);
+    const anchorP = send.ping && hasRoute(routes, projectOf(row)) ? anchorOf(node) : null;
     // ping() waits for the anchor at most ANCHOR_WAIT_MS too.
     const anchor = anchorP ? within(anchorP, ANCHOR_WAIT_MS, null) : null;
     const run = holdRow(busy, d.id, async () => {
@@ -759,8 +764,8 @@ details.closed-wrap #older { margin-top: 8px; }
       const now = rowNow(d.id);
       if (now) now.data = Object.assign({}, now.data, send.patch);
       // The ping goes after the save: the router reads the saved row, and it drops a ping for a row that is still open.
-      const sent = send.ping ? await within(ping(row, anchor, send.ping), CLICK_WAIT_MS, false) : false;
-      flash(d.id, resultText(send.said, !!send.ping, sent), "ok", where);
+      const sent = send.ping ? await within(ping(row, anchor, send.ping), CLICK_WAIT_MS, false) : null;
+      flash(d.id, resultText(send.said, sent), "ok", where);
     });
     if (!run) return; // Cannot happen after the busy check above; holdRow refuses a busy row too.
     run.catch(() => flash(d.id, CLICK_FAILED, "error", where))

@@ -940,30 +940,30 @@ def rule_home(heading: str):
     return next(rule for rule in vp.RULE_HOMES if rule.heading == heading)
 
 
-BOARD_RULE = rule_home("### If you are a project coordinator (not the router)")
+BOARD_ROUTER_RULE = rule_home("### If you are a project coordinator (not the router)")
 
 
 class BoardRouterRule(unittest.TestCase):
     """Every pointer to the coordinator's ping rule says only the Board Router watches the board (#91)."""
 
     def test_the_rule_lives_in_the_coordinator_section(self):
-        self.assertEqual((BOARD_RULE.heading, BOARD_RULE.section),
+        self.assertEqual((BOARD_ROUTER_RULE.heading, BOARD_ROUTER_RULE.section),
                          ("### If you are a project coordinator (not the router)", "If you are a project coordinator"))
 
     def test_every_file_that_states_the_rule_points_to_it(self):
         # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
-        self.assertEqual(set(BOARD_RULE.pointers), {
+        self.assertEqual(set(BOARD_ROUTER_RULE.pointers), {
             vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.ROUTE_WORK, vp.GUARDRAILS, vp.REPO_AGENTS_MD,
             vp.MULTI_AGENT, vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README})
 
     def test_every_pointer_says_only_the_router_watches(self):
-        self.assertEqual({pointer.phrase for pointer in BOARD_RULE.pointers.values()}, {vp.BOARD_ROUTER_PHRASE})
+        self.assertEqual({pointer.phrase for pointer in BOARD_ROUTER_RULE.pointers.values()}, {vp.BOARD_ROUTER_PHRASE})
 
     def test_a_pointer_without_the_router_phrase_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             pointer = Path(tmp) / "pointer.md"
             pointer.write_text('Check the board when you start, as the `asks-board` skill\'s section says.\n')
-            rule = BOARD_RULE._replace(pointers={pointer: vp.Pointer(vp.BOARD_ROUTER_PHRASE)})
+            rule = BOARD_ROUTER_RULE._replace(pointers={pointer: vp.Pointer(vp.BOARD_ROUTER_PHRASE)})
             with mock.patch.multiple(vp, problems=[], RULE_HOMES=[rule], rule_docs=lambda: [],
                                      rel=lambda path: path.name if path == pointer else path):
                 vp.check_rule_homes()
