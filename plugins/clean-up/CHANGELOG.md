@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1
+
+**Upgrade steps:**
+
+1. Run `claude plugin marketplace update ai-utils`.
+2. Run `claude plugin update clean-up@ai-utils`.
+3. Restart Claude Code.
+
+**Changes:**
+
+- **A test now keeps the delete steps in step with `cleanup-check.mjs`** (#93). It fails if the skill's "4. Remove" steps (detach, unset the upstream, `branch -d`, `worktree remove`) differ from the script's `DELETE_STEPS`, or run in another order. The skill itself is unchanged.
+
 ## 0.1.0
 
 **Upgrade steps:**

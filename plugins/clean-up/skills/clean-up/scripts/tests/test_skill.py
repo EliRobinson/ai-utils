@@ -143,6 +143,36 @@ class SkillTextTests(unittest.TestCase):
             with self.subTest(folder=folder):
                 self.assertIn(f"`{folder}`", section("2."))
 
+    def _delete_steps(self):
+        """DELETE_STEPS from cleanup-check.mjs as (label, command), with the
+        skill's `<target>` standing in for the script's `<head>`."""
+        if not CLEANUP_CHECK.is_file():
+            self.skipTest("agent-roster is not in this checkout")
+        listed = re.search(r"DELETE_STEPS = \[(.*?)\n\];", CLEANUP_CHECK.read_text(), re.S).group(1)
+        steps = re.findall(r'\["([^"]+)", "([^"]+)"\]', listed)
+        self.assertTrue(steps, "found no DELETE_STEPS")
+        return [(label, command.replace("<head>", "'<target>'")) for label, command in steps]
+
+    def test_the_skill_shows_each_local_delete_step_of_the_coordinator_cleanup_check(self):
+        remove = commands(section("4."))
+        for label, command in self._delete_steps():
+            if label == "D1":  # the remote delete: the skill never does it
+                continue
+            with self.subTest(step=label):
+                self.assertIn(command, remove)
+
+    def test_the_skill_changes_things_in_the_coordinator_order(self):
+        # The upstream read (rev-parse) is left out: the skill reads it first on
+        # purpose, to know what to restore if a later step fails.
+        remove = section("4.")
+        places = [remove.find(f"`{command}`") for label, command in self._delete_steps()
+                  if label != "D1" and "rev-parse" not in command]
+        self.assertEqual(places, sorted(places))
+        self.assertNotIn(-1, places)
+
+    def test_the_skill_does_not_delete_a_remote_branch_like_step_d1(self):
+        self.assertNotIn("push origin --delete", RUNNABLE)
+
 
 if __name__ == "__main__":
     unittest.main()
