@@ -1,0 +1,14 @@
+{
+  "name": "clean-up",
+  "version": "0.1.0",
+  "description": "Manual-only /clean-up skill. It lists old git branches and worktrees, shows what it will remove and what it keeps (with a reason for each), waits for your yes, then removes only fully merged work. Never forces.",
+  "author": {
+    "name": "Eli Robinson"
+  },
+  "keywords": [
+    "git",
+    "worktree",
+    "branches",
+    "cleanup"
+  ]
+}

@@ -52,6 +52,22 @@
         "tdd",
         "property-based-testing"
       ]
+    },
+    {
+      "name": "clean-up",
+      "description": "Manual-only /clean-up skill. It lists old git branches and worktrees, shows what it will remove and what it keeps (with a reason for each), waits for your yes, then removes only fully merged work. Never forces.",
+      "source": "./plugins/clean-up",
+      "version": "0.1.0",
+      "author": {
+        "name": "Eli Robinson"
+      },
+      "category": "development",
+      "tags": [
+        "git",
+        "worktree",
+        "branches",
+        "cleanup"
+      ]
     }
   ]
 }
