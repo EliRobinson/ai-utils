@@ -143,34 +143,54 @@ class SkillTextTests(unittest.TestCase):
             with self.subTest(folder=folder):
                 self.assertIn(f"`{folder}`", section("2."))
 
-    def _delete_steps(self):
-        """DELETE_STEPS from cleanup-check.mjs as (label, command), with the
-        skill's `<target>` standing in for the script's `<head>`."""
-        if not CLEANUP_CHECK.is_file():
+    def _script_block(self):
+        if not (REPO / "plugins/agent-roster").is_dir():
             self.skipTest("agent-roster is not in this checkout")
-        listed = re.search(r"DELETE_STEPS = \[(.*?)\n\];", CLEANUP_CHECK.read_text(), re.S).group(1)
-        steps = re.findall(r'\["([^"]+)", "([^"]+)"\]', listed)
-        self.assertTrue(steps, "found no DELETE_STEPS")
-        return [(label, command.replace("<head>", "'<target>'")) for label, command in steps]
+        self.assertTrue(CLEANUP_CHECK.is_file(), "cleanup-check.mjs moved: update CLEANUP_CHECK")
+        found = re.search(r"DELETE_STEPS = \[(.*?)\n\];", CLEANUP_CHECK.read_text(), re.S)
+        self.assertIsNotNone(found, "DELETE_STEPS not found in cleanup-check.mjs")
+        return found.group(1)
+
+    def _delete_steps(self):
+        """DELETE_STEPS from cleanup-check.mjs as (label, command), minus D1
+        (the remote delete, which the skill never runs), with the skill's
+        `<target>` standing in for the script's `<head>`."""
+        steps = re.findall(r'\["([^"]+)", "([^"]+)"\]', self._script_block())
+        return [(label, command.replace("<head>", "'<target>'")) for label, command in steps if label != "D1"]
+
+    def _skill_steps(self):
+        """Every command on the numbered steps of section 4, in order."""
+        return [c for line in re.findall(r"^\d\. .*$", section("4."), re.M) for c in commands(line)]
+
+    def test_every_delete_step_entry_in_the_script_is_read(self):
+        # An entry the pattern cannot parse would otherwise drop out unseen.
+        entries = re.findall(r"^\s*\[", self._script_block(), re.M)
+        self.assertEqual(len(re.findall(r'\["([^"]+)", "([^"]+)"\]', self._script_block())), len(entries))
 
     def test_the_skill_shows_each_local_delete_step_of_the_coordinator_cleanup_check(self):
-        remove = commands(section("4."))
+        shown = self._skill_steps()
         for label, command in self._delete_steps():
-            if label == "D1":  # the remote delete: the skill never does it
-                continue
             with self.subTest(step=label):
-                self.assertIn(command, remove)
+                self.assertIn(command, shown)
 
-    def test_the_skill_changes_things_in_the_coordinator_order(self):
+    def test_the_skill_runs_no_delete_command_the_coordinator_cleanup_check_lacks(self):
+        # Catches a step removed from the script, or reworded in the skill.
+        allowed = {command for _, command in self._delete_steps()}
+        marks = ("branch -d", "worktree remove", "switch --detach", "--unset-upstream", "@{upstream}")
+        for command in self._skill_steps():
+            if any(mark in command for mark in marks):
+                with self.subTest(command=command):
+                    self.assertIn(command, allowed)
+
+    def test_the_skill_runs_its_delete_steps_in_the_coordinator_order(self):
         # The upstream read (rev-parse) is left out: the skill reads it first on
         # purpose, to know what to restore if a later step fails.
-        remove = section("4.")
-        places = [remove.find(f"`{command}`") for label, command in self._delete_steps()
-                  if label != "D1" and "rev-parse" not in command]
-        self.assertEqual(places, sorted(places))
-        self.assertNotIn(-1, places)
+        shown = self._skill_steps()
+        wanted = [c for _, c in self._delete_steps() if "rev-parse" not in c and c in shown]
+        self.assertEqual(wanted, [c for c in shown if c in wanted])
 
-    def test_the_skill_does_not_delete_a_remote_branch_like_step_d1(self):
+    def test_the_skill_does_not_delete_a_remote_branch(self):
+        # Pins D1 by name, on top of the banned-command check.
         self.assertNotIn("push origin --delete", RUNNABLE)
 
 

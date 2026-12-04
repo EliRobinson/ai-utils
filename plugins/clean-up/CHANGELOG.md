@@ -10,7 +10,7 @@
 
 **Changes:**
 
-- **A test now keeps the delete steps in step with `cleanup-check.mjs`** (#93). It fails if the skill's "4. Remove" steps (detach, unset the upstream, `branch -d`, `worktree remove`) differ from the script's `DELETE_STEPS`, or run in another order. The skill itself is unchanged.
+- **Tests now check that the delete steps match `cleanup-check.mjs`** (#93). They fail if the skill's "4. Remove" steps (detach, unset the upstream, `branch -d`, `worktree remove`) differ from the script's local delete steps or run in another order. They also fail if the skill deletes a remote branch. The skill itself is unchanged, so this upgrade is optional.
 
 ## 0.1.0
 
