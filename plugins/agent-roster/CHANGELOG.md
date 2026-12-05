@@ -2,6 +2,23 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.28.0
+
+The Board Router comes back (#91). The coordinator checks the board when it starts and on each message, as the backup, and a ping from the router wakes it.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils` and `claude plugin update asks-board@ai-utils` (to 2.1.0), then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `AGENTS.md`, `docs/agents/multi-agent.md` and `docs/agents/coordinator-prompt.md`, and adds a route for the repo's coordinator.
+3. Start a new coordinator chat from the new prompt. It sets its `sessionId` on the route and adds a test ask.
+
+**Changes:**
+
+- **Rules for coordinators.** Only the Board Router watches the board for live pings. A coordinator never does, never messages the router back, and handles a ping as the `asks-board` skill's "If you are a project coordinator" section says. This is in the coordinator prompt, `route-work` rule 2, the setup skill and its `agents-guardrails.md` and `multi-agent.md` templates, and the README.
+- **Setup.** The setup skill reads the project's route, adds a missing one (`session` is `<Repo name> Coordinator`, no `sessionId`) and does not message the router. The coordinator names its chat exactly as the route says and sets its own `sessionId` when it starts.
+- **Tool names.** The board steps name the `mcp__claude-artifacts__db_*` tools, as `ArtifactData` is gone.
+- **Validator.** The board's `RuleHome` points at the `asks-board` skill's "If you are a project coordinator" section again, with the phrase "only the board router watches". The check that flagged the router rules is removed; a narrow check keeps the waiting count ("waiting on you in your chats", a coordinator writing `chatWaiting`) out of the rule docs.
+
 ## 1.27.1
 
 The coordinator prompt change is wording only; nothing changed in what any rule means (#86).

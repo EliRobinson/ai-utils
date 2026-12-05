@@ -4,8 +4,8 @@ One page for the asks your Claude chats need you to click. Asks that need your t
 
 - Each chat adds an "ask" (do, decide or approve) to a claude.ai artifact board. The board shows every project at once, grouped, with a filter per project and per kind.
 - You tick it, press an option, press "Not needed" or leave a note. The result shows right next to the card you clicked.
-- The page saves the click on the row. The chat that asked reads it when it starts and each time you message it; nothing watches the board. To wake a closed chat, open it and say "check board".
-- The chat acts and closes the row. A row shows as Closed only when its status is `closed`. Each click clears the chat's old `ackAt`, so a new answer is never hidden.
+- The page saves the click, then sends a comment to Claude. One chat, the **Board Router**, watches the board and forwards the ping to the chat that asked, by session id. That wakes the chat even if it is closed.
+- The chat acts, closes the row and replies in the thread. A row shows as Closed only when its status is `closed`. Each click clears the chat's old `ackAt`, so a new answer is never hidden.
 - Closed rows older than 30 days are hidden on the page; the "Show closed asks older than 30 days" button above the Closed list brings them back. Nothing is ever deleted.
 - Only asks a board click can resolve go on the board, and a click there is not approval. Asks a board click cannot resolve go in chat, not on the Asks board. Anything that needs your own words (such as "merge N") is asked in the coordinator chat. The chat-only list: "merge N", filing, editing or closing a ticket, opening a PR, creating or deleting a branch or worktree, changing the merge policy, allowing a second fix check, any ask with an option that leads to a chat-only step, and anything else that needs your own words (a deploy, accepting a security risk, a value to paste, a push beyond normal work). An agent's normal work branch, worktree or push needs no new yes. The home of this rule, with its full test, is `agent-roster:route-work` rule 2, in the agent-roster plugin.
 
@@ -14,10 +14,10 @@ To get a fixed board page after a change merges, republish `board-template.html`
 ## What is here
 
 ```
-skills/asks-board/            daily rules: add asks, check in, wake a closed chat
+skills/asks-board/            daily rules: add asks, check in, coordinator and router rules
 skills/ask-me/                manual-only /ask-me: the chat asks back what you have not answered, one at a time
 skills/asks-board-setup/      setup steps + board-template.html (the board page)
-                              + scripts/check-board-page.mjs (tests the page's section, 30-day hide, click, option, filter and receipt logic, that one click makes one save, and that the page has no comment or ping code)
+                              + scripts/check-board-page.mjs (tests the page's section, 30-day hide, click, ping, option, filter and receipt logic, that one click sends one ping, and that the page only reads routes)
 ```
 
 Personal values never go in this repo. Each user keeps them in `~/.claude/asks-board.md`:
@@ -45,7 +45,9 @@ It runs only when you type it. Its frontmatter sets `disable-model-invocation: t
 /plugin install asks-board@ai-utils
 ```
 
-Then ask Claude: "Set up my Asks board". The `asks-board-setup` skill publishes the page, writes the config file and tests a click.
+Project-to-chat routes live in the board's own `routes` collection.
+
+To set up, ask Claude: "Set up my Asks board". The `asks-board-setup` skill publishes the page, writes the config file, seeds the routes and tests a ping.
 
 To edit the skill from a local clone of this repo instead, symlink it (do not also install the plugin):
 
@@ -59,5 +61,7 @@ The source lives here, in the public `ai-utils` repo (EliRobinson/ai-utils). Eve
 
 ## Limits
 
-- A chat sees a click only when it starts or when you message it. Answers wait on the board until then.
-- No chat watches the board, and there are no pings or timed checks.
+- Pings reach only chats on the same computer. A chat on another one sees the click when it next checks the board.
+- If the router chat is closed, pings stop. Answers stay on the board, and the router forwards them when it opens. A chat also checks the board when it starts and each time you message it.
+- Only one chat may watch the board.
+- The router needs permission to use the board tools. If auto mode blocks the wake-up, you allow its tools yourself, in the router chat's own settings. An agent never edits that file. The `asks-board-setup` skill's "Limits to tell the user" lists the tools.
