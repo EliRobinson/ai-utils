@@ -141,9 +141,7 @@ Before agent-roster 1.7.0, the skill was linked by hand into `~/.claude/skills/`
 
 ## Lean ticket chats
 
-A ticket chat starts at about 135K tokens. Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses. The goal is 70K or less at start.
-
-A lean start works in the CLI only. The desktop Code tab has no documented way to give one chat its own settings file. A desktop worktree chat reads project settings from the main checkout, so project settings cannot target ticket chats only. This README does not suggest them.
+A ticket chat starts at about 135K tokens. Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses; the goal is 70K or less at start. These are the owner's steps. The rule for a lean start is `agent-roster:route-work`, "Ticket chats"; no agent reads or changes a settings file.
 
 ### Keep these
 
@@ -162,8 +160,8 @@ Make a JSON file outside every repo, for example `<path>/lean-ticket-chat.json`:
 ```json
 {
   "enabledPlugins": {
-    "<plugin>@<marketplace>": false,
-    "<plugin>@<marketplace>": false
+    "<plugin-1>@<marketplace>": false,
+    "<plugin-2>@<marketplace>": false
   },
   "disableClaudeAiConnectors": true,
   "syncClaudeAiPlugins": false,
@@ -173,21 +171,15 @@ Make a JSON file outside every repo, for example `<path>/lean-ticket-chat.json`:
 
 Write one `enabledPlugins` line for each plugin to drop. Take the ids from `claude plugin list`. The two `sync` lines are optional.
 
-Do not use `--strict-mcp-config`. It also drops plugin MCP servers, so `accessibility-agents` breaks. Do not use `--bare`. It skips hooks.
-
 ### Start and check
 
-In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json`. A `--settings` file ranks above project and user settings and below managed settings. It touches only that chat.
+In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json`. A `--settings` file ranks above project and user settings and below managed settings.
 
 To check it:
 
 1. Run `/context` and note the start-up size.
 2. Run `/mcp` and `/plugin` to see that the keep list loaded.
-3. After the chat, `token-count.mjs` reports first-call and peak context per agent.
-
-### Messaging the coordinator
-
-A CLI chat can message the desktop coordinator on the same machine. If the coordinator runs in another permission mode, it holds the message for the owner, and the message can expire. Start the lean chat in the same permission mode.
+3. After the chat, `token-count.mjs` reports first and peak context per agent.
 
 ### Owner checklist for user-scope cuts
 
