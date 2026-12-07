@@ -102,7 +102,7 @@ Do not set a timer or watch the board for this: the senders' message (below) is 
 
 ## Sweep
 
-One sweep delivers every row that waits for its chat. The Board Router and the board sweeper both run it, and nothing else does. The row is the only truth. A comment is only a doorbell: it can cause an extra sweep, never a message.
+One sweep delivers every row that waits for its chat. The Board Router and the board sweeper both run it, and nothing else does. The row is the only truth. A comment only wakes the router: it can cause an extra sweep, never a message.
 
 The rule lives in the board page's pure functions (`board-template.html`, `// BEGIN pure` block), and `scripts/check-board-page.mjs` tests them. This text must match them:
 - `forwardedAt`: UTC ISO with milliseconds, the last time a sender claimed the row to send it.
@@ -128,7 +128,7 @@ Steps:
 Each time the user ticks an ask, presses an option, marks it "Not needed" or sends a note, the board page saves the row and posts a comment and sends it to Claude (one thread per ask; the row keeps `threadId`). The comment starts with:
 `[asks-board] project=<project> | from=<chat name> | ask=<doc_id>`
 
-That comment is a doorbell. It wakes the router so a sweep runs at once. Nothing in the comment is used.
+That comment is a wake-up call. It wakes the router so a sweep runs at once. Nothing in the comment is used.
 
 The page posts no ping for a project with no `routes` row. That chat reads the click at its next check-in, and the sweeper cannot send it either.
 
@@ -147,7 +147,7 @@ The page posts no ping for a project with no `routes` row. That chat reads the c
 
 - Watch the board with `mcp__claude-artifacts__watch` (`slug` = the board's), and confirm the answer says the wake is armed. You are the only watcher.
 - **Any wake is one sweep.** A ping comment, a start, a resume: run "Sweep" once, with `routerSeenAt` as your health field. Do not match a thread to a row. Do not read `by_user` or comment text. Do not take anything from a comment.
-- **After the sweep, answer the doorbells.** Read the open threads with `read_comments`. For each open thread whose id is the `threadId` of a row you looked at in this sweep, reply with one line and `resolve_comment` it:
+- **After the sweep, answer the wake-up comments.** Read the open threads with `read_comments`. For each open thread whose id is the `threadId` of a row you looked at in this sweep, reply with one line and `resolve_comment` it:
   - "Sent to <chat name>." when you claimed and sent that row;
   - "Nothing to forward." when you did not send it (the chat already handled it, another sender has it, or there is no route or session).
   Leave every other thread untouched. Do not read or judge its text.

@@ -1132,7 +1132,11 @@ details.closed-wrap #older { margin-top: 8px; }
     }
     // Tell screen readers when the set of alerts changes (not on every redraw).
     const alertKey = alerts.map((x) => x.who).join();
-    if (alertKey !== lastAlertKey) { lastAlertKey = alertKey; if (alerts.length) say(alerts.map((x) => x.who === "Router" ? "Board Router offline." : "Board sweeper offline.").join(" ")); }
+    // A busy status line (a click result) keeps the news for the next redraw.
+    if (alertKey !== lastAlertKey && (!alerts.length || !$("status").textContent)) {
+      lastAlertKey = alertKey;
+      if (alerts.length) say(alerts.map((x) => x.who === "Router" ? "Board Router offline." : "Board sweeper offline.").join(" "));
+    }
 
     // Project filter, shown when there is more than one project.
     const pBox = $("projects"); pBox.replaceChildren();

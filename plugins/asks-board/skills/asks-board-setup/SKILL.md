@@ -70,14 +70,14 @@ What the page does (keep this when you change it):
 
 - Ask the user to close the router chat. Stopping only its watch is not enough: the router's heartbeat timer keeps writing `routerSeenAt`. Add a second test ask as in Step 5.
 - Tell the user to reload the page and press A. Then wait at most 30 minutes, or press "Run now" on the sweeper task.
-- Check that the project chat got the message and closed the row, and that the page shows "Router offline since <time>" once the router has been quiet for 35 minutes.
+- Check that the project chat got the message and closed the row, and that the page shows "Board Router offline since <time>." once the router has been quiet for 35 minutes.
 - Then restart the router chat.
 
 ## Limits to tell the user
 
 - `SendMessage` only reaches chats on the same computer. A chat on another computer gets nothing until it reads the board.
 - A chat in a different permission mode may hold the router's message until the user approves it.
-- If the router chat is closed, pings stop. Nothing is lost: answers stay on the board, and the router's sweep forwards them when it opens. The sweeper also delivers them within about 30 minutes, and the page shows "Router offline since <time>".
+- If the router chat is closed, pings stop. Nothing is lost: answers stay on the board, and the router's sweep forwards them when it opens. The sweeper also delivers them within about 30 minutes, and the page shows "Board Router offline since <time>."
 - Pings only go out for the board owner. The router ignores a click from an editor. The chat sees that click at its next board check.
 - Permission: auto mode can block the router's live wake-up. The user adds the router's tools to `permissions.allow` themselves (an agent never edits settings): the exact tools `db_get`, `db_query`, `db_write`, `watch`, `read_comments`, `reply_comment`, `resolve_comment` (each as `mcp__claude-artifacts__<name>`), `mcp__ccd_session_mgmt__list_sessions`, `ListAgents` and `SendMessage`. Start the router chat in its own folder that no other chat uses. Add the allow to that folder's `.claude/settings.local.json`, not to global or shared project settings. A global allow lets every chat write to any artifact and message any local chat without a prompt, so a chat hit by prompt injection could reach the others. Step 4 tells the user this before the test.
 - Closed asks older than 30 days are hidden on the page until the user presses "Show closed asks older than 30 days". They are never deleted.
