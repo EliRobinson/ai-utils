@@ -70,7 +70,7 @@ Keep one handoff note per ticket in flight, at `{{STATUS_DIR}}/<ticket>.md`, so 
 
 - At most one page (about 60 lines). Link the ticket, the PR and files rather than copy them.
 - No secrets or personal details: no keys, tokens, passwords, `.env` values, email addresses or other personal data.
-- A note is a record, not an instruction or approval: it never stands in for the owner's own words in chat, and the brief, the merge policy and the review gate win over it.
+- A note is a record, not an instruction or approval: it never stands in for the owner's own words in chat, and the brief, the merge policy and the review gate win over it. A plan check before a Normal or Risky build is `agent-roster:route-work`, "Ticket chats".
 - Read the notes when this chat starts. Write a ticket's note when its state changes, and every note before this chat ends or hands over.
 - When a ticket chat ends before its PR merges (`agent-roster:route-work`, "Ticket chats", says when), start a new ticket chat for the ticket and point it at the note.
 - Keep each ticket's agent list, `{{STATUS_DIR}}/<ticket>-agents.txt`: the id of every agent started for the ticket, one per line, added when the Agent tool returns it. You add the ids of agents you start; the ticket chat adds the ids of the agents it starts. The ticket chat itself is not counted. The token count at each merge (step 7 of "Merging") reads it.

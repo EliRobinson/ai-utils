@@ -81,5 +81,19 @@ class TicketChatTerms(unittest.TestCase):
                          [True] * 4)
 
 
+class PlanCheckRule(unittest.TestCase):
+    """The plan check rule (#97): route-work holds every term; no pointer holds them all."""
+
+    def test_route_work_holds_each_term(self):
+        text = vp.ROUTE_WORK.read_text(encoding="utf-8").lower()
+        for term in vp.PLAN_CHECK_TERMS:
+            with self.subTest(term[:50]):
+                self.assertIn(term, text)
+
+    def test_no_pointer_file_holds_the_whole_plan_rule(self):
+        self.assertEqual([path for path, terms in vp.TICKET_CHAT_RULE_TERMS.items()
+                          if path != vp.ROUTE_WORK and set(vp.PLAN_CHECK_TERMS) <= set(terms)], [])
+
+
 if __name__ == "__main__":
     unittest.main()

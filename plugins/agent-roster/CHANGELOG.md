@@ -2,7 +2,7 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
-## 1.29.0
+## 1.30.0
 
 The correctness critic lists each acceptance criterion of the ticket with the test that covers it (#100).
 
@@ -17,6 +17,22 @@ The correctness critic lists each acceptance criterion of the ticket with the te
 - **Criteria list.** `correctness-critic` reads the ticket's acceptance criteria (the brief if there is no ticket). Its report has a short "Criteria" list. Each line is the criterion, then `<test file>: <test name>`, `not covered` or `not testable: <why>`. A criterion with no test and no reason, and every `not covered`, is a finding (should-fix). Criteria come from the ticket body or owner and collaborator comments only. With no criteria, or an unreadable ticket, the report says so in one line and that is not a finding. The list counts toward the 300-word limit.
 - **Review gate doc.** The Correctness critic row in `review-gate.md` names the mapping.
 - **Validator.** `CRITERIA_RULE_TERMS` and `check_criteria_rule()` fail when the rule is removed from the agent file or the review gate doc. `scripts/test_criteria_rule.py` tests it.
+
+## 1.29.0
+
+A plan check before a Normal or Risky build (#97). The ticket chat writes a one-page plan, and a fresh `spec-critic` checks it before any builder starts.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/status-note.mjs`, `scripts/check-status-note.mjs`, `docs/agents/multi-agent.md`, `docs/agents/review-gate.md`, `docs/agents/coordinator-prompt.md`, and `.claude/agents/spec-critic.md` and `correctness-critic.md`.
+3. Start a new coordinator chat from the new prompt.
+
+**Changes:**
+
+- **Rule.** `route-work`, "Ticket chats", holds the full rule: when a plan is needed, who writes it, where it lives, its sections, who checks it, and that no builder starts while an open question is unanswered. Other files point to it.
+- **Template and script.** The setup skill's `templates/plan-note.md` is an empty plan. `status-note.mjs` checks a file named `<ticket>-plan.md` against its sections (Open questions, Files to change, Approach, Risks); any other name is still a handoff note.
+- **Agents.** The builders read the plan when the brief names one. The critics and `pr-finisher` treat an edit to a file not in the plan as a finding, not a block. `spec-critic` has a plan-check mode.
 
 ## 1.28.0
 
