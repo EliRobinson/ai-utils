@@ -169,13 +169,13 @@ Make a JSON file outside every repo, for example `<path>/lean-ticket-chat.json`:
 }
 ```
 
-Write one `enabledPlugins` line for each plugin to drop. Take the ids from `claude plugin list`. The two `sync` lines are optional: they stop claude.ai plugins and skills from syncing into the chat. Check with `/mcp` that `disableClaudeAiConnectors` took effect.
+Write one `enabledPlugins` line for each plugin to drop, each set to `false`, never `true`. Take the ids from `claude plugin list`. The two `sync` lines are optional: they stop claude.ai plugins and skills from syncing into the chat. Check with `/mcp` that `disableClaudeAiConnectors` took effect.
 
 The lean file holds only `enabledPlugins`, `disableClaudeAiConnectors` and the `sync*` keys. Never put `permissions`, `hooks`, `disableAllHooks`, `defaultMode` or `env` in it: a `--settings` file ranks above project settings, so they would switch off this repo's guardrails for that chat. Never drop a plugin that carries a hook or an agent the review gate needs.
 
 ### Start and check
 
-In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json --permission-mode <the coordinator's mode>`. The coordinator's mode is the one its own session shows; if the modes differ, the CLI chat's messages to the coordinator are held and can expire. A `--settings` file ranks above project and user settings and below managed settings.
+In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json --permission-mode <the coordinator's mode>`, never a more permissive one. The coordinator's mode is the one its own session shows; if the modes differ, the CLI chat's messages to the coordinator are held and can expire. A `--settings` file ranks above project and user settings and below managed settings.
 
 To check it:
 
