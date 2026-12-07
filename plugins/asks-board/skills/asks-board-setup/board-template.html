@@ -22,6 +22,7 @@
   --error-soft: #fbe9e7;
   --do: #2b6a4a;
   --decide: #7d5000;
+  --warn: #7d5000;
   --approve: #7a2f6b;
   --code-bg: #eceee9;
   --skeleton: #e3e6e0;
@@ -35,7 +36,7 @@
     --bg: #121819; --panel: #1a2224; --panel-2: #161d1f; --ink: #e6ebe8; --muted: #a0adae; --line: #2c383b; --line-strong: #4a585c; --control-line: #7b8a8f;
     --accent: #78b8e3; --accent-ink: #0b1820; --accent-soft: #1c3242;
     --ok: #74d3a0; --error: #ff9a8f; --error-soft: #3a1f1d;
-    --do: #74d3a0; --decide: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
+    --do: #74d3a0; --decide: #e9b955; --warn: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     color-scheme: dark;
   }
@@ -44,7 +45,7 @@
   --bg: #121819; --panel: #1a2224; --panel-2: #161d1f; --ink: #e6ebe8; --muted: #a0adae; --line: #2c383b; --line-strong: #4a585c; --control-line: #7b8a8f;
   --accent: #78b8e3; --accent-ink: #0b1820; --accent-soft: #1c3242;
   --ok: #74d3a0; --error: #ff9a8f; --error-soft: #3a1f1d;
-  --do: #74d3a0; --decide: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
+  --do: #74d3a0; --decide: #e9b955; --warn: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
@@ -75,6 +76,12 @@ h1 { font-weight: 700; font-size: 1.75rem; line-height: 1.2; margin: 0; letter-s
 /* Banner (lost live link) */
 .banner { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: var(--error-soft); color: var(--ink); border: 1px solid var(--error); border-radius: 10px; padding: 10px 14px; }
 .banner svg { color: var(--error); }
+
+/* Health: the router or sweeper has not been seen lately. A warning, not an error. */
+.health { display: grid; gap: 4px; background: var(--panel-2); color: var(--ink); border: 1px solid var(--warn); border-radius: 10px; padding: 8px 14px; font-size: 0.9375rem; }
+.health p { margin: 0; }
+.stuck-note { margin: 6px 0 0; color: var(--error); font-weight: 700; font-size: 0.9375rem; }
+.card.stuck { border-color: var(--error); }
 
 /* Sections */
 section { display: grid; gap: 12px; }
@@ -207,6 +214,7 @@ details.closed-wrap #older { margin-top: 8px; }
   <header>
     <h1>Asks for {{OWNER}}</h1>
     <p class="summary" id="summary"></p>
+    <div class="health" id="health" role="group" aria-label="Board health" hidden></div>
     <p class="sub">Asks a click can settle. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats. Tick one when done, pick an answer, or add a note. Each click is saved, and the chat that asked is pinged when it can be.</p>
   </header>
   <div class="banner" id="banner" role="alert" hidden></div>
@@ -262,8 +270,12 @@ details.closed-wrap #older { margin-top: 8px; }
   // unreadable updatedAt (anything but an ISO date, as chats write it) is not old, so that
   // row always shows.
   const OLD_MS = 30 * 24 * 3600 * 1000;
+  // Milliseconds for an ISO date string as chats write it; NaN for anything else.
+  function timeOf(iso) {
+    return typeof iso === "string" && /^\d{4}-\d{2}-\d{2}T/.test(iso) ? Date.parse(iso) : NaN;
+  }
   function isOld(a, now) {
-    const t = typeof a.updatedAt === "string" && /^\d{4}-\d{2}-\d{2}T/.test(a.updatedAt) ? Date.parse(a.updatedAt) : NaN;
+    const t = timeOf(a.updatedAt);
     return isFinite(t) && now - t > OLD_MS;
   }
   // The rows of each section. Closed leaves out old rows (older counts them), unless
@@ -290,9 +302,10 @@ details.closed-wrap #older { margin-top: 8px; }
       : { label: "Show closed asks older than 30 days (" + older + ")", expanded: "false", said: "Hiding closed asks older than 30 days." };
   }
   // Every click writes this: the change, a fresh updatedAt, and ackAt cleared (db has
-  // no field delete, so null), so the chat sees the click as new.
+  // no field delete, so null), so the chat sees the click as new. It also clears the
+  // delivery state (forwardedAt, forwardTries): only a click resets it.
   function stamp(patch, now) {
-    return Object.assign({ updatedAt: now }, patch, { ackAt: null });
+    return Object.assign({ updatedAt: now }, patch, { ackAt: null, forwardedAt: null, forwardTries: 0 });
   }
   const LINE_BREAKS = /[\r\n\v\f\u0085\u2028\u2029]+/g;
   // Text on one line, without invisible format or control characters (they can reorder or
@@ -509,9 +522,71 @@ details.closed-wrap #older { margin-top: 8px; }
   }
   // Routes: the coordinators' routes/<project> rows say which chat gets a project's pings.
   // The page only reads them, to skip the ping for a project with no route (the router would
-  // only answer "No open chat"). routes is null when they could not be read; then it pings.
+  // only answer "Nothing to forward."). routes is null when they could not be read; then it pings.
+  // The row routes/_health holds the router's and sweeper's health, not a project route.
+  const HEALTH_ID = "_health";
   function hasRoute(routes, project) {
-    return routes == null || routes.some((r) => r.id === project);
+    return routes == null || routes.some((r) => r.id === project && r.id !== HEALTH_ID);
+  }
+
+  // Delivery. The router and the sweeper send a row's message; the row records it with
+  // forwardedAt and forwardTries (see the asks-board skill, "Sweep").
+  const FORWARD_RETRY_MS = 30 * 60 * 1000;
+  const MAX_FORWARD_TRIES = 3;
+  const OFFLINE_MS = 35 * 60 * 1000;
+  const CLOSED_STATUS = ["done", "answered", "dismissed"];
+  // "A row needs you": the chat has something to act on, by the row's times. A missing
+  // status is open. A time that is not an ISO date counts as missing.
+  function needsChat(a) {
+    const st = statusKey(a);
+    if (!Object.hasOwn(STATUS, st)) return true;
+    const upd = timeOf(a.updatedAt), ack = timeOf(a.ackAt);
+    if (CLOSED_STATUS.includes(st) && (isNaN(ack) || upd > ack)) return true;
+    if (a.noteAt && st !== "closed") {
+      const note = timeOf(a.noteAt), noteAck = timeOf(a.noteAckAt);
+      const since = !isNaN(noteAck) ? noteAck : ack;
+      return isNaN(since) || note > since;
+    }
+    return false;
+  }
+  // Sends since the user's last click; a missing or bad count is 0.
+  function triesOf(a) {
+    const n = Number(a.forwardTries);
+    return isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+  // The row needs a send: the chat has to act, fewer than 3 tries, and it was never sent
+  // or was sent 30 minutes ago and is still not acked. Every click clears forwardedAt, so a
+  // new click counts as never sent; the row's times are not compared (two clocks).
+  function needsForward(a, now) {
+    if (!needsChat(a) || triesOf(a) >= MAX_FORWARD_TRIES) return false;
+    const sent = timeOf(a.forwardedAt);
+    return isNaN(sent) || now - sent >= FORWARD_RETRY_MS;
+  }
+  // The claim a sender writes (with the row's ifVersion) before it sends; null when the row
+  // needs no send. It touches no other field.
+  function forwardPatch(a, now) {
+    return needsForward(a, now) ? { forwardedAt: new Date(now).toISOString(), forwardTries: triesOf(a) + 1 } : null;
+  }
+  // The ids a sweep sends for: rows is a list of { id, data }.
+  function toForward(rows, now) {
+    return rows.filter((d) => needsForward(d.data, now)).map((d) => d.id);
+  }
+  // Out of tries and still unanswered 30 minutes after the last send: the page shows it red.
+  // A missing or bad forwardedAt counts as long ago.
+  function isStuck(a, now) {
+    const sent = timeOf(a.forwardedAt);
+    return needsChat(a) && triesOf(a) >= MAX_FORWARD_TRIES && (isNaN(sent) || now - sent >= FORWARD_RETRY_MS);
+  }
+  // From the routes/_health data: who has not been seen for 35 minutes, and since when. No
+  // row or no field means not set up yet: no alert.
+  function healthAlerts(h, now) {
+    const out = [];
+    if (h == null || typeof h !== "object") return out;
+    for (const [who, field] of [["Router", "routerSeenAt"], ["Sweeper", "sweeperSeenAt"]]) {
+      const t = timeOf(h[field]);
+      if (isFinite(t) && now - t > OFFLINE_MS) out.push({ who, since: h[field] });
+    }
+    return out;
   }
   // END pure
 
@@ -580,6 +655,7 @@ details.closed-wrap #older { margin-top: 8px; }
   // The same text twice is cleared first, so a screen reader announces it again.
   const REANNOUNCE_MS = 100;
   let sayTimer = 0;
+  let lastAlertKey = "";
   function say(t) {
     const s = $("status");
     clearTimeout(sayTimer);
@@ -820,7 +896,8 @@ details.closed-wrap #older { margin-top: 8px; }
     const k = kindOf(a);
     const live = where !== "closed";
     const titleId = "t-" + d.id, detailId = "d-" + d.id, composeId = "c-" + d.id;
-    const item = el("article", { class: "card " + where, "aria-labelledby": titleId, "data-card": d.id });
+    const stuck = live && isStuck(a, now);
+    const item = el("article", { class: "card " + where + (stuck ? " stuck" : ""), "aria-labelledby": titleId, "data-card": d.id });
     const check = ctl("input", "chk", d, { "data-lock": "", type: "checkbox", class: "check", "aria-label": "Done: " + titleOf(a) });
     check.checked = where !== "open";
     check.disabled = !live;
@@ -838,6 +915,7 @@ details.closed-wrap #older { margin-top: 8px; }
       state ? el("span", { class: "state", text: state[0].toUpperCase() + state.slice(1) }) : null,
     ]);
     main.append(el("div", { class: "head" }, [meta, el("h" + level, { class: "title", id: titleId }, [inline(titleOf(a))])]));
+    if (stuck) main.append(el("p", { class: "stuck-note", text: "Sent 3 times, no answer. Open " + (a.from ? fromOf(d) : "the chat that asked") + " and tell it to check the board." }));
 
     const images = imageList(a.images);
     if (live && images.length) main.append(thumbs(images, "img", d.id));
@@ -1041,6 +1119,25 @@ details.closed-wrap #older { margin-top: 8px; }
     else sum.append(el("span", {}, [el("strong", { text: String(all.open.length) }), all.open.length === 1 ? " needs you" : " need you"]));
     if (all.wait.length) sum.append(el("span", {}, [el("strong", { text: String(all.wait.length) }), " waiting for the chat"]));
 
+    // Health: the router or sweeper not seen for 35 minutes (read from routes/_health).
+    const hBox = $("health"); hBox.replaceChildren();
+    const hRow = routes && routes.find((r) => r.id === HEALTH_ID);
+    const alerts = hRow ? healthAlerts(hRow.data, now) : [];
+    hBox.hidden = !alerts.length;
+    for (const x of alerts) {
+      const t = new Date(x.since), day = t.toDateString() === new Date(now).toDateString();
+      const when = t.toLocaleString([], day ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
+      hBox.append(el("p", { text: (x.who === "Router" ? "Board Router" : "Board sweeper") + " offline since " + when + ". " +
+        (x.who === "Router" ? "Open the router chat to bring it back." : "Check that its scheduled task is on and the computer is awake.") }));
+    }
+    // Tell screen readers when the set of alerts changes (not on every redraw).
+    const alertKey = alerts.map((x) => x.who).join();
+    // A busy status line (a click result) keeps the news for the next redraw.
+    if (alertKey !== lastAlertKey && (!alerts.length || !$("status").textContent)) {
+      lastAlertKey = alertKey;
+      if (alerts.length) say(alerts.map((x) => x.who === "Router" ? "Board Router offline." : "Board sweeper offline.").join(" "));
+    }
+
     // Project filter, shown when there is more than one project.
     const pBox = $("projects"); pBox.replaceChildren();
     pBox.hidden = projects.length < 2;
@@ -1141,6 +1238,7 @@ details.closed-wrap #older { margin-top: 8px; }
     // means every click pings.
     db.collection("routes").onSnapshot((snap) => {
       routes = rowsOf(snap);
+      requestRender(false);
     }, () => { routes = null; });
     // Show older changes only what Closed shows: it writes nothing.
     $("older").addEventListener("click", () => {
