@@ -10,7 +10,7 @@
 
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MAX_LINES, SECTIONS, checkNote } from "./status-note.mjs";
+import { MAX_LINES, PLAN_SECTIONS, SECTIONS, checkNote, isPlan } from "./status-note.mjs";
 
 // A note with these section headings, each followed by one line of text.
 const note = (headings) => headings.map((h) => `## ${h}\n\nSome text.\n`).join("\n");
@@ -42,6 +42,25 @@ const CASES = [
   [`${MAX_LINES + 1} lines is longer than one page`, checkNote(lines(MAX_LINES + 1)).tooLong, true],
 ];
 
+// Plans: same checks against PLAN_SECTIONS; the file name decides the mode.
+const planMissing = (text) => list(checkNote(text, PLAN_SECTIONS).missing);
+const planOutOfOrder = (text) => list(checkNote(text, PLAN_SECTIONS).outOfOrder);
+const PLAN_CASES = [
+  ["a plan with every section passes", planMissing(note(PLAN_SECTIONS)), "none"],
+  ...PLAN_SECTIONS.map((name) => [`a plan without "${name}" fails on it`,
+    planMissing(note(PLAN_SECTIONS.filter((s) => s !== name))), name]),
+  ["a plan in order is not out of order", planOutOfOrder(note(PLAN_SECTIONS)), "none"],
+  ["a plan section before an earlier one is out of order",
+    planOutOfOrder(note([PLAN_SECTIONS[1], PLAN_SECTIONS[0], ...PLAN_SECTIONS.slice(2)])), PLAN_SECTIONS[0]],
+  ["a handoff note fails the plan check", planMissing(note(SECTIONS)), list(PLAN_SECTIONS.filter((s) => !SECTIONS.includes(s)))],
+  ["a plan fails the note check", missing(note(PLAN_SECTIONS)), list(SECTIONS)],
+  ["a name ending -plan.md is a plan", isPlan("97-plan.md"), true],
+  ["a name ending -agents.txt is not a plan", isPlan("97-agents.txt"), false],
+  ["a handoff note name is not a plan", isPlan("97.md"), false],
+  ["a name that only contains plan is not a plan", isPlan("plan-97.md"), false],
+];
+CASES.push(...PLAN_CASES);
+
 // The setup skill's empty note must pass its own check.
 const template = fileURLToPath(new URL("../templates/status-note.md", import.meta.url));
 if (fs.existsSync(template)) {
@@ -51,6 +70,16 @@ if (fs.existsSync(template)) {
   CASES.push(["the shipped template fits one page", checkNote(text).tooLong, false]);
 } else {
   console.log("skip the shipped template cases: templates/status-note.md is not next to this copy");
+}
+
+const planTemplate = fileURLToPath(new URL("../templates/plan-note.md", import.meta.url));
+if (fs.existsSync(planTemplate)) {
+  const text = fs.readFileSync(planTemplate, "utf8");
+  CASES.push(["the shipped plan template has every section", planMissing(text), "none"]);
+  CASES.push(["the shipped plan template is in order", planOutOfOrder(text), "none"]);
+  CASES.push(["the shipped plan template fits one page", checkNote(text, PLAN_SECTIONS).tooLong, false]);
+} else {
+  console.log("skip the shipped plan template cases: templates/plan-note.md is not next to this copy");
 }
 
 let failed = 0;
