@@ -15,12 +15,17 @@
 // The main thread's lines count, as agent `main`, only on that branch. With no
 // list, only the branch counts, and the result says so.
 //
+// Each agent row also has two context sizes, numbers only: `firstContext`, the
+// context of the agent's earliest call (by the line's timestamp, or by log read
+// order when a line has none), and `peakContext`, its largest call. The context
+// of one call is its input, cache write and cache read tokens added together.
+//
 // Known limits, also in the result: chats started in a worktree log under
 // another project folder and are not counted, and every `no-ticket` branch
 // shares one count.
 //
-// From each line it keeps only: agentId, agentType, gitBranch, the message's
-// id and model, and its token usage. It never keeps, prints or saves message
+// From each line it keeps only: agentId, agentType, gitBranch, timestamp, the
+// message's id and model, and its token usage. It never keeps, prints or saves message
 // text. It writes one file, <status folder>/<ticket>-tokens.json, and nothing
 // else. It makes no network call. No dependencies. Installed by
 // setup-agentic-workflow.
@@ -54,7 +59,8 @@ const num = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
 
 // The fields one parsed log line may give, and nothing else.
 export function pick(line) {
-  const record = { agentId: str(line?.agentId), agentType: str(line?.agentType), branch: str(line?.gitBranch) };
+  const record = { agentId: str(line?.agentId), agentType: str(line?.agentType), branch: str(line?.gitBranch),
+    timestamp: str(line?.timestamp) };
   const message = line?.message;
   if (line?.type === "assistant" && message && typeof message === "object" && message.usage
     && typeof message.usage === "object") {
@@ -139,6 +145,14 @@ export function readAgentList(file) {
 }
 
 const onTicket = (branch, ticket) => branch?.split("/")[1] === ticket;
+const contextOf = (u) => u.inputTokens + u.cacheCreationTokens + u.cacheReadTokens;
+// Whether call `a` came before call `b`: by timestamp when both have a valid
+// one and they differ, else by log read order.
+function earlier(a, b) {
+  const ta = Date.parse(a.timestamp);
+  const tb = Date.parse(b.timestamp);
+  return Number.isNaN(ta) || Number.isNaN(tb) || ta === tb ? a.order < b.order : ta < tb;
+}
 const zero = () => ({ calls: 0, ...Object.fromEntries(Object.keys(USAGE).map((k) => [k, 0])) });
 
 // Per agent and model: calls (one per message id) and token sums. A message
@@ -148,23 +162,33 @@ export function countTokens({ records, types }, ticket, listed = null) {
   const onBranch = new Set(records.filter((r) => r.agentId && onTicket(r.branch, ticket)).map((r) => r.agentId));
   const counts = (id) => onBranch.has(id) || Boolean(listed?.has(id));
   const calls = new Map();
-  for (const r of records) {
+  for (const [order, r] of records.entries()) {
     const counted = r.agentId ? counts(r.agentId) : onTicket(r.branch, ticket);
     if (!counted || !r.usage || r.model === "<synthetic>") continue;
     const id = r.agentId ?? MAIN;
     const key = JSON.stringify([id, r.model, r.callId]);
     const seen = calls.get(key);
-    if (!seen) calls.set(key, { agentId: id, model: r.model, usage: { ...r.usage } });
-    else for (const k of Object.keys(USAGE)) seen.usage[k] = Math.max(seen.usage[k], r.usage[k]);
+    if (!seen) calls.set(key, { agentId: id, model: r.model, usage: { ...r.usage }, timestamp: r.timestamp, order });
+    else {
+      for (const k of Object.keys(USAGE)) seen.usage[k] = Math.max(seen.usage[k], r.usage[k]);
+      if (earlier({ timestamp: r.timestamp, order }, seen)) Object.assign(seen, { timestamp: r.timestamp, order });
+    }
   }
   const rows = new Map();
   const total = zero();
-  for (const { agentId, model, usage } of calls.values()) {
+  const firsts = new Map();
+  for (const { agentId, model, usage, timestamp, order } of calls.values()) {
     const key = JSON.stringify([agentId, model]);
     if (!rows.has(key)) {
-      rows.set(key, { agentId, agentType: agentId === MAIN ? MAIN : types.get(agentId) ?? "unknown", model, ...zero() });
+      rows.set(key, { agentId, agentType: agentId === MAIN ? MAIN : types.get(agentId) ?? "unknown", model, ...zero(), firstContext: 0, peakContext: 0 });
     }
     const row = rows.get(key);
+    const call = { timestamp, order };
+    if (!firsts.has(key) || earlier(call, firsts.get(key))) {
+      firsts.set(key, call);
+      row.firstContext = contextOf(usage);
+    }
+    row.peakContext = Math.max(row.peakContext, contextOf(usage));
     row.calls += 1;
     total.calls += 1;
     for (const k of Object.keys(USAGE)) {
@@ -216,7 +240,8 @@ export async function run({ status, ticket }) {
   if (result.total.calls === 0) throw new Error(`no agent use found: ticket ${ticket} in ${logs}`);
   const out = path.join(status, `${ticket}-tokens.json`);
   writePlain(out, `${JSON.stringify({ ...result, skippedLines: logsRead.skipped }, null, 2)}\n`);
-  const rows = result.agents.map((a) => line(`${a.agentId}  ${a.agentType}  ${a.model}`, a));
+  const rows = result.agents.map((a) => `${line(`${a.agentId}  ${a.agentType}  ${a.model}`, a)}, `
+    + `first context ${a.firstContext}, peak ${a.peakContext}`);
   return [
     ...rows,
     line("total", result.total),
