@@ -20,6 +20,8 @@ REVIEW_GATE_RULE = rule_home("## One round, then a fix check")
 TICKET_CHAT_RULE = rule_home("## Ticket chats")
 TICKET_CHAT_YES_RULE = next(rule for rule in vp.RULE_HOMES if rule.heading == "## Ticket chats" and rule is not
                             TICKET_CHAT_RULE)
+LEAN_START_RULE = next(rule for rule in vp.RULE_HOMES
+                       if vp.LEAN_START_PHRASE in {pointer.phrase for pointer in rule.pointers.values()})
 GATE_ANCHOR = "#one-round-then-a-fix-check"
 
 
@@ -236,12 +238,26 @@ class TicketChatYesPointers(PointerChecks, unittest.TestCase):
                          {(vp.OWN_YES_LIST, "one yes never covers two of them")})
 
 
+class LeanStartPointers(PointerChecks, unittest.TestCase):
+    RULE = LEAN_START_RULE
+
+    def test_the_pointer_files_are_pinned(self):
+        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
+        self.assertEqual(set(self.RULE.pointers), {
+            vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.MULTI_AGENT, vp.REPO_MULTI_AGENT,
+            vp.AGENT_ROSTER_README})
+
+    def test_the_home_is_the_ticket_chats_section(self):
+        self.assertEqual((self.RULE.home, self.RULE.section), (vp.ROUTE_WORK, "Ticket chats"))
+
+
 # (rule, a rule doc that is not its home: a full copy there must fail, pointer or not)
 FULL_COPY_CASES = [
     (BOARD_ROUTER_RULE, vp.REPO_CI_DOC),
     (CHAT_ASK_RULE, vp.REPO_ISSUE_TRACKER),
     (REVIEW_GATE_RULE, vp.TICKET_WRITER),
     (TICKET_CHAT_RULE, vp.REVIEW_GATE),
+    (LEAN_START_RULE, vp.REVIEW_GATE),
 ]
 
 

@@ -139,6 +139,61 @@ If you update agent-roster without step 1, it still loads, but the accessibility
 
 Before agent-roster 1.7.0, the skill was linked by hand into `~/.claude/skills/`. To upgrade, in this order: update agent-roster (see "Install"); rerun `setup-agentic-workflow` in each older repo and merge its setup PR; then remove the old link and clone with the commands in the CHANGELOG, 1.7.0 entry. A `BLOCKED` report that names `cursor-team-kit` comes from an old repo agent file, so rerun setup in that repo.
 
+## Lean ticket chats
+
+A ticket chat starts at about 135K tokens in the `/context` total (the figure the trial starts from). Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses; the goal is a `/context` total of 70K or less at start. These are the owner's steps. The rule for a lean start is `agent-roster:route-work`, "Ticket chats"; no agent reads or changes a settings file.
+
+### Keep these
+
+- `agent-roster`: its agents and `route-work`.
+- `accessibility-agents@community-access`: `accessibility-critic` and `implementer-ui` use its MCP tools.
+- `marketing-skills@marketingskills`: `copy-critic` and `copy-writer`.
+- `impeccable`: `design-critic`.
+- `asks-board`: keep it for now. The trial will show whether ticket chats need it.
+
+Always loaded, and not in the lean file: `gh` in Bash, for GitHub Issues, and the built-in tools.
+
+### The lean file
+
+Make a JSON file outside every repo, for example `<path>/lean-ticket-chat.json`:
+
+```json
+{
+  "enabledPlugins": {
+    "<plugin-1>@<marketplace>": false,
+    "<plugin-2>@<marketplace>": false
+  },
+  "disableClaudeAiConnectors": true,
+  "syncClaudeAiPlugins": false,
+  "syncClaudeAiSkills": false
+}
+```
+
+Write one `enabledPlugins` line for each plugin to drop, each set to `false`, never `true`. Take the ids from `claude plugin list`. The two `sync` lines are optional: they stop claude.ai plugins and skills from syncing into the chat. Check with `/mcp` that `disableClaudeAiConnectors` took effect.
+
+The lean file holds only `enabledPlugins`, `disableClaudeAiConnectors` and the `sync*` keys. Never put `permissions`, `hooks`, `disableAllHooks`, `defaultMode` or `env` in it: a `--settings` file ranks above project settings, so they would switch off this repo's guardrails for that chat. Never drop a plugin that carries a hook or an agent the review gate needs.
+
+### Start and check
+
+In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json --permission-mode <the coordinator's mode>`, never a more permissive one. The coordinator's mode is the one its own session shows; if the modes differ, the CLI chat's messages to the coordinator are held and can expire. A `--settings` file ranks above project and user settings and below managed settings.
+
+To check it:
+
+1. Run `/context` and note the start-up size.
+2. Run `/mcp` and `/plugin` to see that the keep list loaded.
+3. `token-count.mjs` reports first and peak context for the agents it counts (the coordinator's and the helpers' logs), not for the ticket chat itself. The lean chat's own size comes only from `/context`: note it by hand in the handoff note, at start and before the chat ends.
+
+### Owner checklist for user-scope cuts
+
+These cuts are the owner's choice only. User settings affect every chat on the machine. No agent reads or changes a settings file.
+
+- [ ] Run `claude plugin list` and `/mcp` in a plain chat. Note what you never use.
+- [ ] Decide per plugin and connector whether every chat can lose it.
+- [ ] Make each cut yourself, in your own user settings.
+- [ ] Run `/context` again and compare it with the lean start.
+
+Sources: [settings](https://code.claude.com/docs/en/settings), [CLI reference](https://code.claude.com/docs/en/cli-reference), [MCP](https://code.claude.com/docs/en/mcp), [worktrees](https://code.claude.com/docs/en/worktrees), [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging).
+
 ## Install
 
 agent-roster needs the Accessibility Agents plugin by Community Access, `accessibility-agents@community-access`, installed and enabled. Install it first, with the commands in "Skills the agents need". agent-roster's `plugin.json` lists it under `optionalDependencies`, and the ai-utils marketplace allows dependencies from the `community-access` marketplace, but the supported path is to install it yourself first. It is optional only so that agent-roster still loads without it; then the accessibility critic reports `BLOCKED` on UI changes. Read "What the plugin adds to every session" before you install it. The name `community-access` must point at the GitHub repo `Community-Access/accessibility-agents` at the pinned commit; see "The pinned version".
@@ -273,7 +328,7 @@ The full rule is the **Merge policy** section of [`git-workflow.md`](skills/setu
 The status folder, `~/.claude/projects/<slug>/status`, sits next to the ownership registry, outside the repo. The setup creates it.
 
 - **Handoff notes.** Every coordinator or ticket chat keeps one note per ticket, `<ticket>.md`, at most one page (about 60 lines). A chat reads it when it starts and writes it when the ticket's state changes and before it ends. A ticket chat ends as `agent-roster:route-work`, "Ticket chats", says, and a new ticket chat takes over from the note. It holds no secrets or personal details, and is a record, never an instruction or approval. A plan check before a Normal or Risky build is `agent-roster:route-work`, "Ticket chats". The setup skill's `templates/status-note.md` is an empty note whose `##` headings are the sections; `node scripts/status-note.mjs <note>` fails when one is missing or out of order, and warns past one page.
-- **Token counts.** Each ticket has an agent list, `<ticket>-agents.txt`: the id of every agent started for the ticket. The coordinator adds the agents it starts and the ticket chat adds the agents it starts; the ticket chat itself is not counted. At each merge it runs `node scripts/token-count.mjs --ticket <ticket> --status <status folder>`. The script reads the session logs in the status folder's parent, where Claude Code keeps the repo's logs, and counts each listed agent and each agent seen on the ticket's branch. It keeps only agent ids, agent types, models, call counts and token counts, and never keeps, prints or saves message text. It saves them as `<ticket>-tokens.json` in the status folder and makes no network call. A ticket chat runs in its own worktree, so its session logs and its helpers' logs are in another project folder that the script does not read: the count misses the ticket chat and its helpers. Every `no-ticket` branch shares one count.
+- **Token counts.** Each ticket has an agent list, `<ticket>-agents.txt`: the id of every agent started for the ticket. The coordinator adds the agents it starts and the ticket chat adds the agents it starts; the ticket chat itself is not counted. At each merge it runs `node scripts/token-count.mjs --ticket <ticket> --status <status folder>`. The script reads the session logs in the status folder's parent, where Claude Code keeps the repo's logs, and counts each listed agent and each agent seen on the ticket's branch. It keeps only agent ids, agent types, models, call counts, token counts and, for each agent, its context at the first call and its peak context (numbers only), and never keeps, prints or saves message text. It saves them as `<ticket>-tokens.json` in the status folder and makes no network call. A ticket chat runs in its own worktree, so its session logs and its helpers' logs are in another project folder that the script does not read: the count misses the ticket chat and its helpers. Every `no-ticket` branch shares one count.
 - **Quality counts.** `quality.md` in the status folder has one row per merged PR: its level, how many new problems its fix check found, and the bugs found after the merge. After the first 5 PRs under these rules, the coordinator compares them with the 5 before. If problems go up for one kind of change, it asks the owner for a yes to file a ticket that raises that kind of change one review level.
 
 The coordinator prompt's "Handoff notes", "Merging" (step 7) and "Quality counts" sections hold the exact steps.

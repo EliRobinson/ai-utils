@@ -2,6 +2,24 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.30.0
+
+A lean start for ticket chats (#98). A ticket chat may start with fewer plugins and connectors loaded, and `token-count.mjs` now shows first and peak context. This is a trial.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/token-count.mjs`, `scripts/check-token-count.mjs`, `docs/agents/multi-agent.md` and `docs/agents/coordinator-prompt.md`.
+3. Start a new coordinator chat from the new prompt.
+4. To try a lean start, follow the README, "Lean ticket chats". It is the owner's own step, and no agent reads or changes a settings file.
+
+**Changes:**
+
+- **`token-count.mjs`.** It reports `firstContext` and `peakContext` for each agent, as numbers only. `check-token-count.mjs` tests them.
+- **README.** "Lean ticket chats" holds the owner steps: the keep list, the lean file, the start command, the `/context` check and a checklist for user-scope cuts.
+- **Rule.** `route-work`, "Ticket chats", has a "Lean start" bullet: CLI only, `claude --settings` in the ticket's worktree, never `--strict-mcp-config` or `--bare`, the same permission mode as the coordinator, and a fall back to a normal ticket chat if the lean chat fails. The coordinator prompt, `multi-agent.md` and the README point to it.
+- **Validator.** A `RULE_HOMES` entry keeps those pointers in step with the rule.
+
 ## 1.29.0
 
 A plan check before a Normal or Risky build (#97). The ticket chat writes a one-page plan, and a fresh `spec-critic` checks it before any builder starts.
