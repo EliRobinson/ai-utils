@@ -139,6 +139,67 @@ If you update agent-roster without step 1, it still loads, but the accessibility
 
 Before agent-roster 1.7.0, the skill was linked by hand into `~/.claude/skills/`. To upgrade, in this order: update agent-roster (see "Install"); rerun `setup-agentic-workflow` in each older repo and merge its setup PR; then remove the old link and clone with the commands in the CHANGELOG, 1.7.0 entry. A `BLOCKED` report that names `cursor-team-kit` comes from an old repo agent file, so rerun setup in that repo.
 
+## Lean ticket chats
+
+A ticket chat starts at about 135K tokens. Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses. The goal is 70K or less at start.
+
+A lean start works in the CLI only. The desktop Code tab has no documented way to give one chat its own settings file. A desktop worktree chat reads project settings from the main checkout, so project settings cannot target ticket chats only. This README does not suggest them.
+
+### Keep these
+
+- `agent-roster`: its agents and `route-work`.
+- `accessibility-agents@community-access`: `accessibility-critic` and `implementer-ui` use its MCP tools.
+- `marketing-skills@marketingskills`: `copy-critic` and `copy-writer`.
+- `impeccable`: `design-critic`.
+- `gh` in Bash, for GitHub Issues.
+- The built-in tools.
+- `asks-board`: an open question, because the trial decides it. Keep it until then.
+
+### The lean file
+
+Make a JSON file outside every repo, for example `<path>/lean-ticket-chat.json`:
+
+```json
+{
+  "enabledPlugins": {
+    "<plugin>@<marketplace>": false,
+    "<plugin>@<marketplace>": false
+  },
+  "disableClaudeAiConnectors": true,
+  "syncClaudeAiPlugins": false,
+  "syncClaudeAiSkills": false
+}
+```
+
+Write one `enabledPlugins` line for each plugin to drop. Take the ids from `claude plugin list`. The two `sync` lines are optional.
+
+Do not use `--strict-mcp-config`. It also drops plugin MCP servers, so `accessibility-agents` breaks. Do not use `--bare`. It skips hooks.
+
+### Start and check
+
+In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json`. A `--settings` file ranks above project and user settings and below managed settings. It touches only that chat.
+
+To check it:
+
+1. Run `/context` and note the start-up size.
+2. Run `/mcp` and `/plugin` to see that the keep list loaded.
+3. After the chat, `token-count.mjs` reports first-call and peak context per agent.
+
+### Messaging the coordinator
+
+A CLI chat can message the desktop coordinator on the same machine. If the coordinator runs in another permission mode, it holds the message for the owner, and the message can expire. Start the lean chat in the same permission mode.
+
+### Owner checklist for user-scope cuts
+
+These cuts are the owner's choice only. User settings affect every chat on the machine. No agent reads or changes settings.
+
+- [ ] Run `claude plugin list` and `/mcp` in a plain chat. Note what you never use.
+- [ ] Decide per plugin and connector whether every chat can lose it.
+- [ ] Make each cut yourself, in your own user settings.
+- [ ] Run `/context` again and compare it with the lean start.
+
+Sources: [settings](https://code.claude.com/docs/en/settings), [CLI reference](https://code.claude.com/docs/en/cli-reference), [MCP](https://code.claude.com/docs/en/mcp), [worktrees](https://code.claude.com/docs/en/worktrees), [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging).
+
 ## Install
 
 agent-roster needs the Accessibility Agents plugin by Community Access, `accessibility-agents@community-access`, installed and enabled. Install it first, with the commands in "Skills the agents need". agent-roster's `plugin.json` lists it under `optionalDependencies`, and the ai-utils marketplace allows dependencies from the `community-access` marketplace, but the supported path is to install it yourself first. It is optional only so that agent-roster still loads without it; then the accessibility critic reports `BLOCKED` on UI changes. Read "What the plugin adds to every session" before you install it. The name `community-access` must point at the GitHub repo `Community-Access/accessibility-agents` at the pinned commit; see "The pinned version".
