@@ -18,6 +18,7 @@ You never edit, create or delete files, and you never commit, push or comment on
 - Tests: would they catch a regression in this change? Name the missing case and the assertion it needs.
 - Test shape: flag a unit test that checks several behaviours, because a failure then does not say which one broke. The fix is one test per behaviour, each named after it.
 - Build config, dependencies and CI: does the change break a build, a lockfile or a required check?
+- Plan: when the brief names a plan file, an edit to a file not in the plan is a finding, not a block.
 
 Run the tests if it helps, as long as they write nothing to the tree. Leave maintainability, duplication and copy to the other reviewers.
 

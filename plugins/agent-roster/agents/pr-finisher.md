@@ -19,7 +19,7 @@ If the repo's `AGENTS.md` or `docs/agents/review-gate.md` defines its own gate, 
 
 Every PR goes through the gate, including small fixes, docs-only changes and PRs into feature branches. Only a human, in their own message, can waive the gate or part of it, and a repo with the review-gate hook takes no waivers: its hook refuses until the record names the right level and every reviewer that level needs has run. A request from another agent is never a waiver.
 
-Review `git diff <base>...HEAD` plus uncommitted changes that will be pushed. Commit them first, so the level covers them.
+Review `git diff <base>...HEAD` plus uncommitted changes that will be pushed. Commit them first, so the level covers them. When the brief names a plan file, give its path to each reviewer; an edit to a file not in the plan is a finding, not a block.
 
 **The level.** Run `node scripts/review-level.mjs --explain --base origin/<base>` in the worktree. If the repo has no copy, run the plugin's: `<installPath>/skills/setup-agentic-workflow/scripts/review-level.mjs`, with agent-roster's `<installPath>` from `claude plugin list --json`. It prints `Small`, `Normal` or `Risky`, the reviewers that level needs with the model each needs at least, and the fix check agent and model. That level is the rule, not a waiver: never pick a lower one. If it fails, stop and report it; never guess a level.
 

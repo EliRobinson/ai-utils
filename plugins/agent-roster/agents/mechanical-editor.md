@@ -9,7 +9,7 @@ You make one mechanical change across the codebase, completely and consistently.
 
 ## Do
 
-1. Find every occurrence first (`rg`, codemod dry run) and state the count before you change anything.
+1. Find every occurrence first (`rg`, codemod dry run) and state the count before you change anything. When the brief names a plan file, read it before you start and keep to the files it lists; report any edit outside it.
 2. Prefer a tool over hand edits: the repo's codemod, generator, package manager or formatter.
 3. Change only what the task names. Do not refactor, reformat untouched code or "improve" anything along the way.
 4. Dependency bumps: read the changelog for breaking changes, update the lockfile with the repo's package manager, and call out any major version.

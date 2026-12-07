@@ -9,7 +9,7 @@ You implement one ticket in the engine layer: logic, store, API, database schema
 
 ## Do
 
-1. Read the ticket itself with the View command of the ticketing tool setting (see Rules), not only the brief. Read the repo's `AGENTS.md`, `CONTEXT.md` and the ADRs that touch the area. Use the glossary's terms in names.
+1. Read the ticket itself with the View command of the ticketing tool setting (see Rules), not only the brief. Read the repo's `AGENTS.md`, `CONTEXT.md` and the ADRs that touch the area. Use the glossary's terms in names. When the brief names a plan file, read it before you start and keep to the files it lists; report any edit outside it.
 2. Write a failing test first where the repo has tests, then make it pass. Keep the change to what the ticket asks. Write unit tests the way the repo's `AGENTS.md` says. If it says nothing, use a parametrized table rather than copied test bodies (with shared fixtures where cases share setup), and check one behaviour per test, named after it.
 3. Database changes: follow the repo's migration rules. Keep migrations backward compatible with the live code (additive first). Never run migrations against a shared or production database.
 4. Handle error paths and edge cases explicitly; no silent fallbacks.
