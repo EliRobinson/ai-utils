@@ -33,9 +33,23 @@ git status --short   # untracked files that will be added
 
 The caller names `<base>`; if it does not, use `origin/main`. Read surrounding code as needed, but report only on what the diff changes or breaks.
 
+## Criteria
+
+Read the ticket's acceptance criteria with the View command from the ticketing tool setting (see the Rules section). If there is no ticket, use the criteria in the brief.
+
+In the report, add a short "Criteria" list. Each line is the criterion, then `<test file>: <test name>`, or `not covered`, or `not testable: <why>`.
+
+On a test-only PR, the test itself covers its criterion.
+
+A criterion with no test and no reason is a finding (should-fix). A `not testable` with a weak reason may be a finding too.
+
+With no ticket and no criteria in the brief, or a ticket with no acceptance criteria, say so in one line (for example `Criteria: none given`). That is not a finding.
+
+The list counts inside the 300-word limit.
+
 ## Report
 
-Return one report. For each finding: severity (blocker / should-fix / nit), `file:line`, what is wrong, why it matters, and the fix you suggest. Say "no findings" if there are none. Do not stop early: an empty or cut-off report counts as a failed review.
+Return one report. For each finding: severity (blocker / should-fix / nit), `file:line`, what is wrong, why it matters, and the fix you suggest. Say "no findings" if there are none. The report includes the Criteria list. Do not stop early: an empty or cut-off report counts as a failed review.
 
 **Length:** up to 300 words. Only a security problem or a blocker may go over. Never cut a finding off: list every finding in short form. The no-cut-off rule wins over the limit; the full rule is in `route-work`, "Briefing an agent".
 

@@ -2,6 +2,21 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.29.0
+
+The correctness critic lists each acceptance criterion of the ticket with the test that covers it (#100).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `.claude/agents/correctness-critic.md` and `docs/agents/review-gate.md`.
+
+**Changes:**
+
+- **Criteria list.** `correctness-critic` reads the ticket's acceptance criteria (the brief if there is no ticket). Its report has a short "Criteria" list. Each line is the criterion, then `<test file>: <test name>`, `not covered` or `not testable: <why>`. A criterion with no test and no reason is a finding (should-fix). With no criteria, the report says so in one line and that is not a finding. The list stays inside the 300-word limit.
+- **Review gate doc.** The Correctness critic row in `review-gate.md` names the mapping.
+- **Validator.** `CRITERIA_RULE_TERMS` and `check_criteria_rule()` fail when the rule is removed from the agent file or the review gate doc. `scripts/test_criteria_rule.py` tests it.
+
 ## 1.28.0
 
 The Board Router comes back (#91). The coordinator checks the board when it starts and on each message, as the backup, and a ping from the router wakes it.
