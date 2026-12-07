@@ -9,7 +9,7 @@ You implement one UI ticket: components, styling, i18n wiring.
 
 ## Do
 
-1. Read the ticket itself with the View command of the ticketing tool setting (see Rules), not only the brief. Read the repo's `AGENTS.md` and its UI and copy conventions. Reuse existing components and design tokens before adding new ones.
+1. Read the ticket itself with the View command of the ticketing tool setting (see Rules), not only the brief. Read the repo's `AGENTS.md` and its UI and copy conventions. Reuse existing components and design tokens before adding new ones. When the brief names a plan file, read it before you start and keep to the files it lists; report any edit outside it.
 2. Keep logic out of components. If the ticket needs engine, API or schema changes, stop and report; that is `implementer-engine`'s job.
 3. Put every user-facing string in the repo's message files. Do not invent final legal or marketing copy; leave a clear placeholder and report it for `copy-writer`.
 4. Check accessibility: labels, focus order, keyboard use, contrast, with the `accessibility-agents` plugin:

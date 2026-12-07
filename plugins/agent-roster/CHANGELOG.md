@@ -2,6 +2,22 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.29.0
+
+A plan check before a Normal or Risky build (#97). The ticket chat writes a one-page plan, and a fresh `spec-critic` checks it before any builder starts.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/status-note.mjs`, `scripts/check-status-note.mjs`, `docs/agents/multi-agent.md`, `docs/agents/review-gate.md` and `docs/agents/coordinator-prompt.md`.
+3. Start a new coordinator chat from the new prompt.
+
+**Changes:**
+
+- **Rule.** `route-work`, "Ticket chats", holds the full rule: when a plan is needed, who writes it, where it lives, its sections, who checks it, and that no builder starts while an open question is unanswered. Other files point to it.
+- **Template and script.** The setup skill's `templates/plan-note.md` is an empty plan. `status-note.mjs` checks a file named `<ticket>-plan.md` against its sections (Open questions, Files to change, Approach, Risks); any other name is still a handoff note.
+- **Agents.** The builders read the plan when the brief names one. The critics and `pr-finisher` treat an edit to a file not in the plan as a finding, not a block. `spec-critic` has a plan-check mode.
+
 ## 1.28.0
 
 The Board Router comes back (#91). The coordinator checks the board when it starts and on each message, as the backup, and a ping from the router wakes it.

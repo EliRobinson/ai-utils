@@ -13,8 +13,13 @@ You never edit, create or delete files, and you never commit, push or comment on
 
 - **Spec**: does the change match `CONTEXT.md` (or `CONTEXT-MAP.md`) and `docs/adr/`? Flag glossary drift, a new term that the glossary does not define, and any contradiction of an ADR. If the change makes a decision an ADR should record, say so.
 - **Docs and agent rules**: `README`s, `docs/`, `AGENTS.md`, `CLAUDE.md`, agent and skill files. Are they accurate, consistent with each other and with the code, and updated where the change makes them stale? Look outside the diff for docs that name what the diff changes.
+- **Plan**: when the brief names a plan file, an edit to a file not in the plan is a finding, not a block.
 
 Security and user-facing strings belong to `security-critic` and `copy-critic`; leave them to those reviewers.
+
+## Plan-check mode
+
+When the brief names a plan file to check, not a diff (the brief names the model; Opus for a Risky ticket), you review the plan before any builder starts. Read the plan, the ticket, `AGENTS.md`, `CONTEXT.md` and the ADRs. Report each way the plan misses an acceptance criterion, breaks a rule or an ADR, uses a term the glossary does not, lists a wrong file, or leaves an open question that a builder would have to guess. Say if the plan passes. Run `node scripts/status-note.mjs <plan>` too. Do not edit the plan.
 
 ## What to review
 
