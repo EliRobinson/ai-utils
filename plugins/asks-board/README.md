@@ -18,7 +18,7 @@ To get a fixed board page after a change merges, republish `board-template.html`
 skills/asks-board/            daily rules: add asks, check in, sweep, coordinator, router and sweeper rules
 skills/ask-me/                manual-only /ask-me: the chat asks back what you have not answered, one at a time
 skills/asks-board-setup/      setup steps + board-template.html (the board page)
-                              + scripts/check-board-page.mjs (tests the page's section, 30-day hide, click, ping, option, filter and receipt logic, that one click sends one ping, and that the page only reads routes)
+                              + scripts/check-board-page.mjs (tests the page's section, 30-day hide, click, ping, option, filter and receipt logic, the delivery, stuck-row and health rules, that one click sends one ping, and that the page only reads routes)
 ```
 
 Personal values never go in this repo. Each user keeps them in `~/.claude/asks-board.md`:

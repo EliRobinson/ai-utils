@@ -566,7 +566,7 @@ each("needsChat: the skill's A row needs you test", [
 const WAITING = { status: "answered", updatedAt: at(0) };
 each("needsForward: when a row is due for a send", [
   ["never forwarded", WAITING, 1, true],
-  ["forwarded before the last change", { ...WAITING, updatedAt: at(5), forwardedAt: at(1), forwardTries: 1 }, 6, true],
+  ["updatedAt later than forwardedAt, 5 min ago (clocks may differ)", { ...WAITING, updatedAt: at(5), forwardedAt: at(1), forwardTries: 1 }, 6, false],
   ["forwarded after the last change, 29 min ago", { ...WAITING, forwardedAt: at(1), forwardTries: 1 }, 30, false],
   ["forwarded 30 min ago, still not acked", { ...WAITING, forwardedAt: at(1), forwardTries: 1 }, 31, true],
   ["acked row", { ...WAITING, ackAt: at(1), forwardedAt: at(1), forwardTries: 1 }, 100, false],
@@ -612,8 +612,8 @@ each("isStuck: out of tries and 30 min after the last send", [
   ["3 tries, 29 min ago", { ...WAITING, forwardedAt: at(1), forwardTries: 3 }, 30, false],
   ["2 tries", { ...WAITING, forwardedAt: at(1), forwardTries: 2 }, 500, false],
   ["3 tries but acked", { ...WAITING, ackAt: at(1), forwardedAt: at(1), forwardTries: 3 }, 500, false],
-  ["3 tries, no forwardedAt", { ...WAITING, forwardTries: 3 }, 500, false],
-  ["3 tries, bad forwardedAt", { ...WAITING, forwardedAt: "x", forwardTries: 3 }, 500, false],
+  ["3 tries, no forwardedAt", { ...WAITING, forwardTries: 3 }, 500, true],
+  ["3 tries, bad forwardedAt", { ...WAITING, forwardedAt: "x", forwardTries: 3 }, 500, true],
 ], (_, a, min, want) => expect(isStuck(a, ms(min)), want));
 
 each("healthAlerts: who has not been seen for 35 minutes", [

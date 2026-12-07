@@ -107,7 +107,7 @@ One sweep delivers every row that waits for its chat. The Board Router and the b
 The rule lives in the board page's pure functions (`board-template.html`, `// BEGIN pure` block), and `scripts/check-board-page.mjs` tests them. This text must match them:
 - `forwardedAt`: UTC ISO with milliseconds, the last time a sender claimed the row to send it.
 - `forwardTries`: how many sends since the user's last click. Missing means 0. Every click on the page resets both (`forwardedAt: null`, `forwardTries: 0`, with `ackAt: null`). Only a click resets them, so a clock that runs fast or slow cannot make a loop.
-- `needsForward(row, now)` holds when the row needs you (see "A row needs you"), `forwardTries` is under 3, and one of these is true: `forwardedAt` is empty or not a valid time; `forwardedAt` is older than `updatedAt`; or `forwardedAt` is 30 minutes old or more (the row still needs its chat, so it was not acked).
+- `needsForward(row, now)` holds when the row needs you (see "A row needs you"), `forwardTries` is under 3, and one of these is true: `forwardedAt` is empty or not a valid time (every click clears it); or `forwardedAt` is 30 minutes old or more (the row still needs its chat, so it was not acked).
 - `forwardPatch(row, now)` is `{"forwardedAt": "<now>", "forwardTries": <tries + 1>}` when `needsForward` holds, else nothing.
 - A row with 3 tries that still needs its chat 30 minutes after the last one is stuck. The page shows it in red, and no sender sends it again.
 

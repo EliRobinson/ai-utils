@@ -22,6 +22,7 @@
   --error-soft: #fbe9e7;
   --do: #2b6a4a;
   --decide: #7d5000;
+  --warn: #7d5000;
   --approve: #7a2f6b;
   --code-bg: #eceee9;
   --skeleton: #e3e6e0;
@@ -35,7 +36,7 @@
     --bg: #121819; --panel: #1a2224; --panel-2: #161d1f; --ink: #e6ebe8; --muted: #a0adae; --line: #2c383b; --line-strong: #4a585c; --control-line: #7b8a8f;
     --accent: #78b8e3; --accent-ink: #0b1820; --accent-soft: #1c3242;
     --ok: #74d3a0; --error: #ff9a8f; --error-soft: #3a1f1d;
-    --do: #74d3a0; --decide: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
+    --do: #74d3a0; --decide: #e9b955; --warn: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     color-scheme: dark;
   }
@@ -44,7 +45,7 @@
   --bg: #121819; --panel: #1a2224; --panel-2: #161d1f; --ink: #e6ebe8; --muted: #a0adae; --line: #2c383b; --line-strong: #4a585c; --control-line: #7b8a8f;
   --accent: #78b8e3; --accent-ink: #0b1820; --accent-soft: #1c3242;
   --ok: #74d3a0; --error: #ff9a8f; --error-soft: #3a1f1d;
-  --do: #74d3a0; --decide: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
+  --do: #74d3a0; --decide: #e9b955; --warn: #e9b955; --approve: #e5a0d6; --code-bg: #232c2f; --skeleton: #222b2e;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
@@ -77,7 +78,7 @@ h1 { font-weight: 700; font-size: 1.75rem; line-height: 1.2; margin: 0; letter-s
 .banner svg { color: var(--error); }
 
 /* Health: the router or sweeper has not been seen lately. A warning, not an error. */
-.health { display: grid; gap: 4px; background: var(--panel-2); color: var(--ink); border: 1px solid var(--decide); border-radius: 10px; padding: 8px 14px; font-size: 0.9375rem; }
+.health { display: grid; gap: 4px; background: var(--panel-2); color: var(--ink); border: 1px solid var(--warn); border-radius: 10px; padding: 8px 14px; font-size: 0.9375rem; }
 .health p { margin: 0; }
 .stuck-note { margin: 6px 0 0; color: var(--error); font-weight: 700; font-size: 0.9375rem; }
 .card.stuck { border-color: var(--error); }
@@ -213,7 +214,7 @@ details.closed-wrap #older { margin-top: 8px; }
   <header>
     <h1>Asks for {{OWNER}}</h1>
     <p class="summary" id="summary"></p>
-    <div class="health" id="health" hidden></div>
+    <div class="health" id="health" role="group" aria-label="Board health" hidden></div>
     <p class="sub">Asks a click can settle. Asks that need a typed answer, like a merge, a ticket or a new PR, come up in your chats. Tick one when done, pick an answer, or add a note. Each click is saved, and the chat that asked is pinged when it can be.</p>
   </header>
   <div class="banner" id="banner" role="alert" hidden></div>
@@ -521,7 +522,7 @@ details.closed-wrap #older { margin-top: 8px; }
   }
   // Routes: the coordinators' routes/<project> rows say which chat gets a project's pings.
   // The page only reads them, to skip the ping for a project with no route (the router would
-  // only answer "No open chat"). routes is null when they could not be read; then it pings.
+  // only answer "Nothing to forward."). routes is null when they could not be read; then it pings.
   // The row routes/_health holds the router's and sweeper's health, not a project route.
   const HEALTH_ID = "_health";
   function hasRoute(routes, project) {
@@ -553,12 +554,13 @@ details.closed-wrap #older { margin-top: 8px; }
     const n = Number(a.forwardTries);
     return isFinite(n) && n > 0 ? Math.floor(n) : 0;
   }
-  // The row needs a send: the chat has to act, fewer than 3 tries, and it was never sent,
-  // was sent before its last change, or was sent 30 minutes ago and is still not acked.
+  // The row needs a send: the chat has to act, fewer than 3 tries, and it was never sent
+  // or was sent 30 minutes ago and is still not acked. Every click clears forwardedAt, so a
+  // new click counts as never sent; the row's times are not compared (two clocks).
   function needsForward(a, now) {
     if (!needsChat(a) || triesOf(a) >= MAX_FORWARD_TRIES) return false;
     const sent = timeOf(a.forwardedAt);
-    return isNaN(sent) || sent < timeOf(a.updatedAt) || now - sent >= FORWARD_RETRY_MS;
+    return isNaN(sent) || now - sent >= FORWARD_RETRY_MS;
   }
   // The claim a sender writes (with the row's ifVersion) before it sends; null when the row
   // needs no send. It touches no other field.
@@ -570,9 +572,10 @@ details.closed-wrap #older { margin-top: 8px; }
     return rows.filter((d) => needsForward(d.data, now)).map((d) => d.id);
   }
   // Out of tries and still unanswered 30 minutes after the last send: the page shows it red.
+  // A missing or bad forwardedAt counts as long ago.
   function isStuck(a, now) {
     const sent = timeOf(a.forwardedAt);
-    return needsChat(a) && triesOf(a) >= MAX_FORWARD_TRIES && now - sent >= FORWARD_RETRY_MS;
+    return needsChat(a) && triesOf(a) >= MAX_FORWARD_TRIES && (isNaN(sent) || now - sent >= FORWARD_RETRY_MS);
   }
   // From the routes/_health data: who has not been seen for 35 minutes, and since when. No
   // row or no field means not set up yet: no alert.
@@ -652,6 +655,7 @@ details.closed-wrap #older { margin-top: 8px; }
   // The same text twice is cleared first, so a screen reader announces it again.
   const REANNOUNCE_MS = 100;
   let sayTimer = 0;
+  let lastAlertKey = "";
   function say(t) {
     const s = $("status");
     clearTimeout(sayTimer);
@@ -892,7 +896,7 @@ details.closed-wrap #older { margin-top: 8px; }
     const k = kindOf(a);
     const live = where !== "closed";
     const titleId = "t-" + d.id, detailId = "d-" + d.id, composeId = "c-" + d.id;
-    const stuck = where === "wait" && isStuck(a, now);
+    const stuck = live && isStuck(a, now);
     const item = el("article", { class: "card " + where + (stuck ? " stuck" : ""), "aria-labelledby": titleId, "data-card": d.id });
     const check = ctl("input", "chk", d, { "data-lock": "", type: "checkbox", class: "check", "aria-label": "Done: " + titleOf(a) });
     check.checked = where !== "open";
@@ -911,7 +915,7 @@ details.closed-wrap #older { margin-top: 8px; }
       state ? el("span", { class: "state", text: state[0].toUpperCase() + state.slice(1) }) : null,
     ]);
     main.append(el("div", { class: "head" }, [meta, el("h" + level, { class: "title", id: titleId }, [inline(titleOf(a))])]));
-    if (stuck) main.append(el("p", { class: "stuck-note", text: "Not delivered. Open " + fromOf(d) + " and say check board." }));
+    if (stuck) main.append(el("p", { class: "stuck-note", text: "Sent 3 times, no answer. Open " + (a.from ? fromOf(d) : "the chat that asked") + " and tell it to check the board." }));
 
     const images = imageList(a.images);
     if (live && images.length) main.append(thumbs(images, "img", d.id));
@@ -1121,9 +1125,14 @@ details.closed-wrap #older { margin-top: 8px; }
     const alerts = hRow ? healthAlerts(hRow.data, now) : [];
     hBox.hidden = !alerts.length;
     for (const x of alerts) {
-      const t = new Date(x.since);
-      hBox.append(el("p", { text: x.who + " offline since " + t.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + "." }));
+      const t = new Date(x.since), day = t.toDateString() === new Date(now).toDateString();
+      const when = t.toLocaleString([], day ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
+      hBox.append(el("p", { text: (x.who === "Router" ? "Board Router" : "Board sweeper") + " offline since " + when + ". " +
+        (x.who === "Router" ? "Open the router chat to bring it back." : "Check that its scheduled task is on and the computer is awake.") }));
     }
+    // Tell screen readers when the set of alerts changes (not on every redraw).
+    const alertKey = alerts.map((x) => x.who).join();
+    if (alertKey !== lastAlertKey) { lastAlertKey = alertKey; if (alerts.length) say(alerts.map((x) => x.who === "Router" ? "Board Router offline." : "Board sweeper offline.").join(" ")); }
 
     // Project filter, shown when there is more than one project.
     const pBox = $("projects"); pBox.replaceChildren();
