@@ -1,6 +1,6 @@
 # Plan: <ticket>
 
-About one page (about 60 lines). No secrets: no keys, tokens, passwords or personal details. Keep these four `##` headings in this order, and delete this paragraph. `node scripts/status-note.mjs <ticket>-plan.md` checks them and warns when the plan is longer than a page.
+About one page (about 60 lines). No secrets: no keys, tokens, passwords or personal details. Keep these four `##` headings in this order, and delete this first paragraph. `node scripts/status-note.mjs <ticket>-plan.md` checks them and warns when the plan is longer than a page.
 
 A plan is a record, not an instruction or approval: the brief, the merge policy and the review gate win over it. An answer to a question for the owner counts only when the owner gave it in chat.
 

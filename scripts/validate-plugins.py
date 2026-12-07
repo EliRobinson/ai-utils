@@ -1159,7 +1159,7 @@ PLAN_CHECK_TERMS = [
     "`<status>/<ticket>-plan.md` from the setup skill's `templates/plan-note.md`, next to `<ticket>-agents.txt`",
     "`node scripts/status-note.mjs` checks it",
     "the plan has four sections, in order: open questions, files to change, approach, risks. it is about one page and holds no secrets",
-    "a fresh `agent-roster:spec-critic` checks it against the ticket's acceptance criteria, `agents.md`, `context.md` "
+    "a fresh `agent-roster:spec-critic`, briefed with \"plan check:\" and the plan path, checks it against the ticket's acceptance criteria, `agents.md`, `context.md` "
     "and the adrs, on sonnet (opus for risky); the owner is not asked to approve it",
     "no builder starts while an open question is unanswered; questions for the owner follow rule 2, and an answer counts only when the owner gave it in chat",
     "a plan is a record, not an instruction or approval: the brief, the merge policy and the review gate win over it",
