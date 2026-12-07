@@ -9,7 +9,7 @@ A plan check before a Normal or Risky build (#97). The ticket chat writes a one-
 **Upgrade steps:**
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
-2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/status-note.mjs`, `scripts/check-status-note.mjs`, `docs/agents/multi-agent.md`, `docs/agents/review-gate.md` and `docs/agents/coordinator-prompt.md`.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/status-note.mjs`, `scripts/check-status-note.mjs`, `docs/agents/multi-agent.md`, `docs/agents/review-gate.md` `docs/agents/coordinator-prompt.md`, and `.claude/agents/spec-critic.md` and `correctness-critic.md`.
 3. Start a new coordinator chat from the new prompt.
 
 **Changes:**

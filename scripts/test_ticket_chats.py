@@ -81,38 +81,18 @@ class TicketChatTerms(unittest.TestCase):
                          [True] * 4)
 
 
-# (what the bullet says, a term of it): one case per behaviour of the plan check (#97)
-PLAN_CHECK_CASES = [
-    ("it is written for a Normal or Risky ticket", "plan check before a normal or risky build"),
-    ("the ticket chat guesses the level", "`review-level.mjs` needs a diff, so it guesses"),
-    ("a Small ticket skips it", "small skips it"),
-    ("it lives next to the agent list, from the template",
-     "`<status>/<ticket>-plan.md` from the setup skill's `templates/plan-note.md`, next to `<ticket>-agents.txt`"),
-    ("the script checks it", "`node scripts/status-note.mjs` checks it"),
-    ("it has four sections in order, one page, no secrets",
-     "sections open questions, files to change, approach, risks, in that order; about one page; no secrets"),
-    ("a fresh spec-critic checks it and the owner is not asked",
-     "the owner is not asked to approve it"),
-    ("no builder starts on an open question", "no builder starts while an open question is unanswered"),
-    ("an off-plan edit is a finding", "an edit to a file not in the plan is a finding, not a block"),
-]
-
-
 class PlanCheckRule(unittest.TestCase):
-    def test_route_work_states_each_part(self):
-        for what, term in PLAN_CHECK_CASES:
-            with self.subTest(what):
-                self.assertIn(term, "\n".join(vp.TICKET_CHAT_RULE_TERMS[vp.ROUTE_WORK]))
+    """The plan check rule (#97): route-work holds every term; no pointer holds them all."""
 
-    def test_route_work_text_holds_each_part(self):
+    def test_route_work_holds_each_term(self):
         text = vp.ROUTE_WORK.read_text(encoding="utf-8").lower()
-        for what, term in PLAN_CHECK_CASES:
-            with self.subTest(what):
+        for term in vp.PLAN_CHECK_TERMS:
+            with self.subTest(term[:50]):
                 self.assertIn(term, text)
 
-    def test_only_the_home_states_the_whole_plan_rule(self):
-        self.assertEqual({path for path, terms in vp.TICKET_CHAT_RULE_TERMS.items()
-                          if set(vp.PLAN_CHECK_TERMS) <= set(terms)}, {vp.ROUTE_WORK})
+    def test_no_pointer_file_holds_the_whole_plan_rule(self):
+        self.assertEqual([path for path, terms in vp.TICKET_CHAT_RULE_TERMS.items()
+                          if path != vp.ROUTE_WORK and set(vp.PLAN_CHECK_TERMS) <= set(terms)], [])
 
 
 if __name__ == "__main__":

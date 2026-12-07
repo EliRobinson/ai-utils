@@ -9,8 +9,9 @@
 // whose name ends `-plan.md` is a plan (`<ticket>-plan.md`, templates/plan-note.md
 // is an empty one) and is checked against PLAN_SECTIONS; any other name is a
 // handoff note, checked against SECTIONS. Each section is a level-2 heading
-// (`## Next step`), matched in any case. A file fails when a section is missing or out of order, and gets a warning (not a
-// failure) when it is longer than one page (60 lines). Prints one line per
+// (`## Next step`), matched in any case. A file fails when a section is
+// missing or out of order, and gets a warning (not a failure) when it is longer
+// than one page (60 lines). Prints one line per
 // note and exits 1 when a note fails or cannot be read. Reads only the files
 // it is given; writes nothing. No dependencies. Installed by
 // setup-agentic-workflow.
@@ -37,8 +38,11 @@ export const PLAN_SECTIONS = [
 // One page.
 export const MAX_LINES = 60;
 
-// A plan is told from a handoff note by its file name.
-export const isPlan = (file) => file.endsWith("-plan.md");
+// A plan is told from a handoff note by its file name (any case).
+export const isPlan = (file) => /-plan\.md$/i.test(file);
+
+// True when every plan section has a heading: a plan saved under a note's name.
+export const looksLikePlan = (text) => checkNote(text, PLAN_SECTIONS).missing.length === 0;
 
 // The sections in `sections`, in the order the headings name them.
 const sectionsIn = (lines, sections) => lines
@@ -75,6 +79,7 @@ function main(files) {
     const { missing, outOfOrder, tooLong } = checkNote(text, isPlan(file) ? PLAN_SECTIONS : SECTIONS);
     const problems = [
       ...(missing.length ? [`missing section: ${missing.join(", ")}`] : []),
+      ...(missing.length && !isPlan(file) && looksLikePlan(text) ? ["(a plan is named <ticket>-plan.md)"] : []),
       ...(outOfOrder.length ? [`out of order: ${outOfOrder.join(", ")}`] : []),
     ];
     if (problems.length) bad += 1;

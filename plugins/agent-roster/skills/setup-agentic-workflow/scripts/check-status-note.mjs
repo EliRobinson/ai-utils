@@ -10,7 +10,7 @@
 
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MAX_LINES, PLAN_SECTIONS, SECTIONS, checkNote, isPlan } from "./status-note.mjs";
+import { MAX_LINES, PLAN_SECTIONS, SECTIONS, checkNote, isPlan, looksLikePlan } from "./status-note.mjs";
 
 // A note with these section headings, each followed by one line of text.
 const note = (headings) => headings.map((h) => `## ${h}\n\nSome text.\n`).join("\n");
@@ -58,6 +58,10 @@ const PLAN_CASES = [
   ["a name ending -agents.txt is not a plan", isPlan("97-agents.txt"), false],
   ["a handoff note name is not a plan", isPlan("97.md"), false],
   ["a name that only contains plan is not a plan", isPlan("plan-97.md"), false],
+  ["a plan name in any case is a plan", isPlan("97-Plan.md"), true],
+  ["a full path ending -plan.md is a plan", isPlan("/a/status/97-plan.md"), true],
+  ["a plan under a note's name looks like a plan", looksLikePlan(note(PLAN_SECTIONS)), true],
+  ["a handoff note does not look like a plan", looksLikePlan(note(SECTIONS)), false],
 ];
 CASES.push(...PLAN_CASES);
 
