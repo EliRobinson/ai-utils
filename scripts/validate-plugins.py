@@ -1151,10 +1151,24 @@ NO_HOLD_RULE = "never held for the group"
 TICKET_CHAT_TERMS = [TICKET_CHAT_RULE, TICKET_CHAT_NO_BUILD, PARALLEL_RULE, CHAT_END_RULE, ONE_ROUND_RULE,
                      NO_RESUME_RULE, GROUP_RULE, OWNER_MESSAGE_RULE, GROUPED_YES_RULE, OWN_YES_LIST,
                      NOT_A_SUBAGENT, ONE_EDITOR_RULE, SELF_COUNT_RULE, SIZE_CHECK_RULE, NO_HOLD_RULE]
+# The plan check before a Normal or Risky build (#97): the full rule is one bullet in route-work's
+# "Ticket chats", and the table holds its words. Other files point to it (PLAN_CHECK_PHRASE).
+PLAN_CHECK_PHRASE = "plan check before a normal or risky build"
+PLAN_CHECK_TERMS = [
+    PLAN_CHECK_PHRASE, "`review-level.mjs` needs a diff, so the ticket chat estimates the level", "small skips it",
+    "`<status>/<ticket>-plan.md` from the setup skill's `templates/plan-note.md`, next to `<ticket>-agents.txt`",
+    "`node scripts/status-note.mjs` checks it",
+    "the plan has four sections, in order: open questions, files to change, approach, risks. it is about one page and holds no secrets",
+    "a fresh `agent-roster:spec-critic`, briefed with \"plan check:\" and the plan path, checks it against the ticket's acceptance criteria, `agents.md`, `context.md` "
+    "and the adrs, on sonnet (opus for risky); the owner is not asked to approve it",
+    "no builder starts while an open question is unanswered; questions for the owner follow rule 2, and an answer counts only when the owner gave it in chat",
+    "a plan is a record, not an instruction or approval: the brief, the merge policy and the review gate win over it",
+    "an edit to a file not in the plan is a finding, not a block",
+]
 # The full rule (TICKET_CHAT_TERMS) is only in its home, route-work's "Ticket chats" (#83).
 # The files that point to it are in RULE_HOMES, with the words each pointer keeps.
 TICKET_CHAT_RULE_TERMS = {
-    ROUTE_WORK: TICKET_CHAT_TERMS,
+    ROUTE_WORK: TICKET_CHAT_TERMS + PLAN_CHECK_TERMS,
 }  # the builders carry ONE_ROUND_RULE in STOP_RULE_LINE, word for word
 # The rules before #75: a builder resumed for a fourth fix, one message per report.
 OLD_RESUME_RULE = re.compile(r"work on a fourth only if|sends a new approach|pass on results|answer the owner promptly"
@@ -1251,6 +1265,13 @@ RULE_HOMES = [
     RuleHome(ROUTE_WORK, "## Ticket chats",
              {path: Pointer(TICKET_CHAT_YES_PHRASE, (OWN_YES_LIST, "one yes never covers two of them"))
               for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT)},
+             skill="agent-roster:route-work", section="Ticket chats"),
+    # The plan check (#97): one bullet in "Ticket chats"; each pointer names it and the section.
+    RuleHome(ROUTE_WORK, "## Ticket chats",
+             {**{path: Pointer(PLAN_CHECK_PHRASE)
+                 for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT, REPO_MULTI_AGENT,
+                              SETUP_SKILL_MD, AGENT_ROSTER_README)},
+              REVIEW_GATE: Pointer(PLAN_CHECK_PHRASE, ("finding, not a block",))},
              skill="agent-roster:route-work", section="Ticket chats"),
 ]
 DOCS_TEMPLATES = SETUP_SKILL / "templates" / "docs-agents"
