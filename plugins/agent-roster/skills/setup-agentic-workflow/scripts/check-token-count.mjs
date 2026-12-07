@@ -138,6 +138,8 @@ try {
         at("2026-01-01T10:00:01Z", assistant({ agentId: "c3", id: "s", use: usage(5, 9, 100, 10) }))), "c3")).peakContext, 115],
     ["lines with no timestamp use read order for the first call",
       (await ctx(calls(bare("a", usage(1, 1, 0, 10)), bare("b", usage(1, 1, 0, 500))), "c3")).firstContext, 11],
+    ["a call with a timestamp comes before one without, whatever the file order",
+      (await ctx(calls(bare("a", usage(1, 1, 0, 10)), late), "c3")).firstContext, 742],
     ["context sums input, cache write and cache read, not output", agent("a1").peakContext, 1032],
     ["the main thread gets a first context", agent("main").firstContext, 110],
     ["the main thread gets a peak context", agent("main").peakContext, 110],

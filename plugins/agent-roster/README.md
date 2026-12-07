@@ -141,7 +141,7 @@ Before agent-roster 1.7.0, the skill was linked by hand into `~/.claude/skills/`
 
 ## Lean ticket chats
 
-A ticket chat starts at about 135K tokens. Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses; the goal is 70K or less at start. These are the owner's steps. The rule for a lean start is `agent-roster:route-work`, "Ticket chats"; no agent reads or changes a settings file.
+A ticket chat starts at about 135K tokens in the `/context` total (the figure the trial starts from). Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses; the goal is a `/context` total of 70K or less at start. These are the owner's steps. The rule for a lean start is `agent-roster:route-work`, "Ticket chats"; no agent reads or changes a settings file.
 
 ### Keep these
 
@@ -149,9 +149,9 @@ A ticket chat starts at about 135K tokens. Most of that is plugin and connector 
 - `accessibility-agents@community-access`: `accessibility-critic` and `implementer-ui` use its MCP tools.
 - `marketing-skills@marketingskills`: `copy-critic` and `copy-writer`.
 - `impeccable`: `design-critic`.
-- `gh` in Bash, for GitHub Issues.
-- The built-in tools.
-- `asks-board`: an open question, because the trial decides it. Keep it until then.
+- `asks-board`: keep it for now. The trial will show whether ticket chats need it.
+
+Always loaded, and not in the lean file: `gh` in Bash, for GitHub Issues, and the built-in tools.
 
 ### The lean file
 
@@ -169,21 +169,23 @@ Make a JSON file outside every repo, for example `<path>/lean-ticket-chat.json`:
 }
 ```
 
-Write one `enabledPlugins` line for each plugin to drop. Take the ids from `claude plugin list`. The two `sync` lines are optional.
+Write one `enabledPlugins` line for each plugin to drop. Take the ids from `claude plugin list`. The two `sync` lines are optional: they stop claude.ai plugins and skills from syncing into the chat. Check with `/mcp` that `disableClaudeAiConnectors` took effect.
+
+The lean file holds only `enabledPlugins`, `disableClaudeAiConnectors` and the `sync*` keys. Never put `permissions`, `hooks`, `disableAllHooks`, `defaultMode` or `env` in it: a `--settings` file ranks above project settings, so they would switch off this repo's guardrails for that chat. Never drop a plugin that carries a hook or an agent the review gate needs.
 
 ### Start and check
 
-In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json`. A `--settings` file ranks above project and user settings and below managed settings.
+In the ticket's worktree, start the chat with `claude --settings <path>/lean-ticket-chat.json --permission-mode <the coordinator's mode>`. The coordinator's mode is the one its own session shows; if the modes differ, the CLI chat's messages to the coordinator are held and can expire. A `--settings` file ranks above project and user settings and below managed settings.
 
 To check it:
 
 1. Run `/context` and note the start-up size.
 2. Run `/mcp` and `/plugin` to see that the keep list loaded.
-3. After the chat, `token-count.mjs` reports first and peak context per agent.
+3. `token-count.mjs` reports first and peak context for the agents it counts (the coordinator's and the helpers' logs), not for the ticket chat itself. The lean chat's own size comes only from `/context`: note it by hand in the handoff note, at start and before the chat ends.
 
 ### Owner checklist for user-scope cuts
 
-These cuts are the owner's choice only. User settings affect every chat on the machine. No agent reads or changes settings.
+These cuts are the owner's choice only. User settings affect every chat on the machine. No agent reads or changes a settings file.
 
 - [ ] Run `claude plugin list` and `/mcp` in a plain chat. Note what you never use.
 - [ ] Decide per plugin and connector whether every chat can lose it.

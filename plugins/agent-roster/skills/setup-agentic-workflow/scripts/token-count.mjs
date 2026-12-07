@@ -146,12 +146,14 @@ export function readAgentList(file) {
 
 const onTicket = (branch, ticket) => branch?.split("/")[1] === ticket;
 const contextOf = (u) => u.inputTokens + u.cacheCreationTokens + u.cacheReadTokens;
-// Whether call `a` came before call `b`: by timestamp when both have a valid
-// one and they differ, else by log read order.
-function earlier(a, b) {
+// Orders calls: those with a valid timestamp first, by time; ties and calls
+// without one by log read order. A total order, so the first call is the same
+// whatever order the calls are visited in.
+function byTime(a, b) {
   const ta = Date.parse(a.timestamp);
   const tb = Date.parse(b.timestamp);
-  return Number.isNaN(ta) || Number.isNaN(tb) || ta === tb ? a.order < b.order : ta < tb;
+  if (Number.isNaN(ta) !== Number.isNaN(tb)) return Number.isNaN(ta) ? 1 : -1;
+  return (ta - tb || 0) || a.order - b.order;
 }
 const zero = () => ({ calls: 0, ...Object.fromEntries(Object.keys(USAGE).map((k) => [k, 0])) });
 
@@ -171,23 +173,18 @@ export function countTokens({ records, types }, ticket, listed = null) {
     if (!seen) calls.set(key, { agentId: id, model: r.model, usage: { ...r.usage }, timestamp: r.timestamp, order });
     else {
       for (const k of Object.keys(USAGE)) seen.usage[k] = Math.max(seen.usage[k], r.usage[k]);
-      if (earlier({ timestamp: r.timestamp, order }, seen)) Object.assign(seen, { timestamp: r.timestamp, order });
+      if (byTime({ timestamp: r.timestamp, order }, seen) < 0) Object.assign(seen, { timestamp: r.timestamp, order });
     }
   }
   const rows = new Map();
   const total = zero();
-  const firsts = new Map();
-  for (const { agentId, model, usage, timestamp, order } of calls.values()) {
+  for (const { agentId, model, usage } of [...calls.values()].sort(byTime)) {
     const key = JSON.stringify([agentId, model]);
     if (!rows.has(key)) {
-      rows.set(key, { agentId, agentType: agentId === MAIN ? MAIN : types.get(agentId) ?? "unknown", model, ...zero(), firstContext: 0, peakContext: 0 });
+      const agentType = agentId === MAIN ? MAIN : types.get(agentId) ?? "unknown";
+      rows.set(key, { agentId, agentType, model, ...zero(), firstContext: contextOf(usage), peakContext: 0 });
     }
     const row = rows.get(key);
-    const call = { timestamp, order };
-    if (!firsts.has(key) || earlier(call, firsts.get(key))) {
-      firsts.set(key, call);
-      row.firstContext = contextOf(usage);
-    }
     row.peakContext = Math.max(row.peakContext, contextOf(usage));
     row.calls += 1;
     total.calls += 1;
