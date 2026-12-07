@@ -36,6 +36,7 @@ const user = ({ agentId, branch = BRANCH }) => ({
   type: "user", sessionId: "s1", gitBranch: branch, ...(agentId ? { agentId } : {}),
   message: { role: "user", content: `${SECRET} in a prompt` },
 });
+const at = (timestamp, line) => ({ ...line, timestamp });
 const jsonl = (...lines) => lines.map((l) => (typeof l === "string" ? l : JSON.stringify(l))).join("\n") + "\n";
 
 // A temporary root holding the log folder `proj/` (with `proj/status/`) and a
@@ -123,6 +124,28 @@ try {
     ["the count names the known limits", result.notes.length, 3],
   );
 
+  // Context: first call and peak, per agent row.
+  const ctx = async (files, id) => (await one(files)).agents.find((a) => a.agentId === id) ?? {};
+  const calls = (...lines) => ({ "x.jsonl": jsonl(...lines) });
+  const early = at("2026-01-01T10:00:00Z", assistant({ agentId: "c3", id: "e", use: usage(1, 1, 20, 300) }));
+  const late = at("2026-01-01T11:00:00Z", assistant({ agentId: "c3", id: "l", use: usage(2, 1, 40, 700) }));
+  const bare = (id, use) => assistant({ agentId: "c3", id, use });
+  CASES.push(
+    ["first context is the earliest timestamp, not file order", (await ctx(calls(late, early), "c3")).firstContext, 321],
+    ["peak context is the largest call", (await ctx(calls(early, late), "c3")).peakContext, 742],
+    ["a streamed message counts once, with merged fields, in the peak",
+      (await ctx(calls(at("2026-01-01T10:00:00Z", assistant({ agentId: "c3", id: "s", use: usage(5, 1, 0, 10) })),
+        at("2026-01-01T10:00:01Z", assistant({ agentId: "c3", id: "s", use: usage(5, 9, 100, 10) }))), "c3")).peakContext, 115],
+    ["lines with no timestamp use read order for the first call",
+      (await ctx(calls(bare("a", usage(1, 1, 0, 10)), bare("b", usage(1, 1, 0, 500))), "c3")).firstContext, 11],
+    ["a call with a timestamp comes before one without, whatever the file order",
+      (await ctx(calls(bare("a", usage(1, 1, 0, 10)), late), "c3")).firstContext, 742],
+    ["a call with a timestamp comes before one without, with the timestamped call first in the file",
+      (await ctx(calls(late, bare("a", usage(1, 1, 0, 10))), "c3")).firstContext, 742],
+    ["context sums input, cache write and cache read, not output", agent("a1").peakContext, 1032],
+    ["the main thread gets a first context", agent("main").firstContext, 110],
+    ["the main thread gets a peak context", agent("main").peakContext, 110],
+  );
   // Cases that need their own logs.
   CASES.push(
     ["an agent type on the line is used without a meta file",
@@ -158,6 +181,8 @@ try {
     ["the saved file never holds message text", savedText.includes(SECRET), false],
     ["the printed summary never holds message text", printed.includes(SECRET), false],
     ["the command's output never holds message text", cli.includes(SECRET), false],
+    ["the command prints each agent's first and peak context", /a1 .*first context 20, peak 1032/.test(cli), true],
+    ["the saved file holds the peak context", JSON.parse(savedText).agents.find((a) => a.agentId === "a1").peakContext, 1032],
     ["the command prints the total", /total\s+4 calls/.test(cli), true],
     ["the command says where the agents came from", cli.includes("agents: 1 from the list, 1 from the branch only"), true],
     ["a missing list prints its note", (await run({ status: unlisted.status, ticket: TICKET })).includes(`note: ${NO_LIST}`), true],

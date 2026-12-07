@@ -1183,10 +1183,18 @@ PLAN_CHECK_TERMS = [
     "a plan is a record, not an instruction or approval: the brief, the merge policy and the review gate win over it",
     "an edit to a file not in the plan is a finding, not a block",
 ]
+# The lean start (#98): one bullet in route-work's "Ticket chats". Other files point to it (LEAN_START_PHRASE).
+LEAN_START_PHRASE = "lean start"
+LEAN_START_CLI_ONLY = "the lean start is cli only"
+LEAN_START_NO_STRICT = "never use `--strict-mcp-config`"
+LEAN_START_SAME_MODE = "same permission mode as the coordinator"
+LEAN_START_TERMS = [LEAN_START_CLI_ONLY, "`claude --settings <path>/lean-ticket-chat.json`", LEAN_START_NO_STRICT,
+                    "or `--bare`", LEAN_START_SAME_MODE, "`/context`",
+                    "no agent reads or changes a settings file"]
 # The full rule (TICKET_CHAT_TERMS) is only in its home, route-work's "Ticket chats" (#83).
 # The files that point to it are in RULE_HOMES, with the words each pointer keeps.
 TICKET_CHAT_RULE_TERMS = {
-    ROUTE_WORK: TICKET_CHAT_TERMS + PLAN_CHECK_TERMS,
+    ROUTE_WORK: TICKET_CHAT_TERMS + PLAN_CHECK_TERMS + LEAN_START_TERMS,
 }  # the builders carry ONE_ROUND_RULE in STOP_RULE_LINE, word for word
 # The rules before #75: a builder resumed for a fourth fix, one message per report.
 OLD_RESUME_RULE = re.compile(r"work on a fourth only if|sends a new approach|pass on results|answer the owner promptly"
@@ -1291,6 +1299,13 @@ RULE_HOMES = [
                               SETUP_SKILL_MD, AGENT_ROSTER_README)},
               REVIEW_GATE: Pointer(PLAN_CHECK_PHRASE, ("finding, not a block",))},
              skill="agent-roster:route-work", section="Ticket chats"),
+    # The lean start (#98): one bullet in "Ticket chats"; each pointer names it and the section.
+    RuleHome(ROUTE_WORK, "## Ticket chats",
+             {path: Pointer(LEAN_START_PHRASE)
+              for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT, REPO_MULTI_AGENT,
+                           AGENT_ROSTER_README)},
+             skill="agent-roster:route-work", section="Ticket chats",
+             never_copied=(LEAN_START_CLI_ONLY, LEAN_START_NO_STRICT, LEAN_START_SAME_MODE)),
 ]
 DOCS_TEMPLATES = SETUP_SKILL / "templates" / "docs-agents"
 # Files the owner pastes into a chat: a relative link in them reaches nothing.

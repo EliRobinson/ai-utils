@@ -2,6 +2,26 @@
 
 Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-board`; 1.2.0 (chat-only asks) is described under agent-roster 1.14.0 in `plugins/agent-roster/CHANGELOG.md`.
 
+## 2.3.0
+
+Delivery that survives a dead router (#99). A comment now only wakes the router, each row records whether it was sent, a scheduled sweeper delivers when the router is down, and the page shows health.
+
+**Upgrade steps:**
+
+1. Update the plugin: `claude plugin marketplace update ai-utils`, then `claude plugin update asks-board@ai-utils`, then restart Claude Code.
+2. Republish `board-template.html` as the `asks-board` skill's "Changing this skill or the board page" section says.
+3. Restart the router chat so it loads the new rules.
+4. Create the board sweeper yourself: a desktop scheduled task, every 30 minutes, with the prompt in the `asks-board-setup` skill's Step 4, and add the allow rules its "Limits" lists. Press "Run now" once. If it cannot send, use the health-only prompt there.
+5. Run the delivery test (Step 5b): stop the router, click a row, and check that the chat gets it within 30 minutes and, once the router has been quiet for 35 minutes, the page shows the router as offline.
+
+**Changes:**
+
+- **Sweep.** Any wake of the router (ping, start, resume) runs one sweep over all rows. The router no longer matches a thread to a row, reads `by_user` or reads comment text. After the sweep it replies "Sent to <chat>." or "Nothing to forward." and resolves each ping thread whose row it handled.
+- **Delivery state on the row.** New fields `forwardedAt` and `forwardTries`. A sender claims a row with `ifVersion` before it sends, so the router and the sweeper never send twice. A row is sent again 30 minutes after the last send if it still needs its chat, at most 3 times. A click on the page resets both fields.
+- **Board sweeper.** A desktop scheduled task runs the same sweep every 30 minutes. It never watches, never touches comments and never acts on a row. The router's old 30-minute backup sweep is gone; its 30-minute timer now only writes `routerSeenAt`.
+- **Health on the page.** `routes/_health` holds `routerSeenAt` and `sweeperSeenAt`. The page shows "Board Router offline since <time>." or the same for the board sweeper after 35 minutes (each with a next step, and announced to screen readers when it changes), and a row with 3 failed tries in red: "Sent 3 times, no answer. Open <chat> and tell it to check the board." `_health` is not a project route.
+- **Fresh routes.** A coordinator checks its own `routes` row at every check-in and fixes `session` and `sessionId` with `update`.
+
 ## 2.2.0
 
 The Board Router, pings and `routes` come back (#91). The 30-day hide of old closed rows, the Show older button and the other 2.0.0 gains stay. The waiting-on-you-in-your-chats count does not come back.
