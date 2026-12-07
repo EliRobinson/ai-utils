@@ -10,7 +10,7 @@ The correctness critic lists each acceptance criterion of the ticket with the te
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
 2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `.claude/agents/correctness-critic.md` and `docs/agents/review-gate.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool".
-3. If your repo keeps hash-pinned verbatim copies of these files (the docs templates), refresh the copies and their hash list in a later change of its own.
+3. If your repo keeps hash-pinned verbatim copies of these files (the docs templates and `correctness-critic.md`), refresh the copies and their hash list (`agent-roster-copies.sha256`) in a later change of its own.
 
 **Changes:**
 
