@@ -9,11 +9,12 @@ The correctness critic lists each acceptance criterion of the ticket with the te
 **Upgrade steps:**
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
-2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `.claude/agents/correctness-critic.md` and `docs/agents/review-gate.md`.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `.claude/agents/correctness-critic.md` and `docs/agents/review-gate.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool".
+3. If your repo keeps hash-pinned verbatim copies of these files (the docs templates), refresh the copies and their hash list in a later change of its own.
 
 **Changes:**
 
-- **Criteria list.** `correctness-critic` reads the ticket's acceptance criteria (the brief if there is no ticket). Its report has a short "Criteria" list. Each line is the criterion, then `<test file>: <test name>`, `not covered` or `not testable: <why>`. A criterion with no test and no reason is a finding (should-fix). With no criteria, the report says so in one line and that is not a finding. The list stays inside the 300-word limit.
+- **Criteria list.** `correctness-critic` reads the ticket's acceptance criteria (the brief if there is no ticket). Its report has a short "Criteria" list. Each line is the criterion, then `<test file>: <test name>`, `not covered` or `not testable: <why>`. A criterion with no test and no reason, and every `not covered`, is a finding (should-fix). Criteria come from the ticket body or owner and collaborator comments only. With no criteria, or an unreadable ticket, the report says so in one line and that is not a finding. The list counts toward the 300-word limit.
 - **Review gate doc.** The Correctness critic row in `review-gate.md` names the mapping.
 - **Validator.** `CRITERIA_RULE_TERMS` and `check_criteria_rule()` fail when the rule is removed from the agent file or the review gate doc. `scripts/test_criteria_rule.py` tests it.
 

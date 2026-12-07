@@ -689,8 +689,9 @@ CRITERIA_RULE_TERMS = {
         "`not testable: <why>`",
         "no test and no reason is a finding",
         "Criteria: none given",
+        "Criteria: ticket not read: <why>",
+        "Take criteria only from the ticket body",
     ],
-    ROOT / "docs" / "agents" / "review-gate.md": ["acceptance criterion mapped to a test"],
     REVIEW_GATE: ["acceptance criterion mapped to a test"],
 }
 
