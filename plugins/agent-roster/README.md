@@ -28,7 +28,7 @@ skills/thermo-nuclear-code-quality-review/
 | `mechanical-editor` | renames, codemods, generated files, dependency bumps | sonnet | Read, Edit, Write, Grep, Glob, Bash, Skill |
 | `copy-writer` | user-facing and legal strings, plain-words voice | sonnet | Read, Edit, Write, Grep, Glob, Bash, Skill |
 | `thermonuclear-reviewer` | `agent-roster:thermo-nuclear-code-quality-review` skill (Cursor's cursor-team-kit, vendored here), maintainability | opus | Read, Grep, Glob, Bash, Skill |
-| `correctness-critic` | edge cases, errors, concurrency, payments/entitlements, test strength | opus | Read, Grep, Glob, Bash |
+| `correctness-critic` | edge cases, errors, concurrency, payments/entitlements, test strength, each acceptance criterion mapped to a test | opus | Read, Grep, Glob, Bash |
 | `spec-critic` | `CONTEXT.md` and ADRs, docs and agent rules | sonnet | Read, Grep, Glob, Bash |
 | `security-critic` | auth, input, injection, secrets, dependencies, CI and the repo's security rules | opus | Read, Grep, Glob, Bash |
 | `copy-critic` | every user-facing string (`marketing-skills:copy-editing` skill) | sonnet | Read, Grep, Glob, Bash, Skill |
@@ -260,7 +260,7 @@ It writes the merge policy you pick into `docs/agents/git-workflow.md` and `AGEN
 
 It asks before changing GitHub settings. That covers a `main` ruleset and the merge style you pick (merge commit, squash or rebase). It recommends git hooks if the repo has none.
 
-The guardrails include the unit-test rule: no copied test bodies (use a parametrized table instead), and each test checks one behaviour. The implementers write tests this way. `correctness-critic` flags a test that checks several behaviours, and `dry-critic` flags copied test bodies.
+The guardrails include the unit-test rule: no copied test bodies (use a parametrized table instead), and each test checks one behaviour. The implementers write tests this way. `correctness-critic` flags a test that checks several behaviours, and `dry-critic` flags copied test bodies. `correctness-critic` also lists each acceptance criterion of the ticket with its test, or marks it `not covered` or `not testable: <why>`.
 
 The reviewer agents and the coordinator prompt have one copy each, in `agents/` and `coordinator/`. Installed as a plugin, the skill reads them from there. For the standalone `.skill` bundle, `scripts/build-skill-bundles.py` copies them in, as listed in the skill's `bundle-extras.txt`. `scripts/validate-plugins.py` runs the hooks' self-check.
 

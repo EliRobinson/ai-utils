@@ -5,7 +5,7 @@ No PR is opened until the reviewers its review level needs have run on the branc
 | Reviewer (record name) | Agent in `.claude/agents/` | Covers |
 | --- | --- | --- |
 | Thermonuclear | `thermonuclear-reviewer` | maintainability, abstractions, file size (loads the `agent-roster:thermo-nuclear-code-quality-review` skill, which ships in the agent-roster plugin) |
-| Correctness critic | `correctness-critic` | edge cases, error paths, concurrency, test strength and shape |
+| Correctness critic | `correctness-critic` | edge cases, error paths, concurrency, test strength and shape, each acceptance criterion mapped to a test |
 | Spec critic | `spec-critic` | `CONTEXT.md` and ADRs, docs and agent rules |
 | Security critic | `security-critic` | auth, input, injection, secrets, dependencies, CI and the repo's security rules |
 | Copy critic | `copy-critic` | every user-facing string (needs the `marketing-skills:copy-editing` skill) |

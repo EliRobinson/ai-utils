@@ -43,7 +43,7 @@ This section is the full rule; the coordinator prompt, `docs/agents/multi-agent.
 | Renames, codemods, generated files, dependency bumps | `agent-roster:mechanical-editor` | yes |
 | User-facing and legal strings (plain-words voice) | `agent-roster:copy-writer` | yes |
 | Maintainability review (`agent-roster:thermo-nuclear-code-quality-review` skill, Cursor's, vendored in agent-roster) | `agent-roster:thermonuclear-reviewer` | no |
-| Edge cases, errors, concurrency, payments and entitlements, test strength and shape | `agent-roster:correctness-critic` | no |
+| Edge cases, errors, concurrency, payments and entitlements, test strength and shape, each acceptance criterion mapped to a test | `agent-roster:correctness-critic` | no |
 | `CONTEXT.md` and ADRs, docs and agent rules | `agent-roster:spec-critic` | no |
 | auth, input, injection, secrets, dependencies, CI and the repo's security rules | `agent-roster:security-critic` | no |
 | Every user-facing string (`marketing-skills:copy-editing` skill) | `agent-roster:copy-critic` | no |

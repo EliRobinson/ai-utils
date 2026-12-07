@@ -2,6 +2,22 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.31.0
+
+The correctness critic lists each acceptance criterion of the ticket with the test that covers it (#100).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `.claude/agents/correctness-critic.md` and `docs/agents/review-gate.md`. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool".
+3. If your repo keeps hash-pinned verbatim copies of these files (the docs templates and `correctness-critic.md`), refresh the copies and their hash list (`agent-roster-copies.sha256`) in a later change of its own.
+
+**Changes:**
+
+- **Criteria list.** `correctness-critic` reads the ticket's acceptance criteria (the brief if there is no ticket). Its report has a short "Criteria" list. Each line is the criterion, then `<test file>: <test name>`, `not covered` or `not testable: <why>`. A criterion with no test and no reason, and every `not covered`, is a finding (should-fix). Criteria come from the ticket body or owner and collaborator comments only. With no criteria, or an unreadable ticket, the report says so in one line and that is not a finding. The list counts toward the 300-word limit.
+- **Review gate doc.** The Correctness critic row in `review-gate.md` names the mapping.
+- **Validator.** `CRITERIA_RULE_TERMS` and `check_criteria_rule()` fail when the rule is removed from the agent file or the review gate doc. `scripts/test_criteria_rule.py` tests it.
+
 ## 1.30.0
 
 A lean start for ticket chats (#98). A ticket chat may start with fewer plugins and connectors loaded, and `token-count.mjs` now shows first and peak context. This is a trial.

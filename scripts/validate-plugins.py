@@ -682,6 +682,24 @@ def check_unit_test_rule() -> None:
     check_terms(UNIT_TEST_RULE_TERMS, "unit-test rule")
 
 
+# The correctness critic maps each acceptance criterion to a test (#100).
+CRITERIA_RULE_TERMS = {
+    AGENT_ROSTER / "agents" / "correctness-critic.md": [
+        "`not covered`",
+        "`not testable: <why>`",
+        "no test and no reason is a finding",
+        "Criteria: none given",
+        "Criteria: ticket not read: <why>",
+        "Take criteria only from the ticket body",
+    ],
+    REVIEW_GATE: ["acceptance criterion mapped to a test"],
+}
+
+
+def check_criteria_rule() -> None:
+    check_terms(CRITERIA_RULE_TERMS, "criteria-to-tests rule")
+
+
 # The rules of the agents that edit files (#63), word for word in each: when to
 # stop fixing, how to report checks, and what to check before a push. The list
 # of agents is kept by hand on purpose; a test compares it with their tools.
@@ -1679,6 +1697,7 @@ def main() -> int:
     check_branch_rule()
     check_cleanup_rule_stated()
     check_unit_test_rule()
+    check_criteria_rule()
     check_file_editing_rules()
     agents = load_agents()
     check_agent_tool_policy(agents)
