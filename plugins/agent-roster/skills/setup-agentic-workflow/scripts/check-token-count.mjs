@@ -140,6 +140,8 @@ try {
       (await ctx(calls(bare("a", usage(1, 1, 0, 10)), bare("b", usage(1, 1, 0, 500))), "c3")).firstContext, 11],
     ["a call with a timestamp comes before one without, whatever the file order",
       (await ctx(calls(bare("a", usage(1, 1, 0, 10)), late), "c3")).firstContext, 742],
+    ["a call with a timestamp comes before one without, with the timestamped call first in the file",
+      (await ctx(calls(late, bare("a", usage(1, 1, 0, 10))), "c3")).firstContext, 742],
     ["context sums input, cache write and cache read, not output", agent("a1").peakContext, 1032],
     ["the main thread gets a first context", agent("main").firstContext, 110],
     ["the main thread gets a peak context", agent("main").peakContext, 110],
