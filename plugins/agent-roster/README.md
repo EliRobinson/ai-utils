@@ -141,7 +141,7 @@ Before agent-roster 1.7.0, the skill was linked by hand into `~/.claude/skills/`
 
 ## Lean ticket chats
 
-A ticket chat starts at about 135K tokens in the `/context` total (the figure the trial starts from). Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses; the goal is a `/context` total of 70K or less at start. These are the owner's steps. The rule for a lean start is `agent-roster:route-work`, "Ticket chats"; no agent reads or changes a settings file.
+A ticket chat starts at about 135K tokens of context. This comes from the session logs of 2 past ticket chats (about 135K and 134K before any work), not from `/context`. Most of that is plugin and connector tool names, plus agent and skill lists. A lean start drops what ticket work never uses; the goal is a `/context` total of 70K or less at start. These are the owner's steps. The rule for a lean start is `agent-roster:route-work`, "Ticket chats"; no agent reads or changes a settings file.
 
 ### Keep these
 
