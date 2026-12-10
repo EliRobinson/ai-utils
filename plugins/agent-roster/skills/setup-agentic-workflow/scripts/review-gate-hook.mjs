@@ -118,16 +118,18 @@ function parseRecord(body) {
   });
   const levelLines = labelled("level");
   const fixChecks = { lines: labelled("fix check"), allowedUpTo: Math.max(1, ...allowed) };
-  const mergeLines = labelled("merges reviewed").filter((l) => l !== "");
+  const mergeLines = labelled("merges reviewed");
   const mergesReviewed = mergeLines.flatMap(shasIn);
   const rows = [];
   for (const line of section.slice(header + 2)) {
     if (!line.trim().startsWith("|")) break;
     rows.push(cells(line));
   }
-  // A merges line with no sha would otherwise drop the Opus rule unseen.
+  // A merges line with no sha would otherwise drop the Opus rule unseen. One
+  // line only, because merge-check.mjs reads only the first.
   const problems = mergeLines.filter((l) => shasIn(l).length === 0)
-    .map((l) => `Merges reviewed "${l}" names no commit sha (7 to 40 hex characters)`);
+    .map((l) => `The \`Merges reviewed:\` line "${l}" names no commit sha (7 to 40 hex characters)`);
+  if (mergeLines.length > 1) problems.push("the Review section has more than one `Merges reviewed:` line; list every sha on one line");
   // Findings per reviewer, and the fix check's own findings under FIX_CHECK.
   const findings = new Map([...REVIEWERS, FIX_CHECK].map((r) => [r, zeroCounts()]));
   for (const line of section) {
@@ -150,10 +152,15 @@ function parseRecord(body) {
 }
 
 const FIX_CHECK = "Fix check";
-// The commit shas in a line (7 to 40 hex characters each), as merge-check.mjs reads them.
+// The commit shas in a line (7 to 40 hex characters each), as reviewedMerges
+// in merge-check.mjs reads them; keep the two in step.
 const shasIn = (text) => text.toLowerCase().match(/\b[0-9a-f]{7,40}\b/g) ?? [];
-// True when two shas name the same commit: one is a prefix of the other.
+// True when two shas name the same commit: one is a prefix of the other. Both
+// ways, since a record may abbreviate either; merge-check.mjs has the full sha.
 const sameSha = (a, b) => a.startsWith(b) || b.startsWith(a);
+// A fix check line: `<agent>, <model>, <N> findings`, then `, covers <sha>, <sha>`
+// when it reviewed merges that are not clean.
+const FIX_CHECK_LINE = /^([^,]*),([^,]*),([^,]*?)(?:,\s*covers\s+([0-9a-f]{7,40}(?:\s*,\s*[0-9a-f]{7,40})*))?\s*$/i;
 const NOT_NEEDED = "not needed";
 // The models a cell names (Opus, Sonnet or Haiku).
 const modelsIn = (text) => MODELS.filter((m) => new RegExp(`(?:^|[^a-z])${m}(?:$|[^a-z])`, "i").test(text));
@@ -186,10 +193,10 @@ function levelProblem(lines, expected) {
 // security critic finding was fixed), on its model or stronger, and N sums
 // to the fix check's finding lines. A line that ends `, covers <sha>, <sha>`
 // is the fix check that reviewed those merges that are not clean: each sha
-// is on the `Merges reviewed:` line, and that line needs Opus. When the
-// record has a `Merges reviewed:` line and no line says what it covers,
-// every line needs Opus. `Fix check: not needed: <why>` only when nothing
-// was fixed. A second line needs an `Owner allowed fix check N:` line.
+// is on the `Merges reviewed:` line, and that line needs Opus. Unless the
+// covers lines name every sha on the `Merges reviewed:` line, every line
+// needs Opus. `Fix check: not needed: <why>` only when nothing was fixed,
+// and it covers nothing. A second line needs an `Owner allowed fix check N:` line.
 function fixCheckProblems(record, expected) {
   const { lines, allowedUpTo } = record.fixChecks;
   if (lines.length === 0) return ["the Review section has no `Fix check:` line"];
@@ -199,36 +206,46 @@ function fixCheckProblems(record, expected) {
   const securityFixed = record.findings.get("Security critic").fixed > 0;
   const agent = securityFixed ? "security-critic" : expected.fixCheck.agent;
   const merges = record.mergesReviewed;
-  const coversAny = lines.some((line) => /,\s*covers\b/i.test(line));
   const anyFixed = REVIEWERS.some((r) => record.findings.get(r).fixed > 0);
   const own = record.findings.get(FIX_CHECK);
   const problems = [];
-  let counted = 0;
+  // Parse every line first, so a line that does not parse covers nothing.
+  const parsed = [];
   for (const line of lines) {
     if (/^not needed:\s*\S/i.test(line)) {
       if (anyFixed) problems.push("Fix check says not needed, but a finding was fixed; a different agent must check the fixes");
+      if (/,\s*covers\b/i.test(line)) problems.push(`Fix check "${line}" says not needed, so it covers no merge`);
       continue;
     }
-    const [who = "", model = "", found = "", ...rest] = line.split(",").map((part) => part.trim());
-    const count = /^(\d+) findings?$/i.exec(found)?.[1];
-    const covers = /^covers\s+[0-9a-f]{7,40}(?:\s*,\s*[0-9a-f]{7,40})*$/i.test(rest.join(", ")) ? shasIn(rest.join(" ")) : null;
-    if (!who || count === undefined || (rest.length && !covers)) {
+    const m = FIX_CHECK_LINE.exec(line);
+    const [who, model, found] = (m ?? []).slice(1, 4).map((part) => (part ?? "").trim());
+    const count = m && /^(\d+) findings?$/i.exec(found)?.[1];
+    if (!who || !count) {
       problems.push(`Fix check "${line}" is not like "<agent>, <model>, <N> findings", "<agent>, <model>, <N> findings, covers <sha>", or "not needed: <why>"`);
       continue;
     }
-    for (const sha of covers ?? []) {
+    parsed.push({ line, who, model, count: Number(count), covers: m[4] ? shasIn(m[4]) : [] });
+  }
+  // Only the lines that cover a merge need Opus when, between them, they
+  // cover every merge the record names. Otherwise every line needs Opus.
+  const covered = parsed.flatMap((p) => p.covers);
+  const allCovered = merges.every((m) => covered.some((c) => sameSha(m, c)));
+  let counted = 0;
+  for (const { line, who, model, count, covers } of parsed) {
+    for (const sha of covers) {
       if (!merges.some((m) => sameSha(m, sha))) problems.push(`Fix check covers ${sha}, but the \`Merges reviewed:\` line does not name it`);
     }
-    counted += Number(count);
+    counted += count;
     if (reviewerNamed(who) !== reviewerNamed(agent)) {
       problems.push(`Fix check ran by ${who}; ${securityFixed ? "a security critic finding was fixed, so" : `at ${expected.level}`} it is ${agent}`);
     }
-    // Opus for the line that covers a merge that is not clean, and for every
-    // line when the record names such a merge but no line says which covers it.
-    const onMerge = covers ? covers.length > 0 : merges.length > 0 && !coversAny;
+    const onMerge = covers.length > 0 || (merges.length > 0 && !allCovered);
     const least = onMerge ? "Opus" : expected.fixCheck.model;
-    const issue = modelProblem(FIX_CHECK, model, least, onMerge ? "a merge that is not clean" : expected.level);
-    if (issue) problems.push(issue);
+    const issue = modelProblem(`Fix check "${line}"`, model, least, onMerge ? "a merge that is not clean" : expected.level);
+    const hint = covers.length === 0 && onMerge
+      ? `; if a later Opus fix check reviewed the merge, end that line with ", covers <sha>" for every sha on the \`Merges reviewed:\` line`
+      : "";
+    if (issue) problems.push(issue + hint);
   }
   const listed = KINDS.reduce((sum, k) => sum + own[k], 0);
   if (counted !== listed) problems.push(`Fix check says ${counted} findings, the list has ${listed} "Fix check:" finding lines`);
