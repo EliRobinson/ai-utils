@@ -196,9 +196,9 @@ Sources: [settings](https://code.claude.com/docs/en/settings), [CLI reference](h
 
 ## Keep pr-finisher's cache warm
 
-This step is optional, and it is the owner's choice only. No agent reads or changes a settings file.
+This step is optional. Only the repo owner decides it, and no agent reads or changes a settings file.
 
-`pr-finisher` is a subagent. A subagent's prompt cache lives 5 minutes by default. `pr-finisher` often waits longer than that for its reviewers. When it starts again after such a wait, its cache is gone, and it writes its whole context to the cache again.
+`pr-finisher` is a subagent. A subagent's prompt cache lives 5 minutes by default. `pr-finisher` often waits longer than that for its reviewers. When it starts again after such a wait, its cache is gone, and it writes its whole context to the cache again, which costs more than reading it.
 
 The setting `subagentPromptCacheTtl` makes the subagent cache live longer. Its values are `"5m"` and `"1h"`. It needs Claude Code 2.1.242 or later. Put it in your own user settings, `~/.claude/settings.json`:
 
@@ -206,28 +206,29 @@ The setting `subagentPromptCacheTtl` makes the subagent cache live longer. Its v
 { "subagentPromptCacheTtl": "1h" }
 ```
 
-Do not put it in a repo's `.claude/settings.json`: that file is committed, so it would change the setting for everyone who uses the repo.
+Do not put it in a repo's `.claude/settings.json`: that file is committed, so it would change the setting for everyone who uses the repo. `.claude/settings.local.json` is not committed, so it works for one repo.
 
-**The trade-off.** Prices are relative to the normal input price.
+**What it covers.** Every request outside the main conversation: subagents, workflows, compaction and session titles, not only `pr-finisher`. The main conversation uses `promptCacheTtl`. The environment variables `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` and `FORCE_PROMPT_CACHING_5M=1` win over the setting, so a leftover one makes it do nothing.
+
+**The trade-off.** The prices are relative to the normal input price, and apply to billing per token (an API key, a cloud provider or usage credits). On a subscription, the trade-off is against your plan usage instead.
 
 | | Cache write | Cache read |
 | --- | --- | --- |
 | 5 minutes (default) | 1.25x | 0.05x on Sonnet 5.5 and Opus 5.5, 0.1x on most other models |
-| 1 hour | 2x | the same |
+| 1 hour | 2x | same as 5 minutes |
 
-- With 1 hour, each cache write costs 2x, not 1.25x.
 - With 5 minutes, each wait over 5 minutes makes the next call write its context again at 1.25x. With 1 hour, that call reads it at 0.05x.
+- A short subagent that never waits 5 minutes pays 2x to write the cache and never reads it. The setting covers all of them.
 - So 1 hour pays off only when `pr-finisher` often waits more than 5 minutes. Measure it, as below, to know.
-- The setting covers every subagent, not only `pr-finisher`. A short subagent that never waits 5 minutes pays the 2x write and gets nothing back.
 
-**Measure before and after.** `token-count.mjs` ("Handoff notes and counts") gives one row per agent, with its agent type, cache write and cache read tokens.
+**Measure before and after.** `token-count.mjs` ("Handoff notes and counts") gives one row per agent, with its agent type, cache write and cache read tokens. But `pr-finisher` runs inside the ticket chat, which runs in its own worktree, and the count does not read those logs. So today the count has no `pr-finisher` rows, and its total leaves out the agents this setting changes mostly. Do not decide from that total. Compare the ticket chat's own usage figures by hand for a few tickets before and after, and keep a note of them in the handoff note.
 
-1. Before you change the setting, run the count for a few merged tickets, or read their saved `<ticket>-tokens.json`. Note the `pr-finisher` rows and the total for all agents.
+1. Before you change the setting, note the ticket chat's cache write and cache read figures for a few tickets.
 2. Set `"1h"` and restart Claude Code.
-3. Count the next few tickets the same way.
-4. Compare. With 1 hour, `pr-finisher`'s cache write tokens should drop and its cache read tokens should rise. The count does not say which tokens were written at 1 hour, so price every cache write after the change at 2x, and every one before it at 1.25x. Keep `"1h"` only if the priced total for all agents goes down.
+3. Note the same figures for the next few tickets.
+4. Compare per ticket, not raw totals, because tickets vary in size. Price every cache write after the change at 2x, and every one before it at 1.25x. Keep `"1h"` only if the total cost goes down.
 
-To go back, remove the line or set `"5m"`.
+To go back, remove the line or set `"5m"`, and restart Claude Code.
 
 Sources: [prompt caching in Claude Code](https://code.claude.com/docs/en/prompt-caching), [settings reference](https://code.claude.com/docs/en/settings-reference#subagentpromptcachettl), [prompt caching prices](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
 
