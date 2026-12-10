@@ -2,7 +2,7 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
-## 1.34.0
+## 1.35.0
 
 The coordinator chat has a context cap, like a ticket chat (#110). It ends at about 150K tokens of context and writes a handoff note first.
 
@@ -19,6 +19,23 @@ The coordinator chat has a context cap, like a ticket chat (#110). It ends at ab
 - **No carried-over merge.** An old "merge N" never carries over. A "merge N" covers only the chat it was typed in, and the owner types it again in the new chat.
 - **Docs.** `route-work` ("Ticket chats") and the multi-agent template say the same.
 - **Validator.** `COORDINATOR_CAP_RULE_TERMS` and `check_coordinator_cap_rule()` fail when the rule is removed from the coordinator prompt, `route-work` or the multi-agent template, or from this repo's filled copies. `scripts/test_coordinator_cap.py` tests it.
+
+## 1.34.0
+
+The review-gate hook needs Opus only on the fix check that covers a merge that is not clean (#120). A first fix check on Sonnet, then a second on Opus that covers the merge, now passes.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun the `setup-agentic-workflow` skill in each repo that uses the review gate, so its copy of `review-gate-hook.mjs`, `review-level.mjs` and `docs/agents/review-gate.md` is refreshed. Until then the old hook needs Opus on every fix check line when the record has a `Merges reviewed:` line.
+
+**Changes:**
+
+- **Record format.** The fix check line that covered a merge that is not clean ends with `, covers <sha>` (more merges: `, covers <sha>, <sha>`), such as `Fix check: correctness-critic, Opus, 0 findings, covers d42dc5c`. Each sha it covers must be on the `Merges reviewed:` line.
+- **Hook.** `review-gate-hook.mjs` needs Opus on a line that says `covers`. When the `covers` lines name every sha on the `Merges reviewed:` line, other fix check lines keep the level's model. Otherwise, as with no `covers` line, every fix check line still needs Opus, so older records are checked as before. A `not needed:` fix check line covers nothing. A `Merges reviewed:` line that names no sha, or a second `Merges reviewed:` line, is refused. A refusal for the model now quotes the fix check line, and says how to add `covers`.
+- **Merge check.** `merge-check.mjs` reads the `Merges reviewed:` line with the hook's own parser, so both read it only from the `## Review` section.
+- **Docs.** `review-gate.md`, `review-level.mjs --explain` and `pr-finisher` say the same.
+- **Tests.** `check-agent-hooks.mjs` has cases for a Sonnet fix check then an Opus one covering the merge (passes), a Sonnet fix check covering the merge (refused), a fix check covering one of two merges (refused), a `not needed:` line that says `covers` (refused), and the `covers` and `Merges reviewed:` formats. `check-merge-scripts.mjs` has cases for a `Merges reviewed:` line outside the `## Review` section.
 
 ## 1.33.0
 

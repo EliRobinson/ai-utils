@@ -56,7 +56,11 @@ A PR gets one round of review, then a fix check. This stops reviews that never e
   - it has exactly two parents, and the second is already on `main` (`git merge-base --is-ancestor <merge>^2 origin/main`);
   - `git show --remerge-diff --format= <merge>` exits 0 and prints nothing. This needs Git 2.36 or later. If the command fails, the merge is not clean.
 - A clean merge needs no new review, but the full test gate still runs on the new head.
-- Any other merge on the branch is not clean. Round 1 covers one made before round 1. For one made after round 1, the fix check covers its remerge diff, on Opus whatever the level; the hook needs Opus whenever the record has a `Merges reviewed:` line. If the fix check has already run, a second one is a decision for the owner. Then update the open PR's `## Review` record (`gh pr edit N --body-file <file>`).
+- Any other merge on the branch is not clean. Round 1 covers one made before round 1. For one made after round 1:
+  - the fix check covers its remerge diff, on Opus whatever the level;
+  - that fix check line ends with `, covers <sha>` (more merges: `, covers <sha>, <sha>`);
+  - when the `covers` lines name every sha on the `Merges reviewed:` line, the hook needs Opus on those lines only, and an earlier fix check line keeps the level's model. Otherwise, as when no line says `covers`, it needs Opus on every fix check line;
+  - if the fix check has already run, a second one is a decision for the owner. Then update the open PR's `## Review` record (`gh pr edit N --body-file <file>`).
 - The record names every merge on the branch that is not clean, whichever check reviewed it, in one `Merges reviewed: <sha>, <sha>` line. The coordinator checks it before merging.
 - Only the owner, in their own words in chat, can allow a second fix check. The record then says so (see below).
 
@@ -92,8 +96,8 @@ Fix check: correctness-critic, Sonnet, 1 finding
 ```
 
 - **Level** is the level `scripts/review-level.mjs` prints for the PR head: `Small`, `Normal` or `Risky`.
-- **Fix check** is `<agent>, <model>, <N> findings`, such as `correctness-critic, Sonnet, 0 findings`, or `not needed: <why>` when no finding was fixed. The agent is the one the script names (above), on its model or stronger. Each of its findings is a finding line that starts with `Fix check:` and ends with `[fixed]` or `[filed <ticket ID>]`, never `[declined: ...]`; N counts them. They are not in the table. A second `Fix check:` line needs an `Owner allowed fix check 2: <when and where they said so>` line.
-- **Merges reviewed** is there only when the branch has a merge that is not clean (see the fix check rule). It lists each such merge's sha.
+- **Fix check** is `<agent>, <model>, <N> findings`, such as `correctness-critic, Sonnet, 0 findings`, or `not needed: <why>` when no finding was fixed. The line that covered a merge that is not clean ends with `, covers <sha>` (see **Merges reviewed**). The agent is the one the script names (above), on its model or stronger. Each of its findings is a finding line that starts with `Fix check:` and ends with `[fixed]` or `[filed <ticket ID>]`, never `[declined: ...]`; N counts them. They are not in the table. A second `Fix check:` line needs an `Owner allowed fix check 2: <when and where they said so>` line.
+- **Merges reviewed** is there only when the branch has a merge that is not clean (see the fix check rule). It lists each such merge's sha. It names at least one sha (7 to 40 hex characters), all on one line; the hook refuses a line with no sha, or a second line. The fix check line that covered a merge ends with `, covers <sha>`, such as `Fix check: correctness-critic, Opus, 0 findings, covers d42dc5c`. That line is on Opus, each sha it covers is on the `Merges reviewed:` line, and a `not needed:` line covers nothing.
 - The table has one row per reviewer. **Model** names one of Opus, Sonnet or Haiku, the one it ran on, and is at least the model the level needs. A reviewer the level skips says `not needed`, with Findings `0` and Disposition `none`. Only a skipped reviewer may say `not needed`.
 - **Findings** is a whole number; `0` when there are none.
 - **Disposition** sums the finding lines, such as `2 fixed, 1 declined`; `none` when Findings is `0`.
@@ -161,6 +165,6 @@ It cannot stop:
 - a script built at run time whose text never names the PR write in plain words (`printf 'gh p%s merge' r`, base64);
 - an HTTP client other than `curl`, `wget`, `http` and `xh`, or a GitHub Enterprise host without `github` in its name.
 
-It does not check which model each reviewer ran on, only that the record names one strong enough for the level, and never Fable. Under the `ask` merge policy, the owner's "merge N" is the last check. Under `auto`, the coordinator's merge steps are the last check, so the record has to be accurate: no human reads it before the merge.
+It does not check which model each reviewer ran on, only that the record names one strong enough for the level, and never Fable. Nor does it check that a `covers` line is the fix check that reviewed those merges, or that its shas are merges on the branch; `merge-check.mjs` checks the `Merges reviewed:` line against the branch's merges before the coordinator merges. Under the `ask` merge policy, the owner's "merge N" is the last check. Under `auto`, the coordinator's merge steps are the last check, so the record has to be accurate: no human reads it before the merge.
 
 Check it with `node scripts/check-agent-hooks.mjs`, and the level script with `node scripts/check-review-level.mjs`.
