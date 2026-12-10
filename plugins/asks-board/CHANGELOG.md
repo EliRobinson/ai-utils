@@ -2,6 +2,20 @@
 
 Entries start at 1.3.0. Earlier changes are in the git history of `plugins/asks-board`; 1.2.0 (chat-only asks) is described under agent-roster 1.14.0 in `plugins/agent-roster/CHANGELOG.md`.
 
+## 2.3.1
+
+Docs only (#109). A local Board Router gets no live wake-ups, and its reply can be refused.
+
+**Upgrade steps:**
+
+1. Update the plugin, then restart Claude Code.
+2. If your router is a local chat: in the router chat, set a small model such as Haiku with `/model`, then start `/loop 1m` with the prompt in the asks-board-setup skill's Step 4. The loop runs only while that chat stays open. If it stops, start it again.
+
+**Changes:**
+
+- **Local router.** `watch` answers "not_armed" (reason "no_address") in a local chat, because only a cloud chat can be woken. The skill, the setup skill and the README now say so. They tell you to run the router on a `/loop`, with the sweeper as the backup. The sweeper runs every 30 minutes, and a run has been seen to start up to about 15 minutes late, so on its own a click can wait about 45 minutes.
+- **Router reply.** If `reply_comment` refuses with `summon_already_answered`, the router calls it once more with `continues_reply_id` set to the id of the standing auto-reply in that thread (taken from the refusal, or else from `read_comments`). A second refusal is logged, not retried.
+
 ## 2.3.0
 
 Delivery that survives a dead router (#99). A comment now only wakes the router, each row records whether it was sent, a scheduled sweeper delivers when the router is down, and the page shows health.
