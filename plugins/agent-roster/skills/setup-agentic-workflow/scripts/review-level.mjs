@@ -249,7 +249,7 @@ function main(args) {
   if (!explain) return;
   for (const [who, model] of Object.entries(result.required)) console.log(`needs: ${who} on ${model} or stronger`);
   const { agent, model } = result.fixCheck;
-  console.log(`fix check: ${agent} on ${model} or stronger (security-critic instead when a security critic finding was fixed; Opus when the record has a Merges reviewed line)`);
+  console.log(`fix check: ${agent} on ${model} or stronger (security-critic instead when a security critic finding was fixed; Opus on the fix check line that covers a merge on the Merges reviewed line)`);
   for (const reason of result.reasons) console.log(`why: ${reason}`);
 }
 

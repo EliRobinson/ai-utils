@@ -2,6 +2,22 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.34.0
+
+The review-gate hook needs Opus only on the fix check that covers a merge that is not clean (#120). A first fix check on Sonnet, then a second on Opus that covers the merge, now passes.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun the `setup-agentic-workflow` skill in each repo that uses the review gate, so its copy of `review-gate-hook.mjs`, `review-level.mjs` and `docs/agents/review-gate.md` is refreshed. Until then the old hook needs Opus on every fix check line when the record has a `Merges reviewed:` line.
+
+**Changes:**
+
+- **Record format.** The fix check line that covered a merge that is not clean ends with `, covers <sha>` (more merges: `, covers <sha>, <sha>`), such as `Fix check: correctness-critic, Opus, 0 findings, covers d42dc5c`. Each sha it covers must be on the `Merges reviewed:` line.
+- **Hook.** `review-gate-hook.mjs` needs Opus only on a line that says `covers`. Other fix check lines keep the level's model. A record with a `Merges reviewed:` line and no `covers` line still needs Opus on every fix check line, so older records are checked as before. A `Merges reviewed:` line that names no sha is refused.
+- **Docs.** `review-gate.md`, `review-level.mjs --explain` and `pr-finisher` say the same.
+- **Tests.** `check-agent-hooks.mjs` has cases for a Sonnet fix check then an Opus one covering the merge (passes), a Sonnet fix check covering the merge (refused), and the `covers` format.
+
 ## 1.33.0
 
 Low effort for the cheap agents (#111). Thinking is billed as output, so `lookup`, `ticket-writer` and `mechanical-editor` now think less.
