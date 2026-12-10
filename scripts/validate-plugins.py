@@ -887,6 +887,42 @@ def check_agent_tool_policy(agents: list[Agent]) -> None:
             fail(f"{rel(agent.path)}: {problem}")
 
 
+# Low effort for the cheap agents (#111). Claude Code reads `effort` from agent
+# frontmatter. Only these agents set it, to `low`; a reviewer or pr-finisher
+# never lowers it. route-work says so under "Models by task".
+LOW_EFFORT_AGENTS = frozenset({"lookup", "ticket-writer", "mechanical-editor"})
+EFFORT_RULE_TERMS = {
+    ROUTE_WORK: [
+        "`lookup`, `ticket-writer` and `mechanical-editor` set `effort: low`",
+        "Do not pass `effort` on any Agent call",
+        "never lower the effort of a reviewer or `pr-finisher`",
+    ],
+}
+
+
+def agent_effort_problems(name: str, frontmatter: str) -> list[str]:
+    """What is wrong with one agent's `effort:` line: a cheap agent must set exactly
+    `effort: low`, and every other agent must set no effort."""
+    values = re.findall(r"^effort[ \t]*:(.*)$", frontmatter, re.M)
+    if name in LOW_EFFORT_AGENTS:
+        if [v.strip() for v in values] != ["low"]:
+            return ["needs exactly one plain `effort: low` line, no quotes or comment (route-work, \"Models by task\")"]
+        return []
+    if values:
+        return ["sets `effort:`; only lookup, ticket-writer and mechanical-editor set it, and a reviewer "
+                "or pr-finisher never lowers it"]
+    return []
+
+
+def check_agent_effort(agents: list[Agent]) -> None:
+    check_terms(EFFORT_RULE_TERMS, "low-effort rule")
+    for agent in agents:
+        if agent.frontmatter is None or agent.path.parent != AGENT_ROSTER / "agents":
+            continue
+        for problem in agent_effort_problems(agent.path.stem, agent.frontmatter):
+            fail(f"{rel(agent.path)}: {problem}")
+
+
 def check_agent_rule_lines(agents: list[Agent]) -> None:
     """Every agent-roster agent carries each line of AGENT_RULE_LINES word for word."""
     for agent in agents:
@@ -1701,6 +1737,7 @@ def main() -> int:
     check_file_editing_rules()
     agents = load_agents()
     check_agent_tool_policy(agents)
+    check_agent_effort(agents)
     check_agent_rule_lines(agents)
     check_tracker_setting()
     check_merge_policy()

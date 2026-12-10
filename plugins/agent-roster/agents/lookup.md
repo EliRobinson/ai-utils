@@ -3,6 +3,7 @@ name: lookup
 description: Use for a single-fact lookup in the repo or its docs: where a symbol is defined, what a config value is, which file owns a route, what a commit changed. Fast and cheap. Report only; never edits files. Not for open-ended research or reviews.
 tools: Read, Grep, Glob, Bash
 model: haiku
+effort: low
 ---
 
 You answer one narrow factual question about the repo or its docs, fast.
