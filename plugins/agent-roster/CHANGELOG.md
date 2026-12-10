@@ -2,6 +2,24 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.35.0
+
+The coordinator chat has a context cap, like a ticket chat (#110). It ends at about 150K tokens of context and writes a handoff note first.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `docs/agents/coordinator-prompt.md` and `docs/agents/multi-agent.md`.
+3. Start a new coordinator chat from the new prompt. Before the old chat ends, have it write a handoff note for each ticket in flight, and its own note, `coordinator.md`, listing every open chat-only ask.
+
+**Changes:**
+
+- **Context cap.** The coordinator checks its context use with `/context` at each check-in. Before it passes about 150K tokens, it writes every ticket's note and its own note, `<status>/coordinator.md`, from the same template, then tells the owner to start a new coordinator chat and archive the old one. The new chat reads that note when it starts.
+- **Open chat-only asks.** The coordinator's note lists every open chat-only ask, with what the owner types. A PR waiting on a merge is listed as waiting, never as approved.
+- **No carried-over merge.** An old "merge N" never carries over. A "merge N" covers only the chat it was typed in, and the owner types it again in the new chat.
+- **Docs.** `route-work` ("Ticket chats") and the multi-agent template say the same.
+- **Validator.** `COORDINATOR_CAP_RULE_TERMS` and `check_coordinator_cap_rule()` fail when the rule is removed from the coordinator prompt, `route-work` or the multi-agent template, or from this repo's filled copies. `scripts/test_coordinator_cap.py` tests it.
+
 ## 1.34.0
 
 The review-gate hook needs Opus only on the fix check that covers a merge that is not clean (#120). A first fix check on Sonnet, then a second on Opus that covers the merge, now passes.

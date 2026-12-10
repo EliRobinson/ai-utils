@@ -700,6 +700,26 @@ def check_criteria_rule() -> None:
     check_terms(CRITERIA_RULE_TERMS, "criteria-to-tests rule")
 
 
+# The coordinator chat's context cap (#110): it ends at about 150K, its own note
+# lists the open chat-only asks, and an old "merge N" never carries over.
+COORDINATOR_CAP_MERGE = 'an old "merge N" never carries over'
+COORDINATOR_CAP_PROMPT_TERMS = ["this chat's context cap", "passes about 150K tokens", "/coordinator.md",
+                                "lists every open chat-only ask", COORDINATOR_CAP_MERGE,
+                                "types it again in the new chat", "takes no new work, check-ins or merges",
+                                'a "merge N" typed in an earlier coordinator chat does not count here']
+COORDINATOR_CAP_DOC_TERMS = ["the coordinator chat has the same cap", "150K", "/coordinator.md",
+                             "lists every open chat-only ask", COORDINATOR_CAP_MERGE,
+                             "the owner types it again in the new chat"]
+COORDINATOR_CAP_RULE_TERMS = {  # a template and its filled copy share one list
+    **{path: COORDINATOR_CAP_PROMPT_TERMS for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT)},
+    **{path: COORDINATOR_CAP_DOC_TERMS for path in (ROUTE_WORK, MULTI_AGENT, REPO_MULTI_AGENT)},
+}
+
+
+def check_coordinator_cap_rule() -> None:
+    check_terms(COORDINATOR_CAP_RULE_TERMS, "coordinator context cap rule")
+
+
 # The rules of the agents that edit files (#63), word for word in each: when to
 # stop fixing, how to report checks, and what to check before a push. The list
 # of agents is kept by hand on purpose; a test compares it with their tools.
@@ -1734,6 +1754,7 @@ def main() -> int:
     check_cleanup_rule_stated()
     check_unit_test_rule()
     check_criteria_rule()
+    check_coordinator_cap_rule()
     check_file_editing_rules()
     agents = load_agents()
     check_agent_tool_policy(agents)
