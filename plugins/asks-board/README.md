@@ -63,8 +63,8 @@ The source lives here, in the public `ai-utils` repo (EliRobinson/ai-utils). Eve
 ## Limits
 
 - Pings reach only chats on the same computer. A chat on another one sees the click when it next checks the board.
-- If the router chat is closed, the sweeper delivers within about 30 minutes while the app is open and the computer is awake. Answers stay on the board either way.
+- If the router chat is closed, the sweeper delivers about every 30 minutes, sometimes later, while the app is open and the computer is awake. Answers stay on the board either way.
 - The sweeper is a desktop scheduled task you create yourself, with its own folder and allow list (the `asks-board-setup` skill's Step 4 and "Limits"). It cannot run with the app closed or the computer asleep. A chat also checks the board when it starts and each time you message it.
 - Only one chat may watch the board.
-- A local router gets no live wake-ups: `watch` answers "not_armed" because only a cloud chat can be woken. In the router chat, run `/loop 1m` with a prompt that runs one sweep and stops, on a small model such as Haiku. A click then arrives in about 2 minutes. The sweeper stays as the backup. On its own it can start up to about 15 minutes late.
+- A local router gets no live wake-ups: `watch` answers "not_armed" because only a cloud chat can be woken. In the router chat, set a small model such as Haiku with `/model`, then start `/loop 1m` with the prompt in the `asks-board-setup` skill's Step 4. The loop runs only while that chat stays open, so start it again if it stops. A click then usually arrives in about 1 to 2 minutes. That is a rough figure from one test, not a promise. The sweeper stays as the backup. It runs every 30 minutes and a run has been seen to start up to about 15 minutes late, so on its own a click can wait about 45 minutes.
 - The router needs permission to use the board tools. If auto mode blocks the wake-up, you allow its tools yourself, in the router chat's own settings. An agent never edits that file. The `asks-board-setup` skill's "Limits to tell the user" lists the tools.

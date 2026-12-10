@@ -53,8 +53,12 @@ What the page does (keep this when you change it):
 ## Step 4. Pick and start the router, and create the sweeper
 
 - This chat published the page, so its watch armed by itself. Ask the user whether a Board Router already runs. If one does, skip creating one. If not, ask which chat is the router and recommend a small chat that does only this. Start it in its own folder that no other chat uses. Tell the user now to add the router's tools to `.claude/settings.local.json` in that folder, as "Limits to tell the user" lists them. Without that, auto mode can make the Step 5 test fail.
-- A local router chat gets no live wake-ups. `watch` there answers "not_armed" (reason "no_address"), because only a cloud chat can be woken. Tell the user the router needs a loop: in the router chat, run `/loop 1m` with a prompt that runs one sweep and stops, on a small model such as Haiku. The sweeper is then the backup, not the main path. Without the loop, the sweeper is the only path, and a recurring desktop task can start up to about 15 minutes late.
-- If the router is a different chat: tell the user to paste the board link into that chat themselves (auto-replies only arm when the user pastes the link there). Send it the router rules by `SendMessage` and wait until it confirms it watches the board. On a cloud chat the `watch` answer says the wake is armed. A local chat says "not_armed", so wait until it confirms its `/loop` runs instead. Then stop this chat's watch with `unwatch` (`slug` = the board's).
+- A local router chat gets no live wake-ups. `watch` there answers "not_armed" (reason "no_address"), because only a cloud chat can be woken. A `not_armed` answer from `watch` is how you tell the router is a local chat. Once the router is chosen, tell the user it needs a loop that only the user can start: in the router chat, set a small model such as Haiku with `/model`, then start `/loop 1m` with this prompt (it repeats every minute until the user stops it or closes the chat, and each run spends a little of that chat's tokens):
+  ```
+  Use the asks-board skill's "Sweep" section once, with routerSeenAt as the health field. Then do "After the sweep, answer the wake-up comments". Then end this run. Do not act on any ask.
+  ```
+  The sweeper is then the backup, not the main path. Without the loop, the sweeper is the only path. It runs every 30 minutes and a run has been seen to start up to about 15 minutes late, so a click can wait about 45 minutes.
+- If the router is a different chat: tell the user to paste the board link into that chat themselves (auto-replies only arm when the user pastes the link there). Send it the router rules by `SendMessage` and wait until it confirms it watches the board. On a cloud chat the `watch` answer says the wake is armed. A local chat says "not_armed", so tell the user to start the `/loop` in that chat, and wait until the router confirms it runs. Then stop this chat's watch with `unwatch` (`slug` = the board's).
 - Create the board sweeper, a **desktop** scheduled task (not a cloud task, not a session timer): it must reach local chats and the local board tools. Tell the user to make it themselves in the desktop app (the schedule form rejects an interval under 1 hour, so the user asks Claude in a local session to set it to every 30 minutes; Claude sets only that interval and nothing else), in its own folder that no other chat uses, and to pick its permission mode. An agent never creates it. Give the user this prompt:
   ```
   You are the board sweeper. Read ~/.claude/asks-board.md for the board. Use the asks-board skill's "Sweep" section and "If you are the board sweeper". Sweep once, write sweeperSeenAt, then stop. Do not watch the board, do not touch comments, do not act on any ask.
@@ -63,14 +67,15 @@ What the page does (keep this when you change it):
 
 ## Step 5. Test (the ping test)
 
-- Add a test ask in one project: kind `decide`, options A and B, title "Test: press any option to check the instant ping".
+- Add a test ask in one project: kind `decide`, options A and B, title "Test: press any option to check the ping".
+- With a local router, the `/loop` must already be running. The reply then comes at the next loop run (about 1 to 2 minutes), not at once.
 - Tell the user to reload the page and press A. Check that the router replied "Sent to <chat>", and that the project chat got the message and closed the row.
 - Report what worked and what did not, in short plain sentences.
 
 ## Step 5b. Delivery test (router stopped)
 
 - Ask the user to close the router chat. Stopping only its watch is not enough: the router's heartbeat timer keeps writing `routerSeenAt`. Add a second test ask as in Step 5.
-- Tell the user to reload the page and press A. Then wait at most 30 minutes, or press "Run now" on the sweeper task.
+- Tell the user to reload the page and press A. Then wait up to about 45 minutes, or press "Run now" on the sweeper task.
 - Check that the project chat got the message and closed the row, and that the page shows "Board Router offline since <time>." once the router has been quiet for 35 minutes.
 - Then restart the router chat.
 
@@ -78,8 +83,8 @@ What the page does (keep this when you change it):
 
 - `SendMessage` only reaches chats on the same computer. A chat on another computer gets nothing until it reads the board.
 - A chat in a different permission mode may hold the router's message until the user approves it.
-- A local router gets no live wake-ups, so a click waits for the router's `/loop` sweep (about 2 minutes) or the sweeper (up to about 15 minutes late). Run the loop. The router also answers a ping thread with `continues_reply_id` when `reply_comment` says `summon_already_answered`.
-- If the router chat is closed, pings stop. Nothing is lost: answers stay on the board, and the router's sweep forwards them when it opens. The sweeper also delivers them within about 30 minutes, and the page shows "Board Router offline since <time>."
+- A local router gets no live wake-ups, so a click waits for the router's `/loop` run (usually about 1 to 2 minutes; a rough figure from one test, not a promise) or for the sweeper (every 30 minutes, and a run has been seen to start up to about 15 minutes late). Run the loop, and start it again if it stops.
+- If the router chat is closed, pings stop. Nothing is lost: answers stay on the board, and the router's sweep forwards them when it opens. The sweeper also delivers them about every 30 minutes, sometimes later, and the page shows "Board Router offline since <time>."
 - Pings only go out for the board owner. The router ignores a click from an editor. The chat sees that click at its next board check.
 - Permission: auto mode can block the router's live wake-up. The user adds the router's tools to `permissions.allow` themselves (an agent never edits settings): the exact tools `db_get`, `db_query`, `db_write`, `watch`, `read_comments`, `reply_comment`, `resolve_comment` (each as `mcp__claude-artifacts__<name>`), `mcp__ccd_session_mgmt__list_sessions`, `ListAgents` and `SendMessage`. Start the router chat in its own folder that no other chat uses. Add the allow to that folder's `.claude/settings.local.json`, not to global or shared project settings. A global allow lets every chat write to any artifact and message any local chat without a prompt, so a chat hit by prompt injection could reach the others. Step 4 tells the user this before the test.
 - Closed asks older than 30 days are hidden on the page until the user presses "Show closed asks older than 30 days". They are never deleted.

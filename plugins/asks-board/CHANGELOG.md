@@ -9,12 +9,12 @@ Docs only (#109). A local Board Router gets no live wake-ups, and its reply can 
 **Upgrade steps:**
 
 1. Update the plugin, then restart Claude Code.
-2. In the router chat, run `/loop 1m` with a prompt that runs one sweep and stops, on a small model such as Haiku.
+2. If your router is a local chat: in the router chat, set a small model such as Haiku with `/model`, then start `/loop 1m` with the prompt in the asks-board-setup skill's Step 4. The loop runs only while that chat stays open. If it stops, start it again.
 
 **Changes:**
 
-- **Local router.** `watch` answers "not_armed" (reason "no_address") in a local chat, because only a cloud chat can be woken. The skill, the setup skill and the README now say so. They tell you to run the router on a `/loop`, with the sweeper as the backup. The sweeper alone can start up to about 15 minutes late.
-- **Router reply.** If `reply_comment` refuses with `summon_already_answered`, the router calls it again with `continues_reply_id` set to the id the refusal returns.
+- **Local router.** `watch` answers "not_armed" (reason "no_address") in a local chat, because only a cloud chat can be woken. The skill, the setup skill and the README now say so. They tell you to run the router on a `/loop`, with the sweeper as the backup. The sweeper runs every 30 minutes, and a run has been seen to start up to about 15 minutes late, so on its own a click can wait about 45 minutes.
+- **Router reply.** If `reply_comment` refuses with `summon_already_answered`, the router calls it once more with `continues_reply_id` set to the id of the standing auto-reply in that thread (taken from the refusal, or else from `read_comments`). A second refusal is logged, not retried.
 
 ## 2.3.0
 
