@@ -221,9 +221,9 @@ Do not put it in a repo's `.claude/settings.json`: that file is committed, so it
 - A short subagent that never waits 5 minutes pays 2x to write the cache and never reads it. The setting covers all of them.
 - So 1 hour pays off only when `pr-finisher` often waits more than 5 minutes. Measure it, as below, to know.
 
-**Measure before and after.** `token-count.mjs` ("Handoff notes and counts") gives one row per agent, with its agent type, cache write and cache read tokens. But `pr-finisher` runs inside the ticket chat, which runs in its own worktree, and the count does not read those logs. So today the count has no `pr-finisher` rows, and its total leaves out the agents this setting changes mostly. Do not decide from that total. Compare the ticket chat's own usage figures by hand for a few tickets before and after, and keep a note of them in the handoff note.
+**Measure before and after.** `token-count.mjs` ("Handoff notes and counts") gives one row per agent, with its agent type, cache write and cache read tokens. But `pr-finisher` runs inside the ticket chat, which runs in its own worktree, and the count does not read those logs. So today the count has no `pr-finisher` rows, and its total leaves out the agent this setting affects most. Do not decide from that total. The ticket chat itself is a main conversation, so its own cache figures do not change with this setting. Read `pr-finisher`'s cache write and cache read tokens by hand instead, from its subagent log in the ticket chat's project folder under `~/.claude/projects/`, and keep them in the handoff note.
 
-1. Before you change the setting, note the ticket chat's cache write and cache read figures for a few tickets.
+1. Before you change the setting, note `pr-finisher`'s cache write and cache read tokens for a few tickets.
 2. Set `"1h"` and restart Claude Code.
 3. Note the same figures for the next few tickets.
 4. Compare per ticket, not raw totals, because tickets vary in size. Price every cache write after the change at 2x, and every one before it at 1.25x. Keep `"1h"` only if the total cost goes down.
