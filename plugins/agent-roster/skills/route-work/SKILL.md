@@ -65,7 +65,7 @@ Usual flow for a ticket: `ticket-writer` files it if there is none -> the coordi
 
 Never Fable. The table never applies to reviewers in the review gate: they always use the model `scripts/review-level.mjs` names for the PR's level, and `pr-finisher` sets it.
 
-Effort: `lookup`, `ticket-writer` and `mechanical-editor` set `effort: low` in their agent files, so they spend less on thinking, which is billed as output. Do not pass `effort` on their Agent calls: a passed `effort` overrides the file, and the `CLAUDE_CODE_EFFORT_LEVEL` environment variable overrides both. No other agent sets an effort, and you never lower the effort of a reviewer or `pr-finisher`.
+Effort: `lookup`, `ticket-writer` and `mechanical-editor` set `effort: low` in their agent files, so they think less. Do not pass `effort` on any Agent call: a passed `effort` overrides the file, and the `CLAUDE_CODE_EFFORT_LEVEL` environment variable overrides both. No other agent sets an effort, and you never lower the effort of a reviewer or `pr-finisher`. If a task needs more thought than low effort gives, route it to the agent for that kind of work (an implementer or `researcher`) instead of raising effort.
 
 ## Rules
 

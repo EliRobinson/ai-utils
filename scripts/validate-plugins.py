@@ -892,7 +892,11 @@ def check_agent_tool_policy(agents: list[Agent]) -> None:
 # never lowers it. route-work says so under "Models by task".
 LOW_EFFORT_AGENTS = frozenset({"lookup", "ticket-writer", "mechanical-editor"})
 EFFORT_RULE_TERMS = {
-    ROUTE_WORK: ["`effort: low`", "never lower the effort of a reviewer or `pr-finisher`"],
+    ROUTE_WORK: [
+        "`lookup`, `ticket-writer` and `mechanical-editor` set `effort: low`",
+        "Do not pass `effort` on any Agent call",
+        "never lower the effort of a reviewer or `pr-finisher`",
+    ],
 }
 
 
@@ -902,7 +906,7 @@ def agent_effort_problems(name: str, frontmatter: str) -> list[str]:
     values = re.findall(r"^effort[ \t]*:(.*)$", frontmatter, re.M)
     if name in LOW_EFFORT_AGENTS:
         if [v.strip() for v in values] != ["low"]:
-            return ["needs exactly one `effort: low` line (route-work, \"Models by task\")"]
+            return ["needs exactly one plain `effort: low` line, no quotes or comment (route-work, \"Models by task\")"]
         return []
     if values:
         return ["sets `effort:`; only lookup, ticket-writer and mechanical-editor set it, and a reviewer "

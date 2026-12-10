@@ -56,6 +56,12 @@ class AgentEffort(unittest.TestCase):
             vp.check_agent_effort(vp.load_agents())
             self.assertEqual(vp.problems, [])
 
+    def test_a_repo_cheap_agent_without_effort_fails(self):
+        agent = vp.Agent(vp.AGENT_ROSTER / "agents" / "lookup.md", "", frontmatter(), [])
+        with mock.patch.object(vp, "problems", []):
+            vp.check_agent_effort([agent])
+            self.assertEqual([("agents/lookup.md" in p) for p in vp.problems], [True])
+
     def test_removing_a_route_work_term_names_it(self):
         for term in vp.EFFORT_RULE_TERMS[vp.ROUTE_WORK]:
             with self.subTest(term=term):

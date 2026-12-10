@@ -9,12 +9,13 @@ Low effort for the cheap agents (#111). Thinking is billed as output, so `lookup
 **Upgrade steps:**
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
-2. If you use an MCP ticketing tool, your tracker copies of these three agents are now stale. Tell the setup skill "change ticketing tool" for your own copies, and rerun the full setup in each repo that keeps its own copies in `.claude/agents/`. With GitHub Issues, or any CLI tool, there is nothing else to do.
+2. If you keep your own tracker copies of the agents (an MCP ticketing tool), tell the setup skill "change ticketing tool", so they get `effort: low` too. Repos with no agent copies need nothing more.
+3. Leave the `CLAUDE_CODE_EFFORT_LEVEL` environment variable unset. A value overrides the agent files, and `low` would lower the reviewers and `pr-finisher` too.
 
 **Changes:**
 
-- **Effort.** `lookup`, `ticket-writer` and `mechanical-editor` set `effort: low` in their frontmatter. The Claude Code subagent docs (https://code.claude.com/docs/en/sub-agents, "Frontmatter reference") list `effort` as a frontmatter field (`low`, `medium`, `high`, `xhigh`, `max`) and do not exclude it for plugin agents. An `effort` passed on the Agent call overrides the file, and `CLAUDE_CODE_EFFORT_LEVEL` overrides both.
-- **route-work.** "Models by task" says which agents set low effort, not to pass `effort` on their calls, and never to lower the effort of a reviewer or `pr-finisher`.
+- **Effort.** `lookup`, `ticket-writer` and `mechanical-editor` set `effort: low` in their frontmatter. The Claude Code subagent docs (https://code.claude.com/docs/en/sub-agents, "Frontmatter reference") list `effort` as a frontmatter field (`low`, `medium`, `high`, `xhigh`, `max`) and do not exclude it for plugin agents. `lookup` runs on Haiku, which supports `low`. An `effort` passed on the Agent call overrides the file. `CLAUDE_CODE_EFFORT_LEVEL` overrides both.
+- **route-work.** "Models by task" says which agents set low effort, not to pass `effort` on any Agent call, what to do when low effort is not enough, and never to lower the effort of a reviewer or `pr-finisher`.
 - **Validator.** `check_agent_effort()` fails when one of the three agents lacks exactly one `effort: low` line, when any other agent-roster agent sets `effort:`, or when route-work loses the rule. `scripts/test_agent_effort.py` tests it.
 
 ## 1.31.0
