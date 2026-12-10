@@ -297,6 +297,14 @@ const CASES = [
   ["a conflicted catch-up merge named on the Merges reviewed line passes the merge-commit check",
     merge((fx) => conflictedCatchUp(fx, (sha) => `## Review\n\nMerges reviewed: ${sha}\n`), "merge commits"),
     "ok merge commits"],
+  // Only the `## Review` section's own line names a reviewed merge, as the review gate hook reads it.
+  ...[
+    ["in an HTML comment", (sha) => `## Review\n\n<!-- Merges reviewed: ${sha} -->\n`],
+    ["above the Review section", (sha) => `Merges reviewed: ${sha}\n\n## Review\n`],
+    ["in a code block", (sha) => `## Review\n\n\`\`\`\nMerges reviewed: ${sha}\n\`\`\`\n`],
+    ["in a body with no Review section", (sha) => `Merges reviewed: ${sha}\n`],
+  ].map(([where, body]) => [`a conflicted catch-up merge named only ${where} fails the merge-commit check`,
+    merge((fx) => conflictedCatchUp(fx, body), "merge commits"), "FAIL merge commits"]),
   ["a closed PR fails the merge check", merge((fx) => ({ gh: openPr(fx, { state: "CLOSED" }) }), "PR open"), "FAIL PR open"],
   ["a PR GitHub cannot merge fails the merge check",
     merge((fx) => ({ gh: openPr(fx, { mergeable: "CONFLICTING" }) }), "PR mergeable"), "FAIL PR mergeable"],

@@ -872,6 +872,10 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
     .replace("[fixed]\n", `[fixed]\n- Security critic: token in a log [${tag}]\n`);
   const withFixFinding = (count, tag) => good.replace(FIXED_BY, `Fix check: spec-critic, Sonnet, ${count} findings`)
     .replace("[fixed]\n", `[fixed]\n- Fix check: the fix broke the empty case [${tag}]\n`);
+  // Fix check 1 on Sonnet, then an owner-allowed fix check 2 (`second` after
+  // the agent), with a Merges reviewed line naming `merges`.
+  const withMergeCheck = (second, merges = "abc1234") => good.replace(FIXED_BY,
+    `${FIXED_BY}\nFix check: spec-critic, ${second}\nOwner allowed fix check 2: in chat on 2026-12-01\nMerges reviewed: ${merges}`);
   const RECORD_CASES = [
     // Level.
     ["the script's level", good, NORMAL],
@@ -916,12 +920,38 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
     ["a fix check on Fable", good.replace(FIXED_BY, "Fix check: spec-critic, Fable, 0 findings"), NORMAL, "ran on Fable"],
     ["a fix check by another agent", good.replace(FIXED_BY, "Fix check: dry-critic, Sonnet, 0 findings"), NORMAL, "it is spec-critic"],
     ["a Risky fix check on Sonnet", recordAt("Risky", RISKY, "Fix check: correctness-critic, Sonnet, 0 findings"), RISKY_DIFF,
-      "Fix check ran on Sonnet"],
+      "ran on Sonnet; Risky needs it on Opus"],
     ["a Risky fix check on Opus", recordAt("Risky", RISKY, "Fix check: correctness-critic, Opus, 0 findings"), RISKY_DIFF],
     ["a Sonnet fix check after a merge that is not clean", good.replace(FIXED_BY, `${FIXED_BY}\nMerges reviewed: abc1234`), NORMAL,
       "a merge that is not clean needs it on Opus"],
     ["an Opus fix check after a merge that is not clean",
       good.replace(FIXED_BY, "Fix check: spec-critic, Opus, 0 findings\nMerges reviewed: abc1234"), NORMAL],
+    // Only the fix check line that covers a merge that is not clean needs Opus.
+    ["a Sonnet fix check, then an Opus one covering the merge", withMergeCheck("Opus, 0 findings, covers abc1234"), NORMAL],
+    ["a Sonnet fix check, then a Sonnet one covering the merge", withMergeCheck("Sonnet, 0 findings, covers abc1234"), NORMAL,
+      "a merge that is not clean needs it on Opus"],
+    ["only a Sonnet fix check, covering the merge",
+      good.replace(FIXED_BY, `${FIXED_BY}, covers abc1234\nMerges reviewed: abc1234`), NORMAL, "a merge that is not clean needs it on Opus"],
+    ["a fix check covering the full sha of a short merge sha",
+      withMergeCheck("Opus, 0 findings, covers abc1234def5678"), NORMAL],
+    ["a fix check covering two merges", withMergeCheck("Opus, 0 findings, covers abc1234, def5678", "abc1234, def5678"), NORMAL],
+    ["a fix check covering a merge the record does not name", withMergeCheck("Opus, 0 findings, covers def5678"), NORMAL,
+      "does not name it"],
+    ["a fix check with a fourth part that is not covers", withMergeCheck("Opus, 0 findings, after abc1234"), NORMAL, "is not like"],
+    ["a Merges reviewed line with no sha", good.replace(FIXED_BY, `${FIXED_BY}\nMerges reviewed: the catch-up`), NORMAL,
+      "names no commit sha"],
+    ["a blank Merges reviewed line", good.replace(FIXED_BY, `${FIXED_BY}\nMerges reviewed:`), NORMAL, "names no commit sha"],
+    ["two Merges reviewed lines", withMergeCheck("Opus, 0 findings, covers abc1234", "abc1234\nMerges reviewed: def5678"), NORMAL,
+      "more than one `Merges reviewed:` line"],
+    ["a fix check covering one of two merges", withMergeCheck("Opus, 0 findings, covers abc1234", "abc1234, def5678"), NORMAL,
+      "a merge that is not clean needs it on Opus"],
+    ["a not needed fix check that says covers", good.replace(FIXED_BY,
+      `${FIXED_BY}\nFix check: not needed: done, covers abc1234\nOwner allowed fix check 2: x\nMerges reviewed: abc1234`), NORMAL,
+      "so it covers no merge"],
+    ["a Sonnet fix check after a merge, told how to say covers", good.replace(FIXED_BY, `${FIXED_BY}\nMerges reviewed: abc1234`),
+      NORMAL, 'end that line with ", covers <sha>"'],
+    ["a fix check covering a merge in upper case", withMergeCheck("Opus, 0 findings, Covers ABC1234"), NORMAL],
+    ["a fix check covering a short sha of a full merge sha", withMergeCheck("Opus, 0 findings, covers abc1234", "abc1234def5678"), NORMAL],
     // The fix check's own findings: counted, and fixed or filed, never declined.
     ["a fix check finding that was fixed", withFixFinding(1, "fixed"), NORMAL],
     ["a fix check finding that was filed", withFixFinding(1, "filed #124"), NORMAL],
