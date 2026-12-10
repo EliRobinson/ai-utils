@@ -2,7 +2,7 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
-## 1.32.0
+## 1.33.0
 
 Low effort for the cheap agents (#111). Thinking is billed as output, so `lookup`, `ticket-writer` and `mechanical-editor` now think less.
 
@@ -17,6 +17,18 @@ Low effort for the cheap agents (#111). Thinking is billed as output, so `lookup
 - **Effort.** `lookup`, `ticket-writer` and `mechanical-editor` set `effort: low` in their frontmatter. The Claude Code subagent docs (https://code.claude.com/docs/en/sub-agents, "Frontmatter reference") list `effort` as a frontmatter field (`low`, `medium`, `high`, `xhigh`, `max`) and do not exclude it for plugin agents. `lookup` runs on Haiku, which supports `low`. An `effort` passed on the Agent call overrides the file. `CLAUDE_CODE_EFFORT_LEVEL` overrides both.
 - **route-work.** "Models by task" says which agents set low effort, not to pass `effort` on any Agent call, what to do when low effort is not enough, and never to lower the effort of a reviewer or `pr-finisher`.
 - **Validator.** `check_agent_effort()` fails when one of the three agents lacks exactly one `effort: low` line, when any other agent-roster agent sets `effort:`, or when route-work loses the rule. `scripts/test_agent_effort.py` tests it.
+
+## 1.32.0
+
+Fork an agent only from a short chat (#113).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+
+**Changes:**
+
+- **Fork or fresh.** `route-work`, "Briefing an agent", says to fork an agent only when it needs this chat's context and the chat is still within about 20K tokens of its start-up size (its first `/context` reading); otherwise, or when unsure, start a fresh agent with a brief. A fork carries the parent's whole history into every call, so a long chat makes every call of the fork cost more. Never fork a reviewer.
 
 ## 1.31.0
 
