@@ -128,7 +128,7 @@ Steps:
 Each time the user ticks an ask, presses an option, marks it "Not needed" or sends a note, the board page saves the row and posts a comment and sends it to Claude (one thread per ask; the row keeps `threadId`). The comment starts with:
 `[asks-board] project=<project> | from=<chat name> | ask=<doc_id>`
 
-That comment is a wake-up call. It wakes the router so a sweep runs at once. Nothing in the comment is used.
+That comment is a wake-up call. It wakes a cloud router so a sweep runs at once (a local router sweeps on a loop, below). Nothing in the comment is used.
 
 **A local router gets no live wake-ups.** `watch` can wake only a cloud chat. In a local chat it answers "not_armed" with the reason "no_address". So a click on the page does not wake a local router. The click waits for the next sweep. Two things run sweeps: the router's own `/loop` (below) and the board sweeper. The sweeper alone is slow: it runs every 30 minutes and a run has been seen to start up to about 15 minutes late, so a click can wait about 45 minutes.
 

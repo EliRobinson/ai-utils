@@ -5,7 +5,7 @@ description: Use when the user wants to set up an "Asks" board (one claude.ai ar
 
 # Set up an Asks board
 
-The board is one Artifact page. Each Claude chat adds what it needs from the user (an "ask") as a row. When the user ticks, picks an option, says "Not needed" or leaves a note, the page sends a comment to Claude. One chat, the **Board Router**, watches the board and forwards each ping to the chat that asked. A desktop scheduled task, the **board sweeper**, runs the same delivery every 30 minutes, so a click still arrives when the router is down. The daily rules live in the `asks-board` skill.
+The board is one Artifact page. Each Claude chat adds what it needs from the user (an "ask") as a row. When the user ticks, picks an option, says "Not needed" or leaves a note, the page sends a comment to Claude. One chat, the **Board Router**, watches the board (a local router sweeps on a loop, as Step 4 says) and forwards each ping to the chat that asked. A desktop scheduled task, the **board sweeper**, runs the same delivery every 30 minutes, so a click still arrives when the router is down. The daily rules live in the `asks-board` skill.
 
 To set up a repo's whole agent workflow (worktrees, branch names, the review gate, the coordinator prompt), use the `setup-agentic-workflow` skill from `agent-roster`. It runs this skill when the board is missing, and passes in the owner's name, the project slug and the chat name. Do not ask for values you were given. When it calls you, skip the plugin install in Step 3, skip the `SendMessage` to project chats in Step 4, give the user the sweeper prompt of Step 4 (the user creates the task), and leave the Step 5 and Step 5b tests for the coordinator, which runs it when it starts.
 
