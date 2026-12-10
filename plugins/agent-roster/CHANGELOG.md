@@ -2,6 +2,18 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.32.0
+
+Fork an agent only from a short chat (#113).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+
+**Changes:**
+
+- **Fork or fresh.** `route-work`, "Briefing an agent", says to fork an agent only when it needs this chat's context and the chat is still within about 20K tokens of its start-up size (its first `/context` reading); otherwise, or when unsure, start a fresh agent with a brief. A fork carries the parent's whole history into every call, so a long chat makes every call of the fork cost more. Never fork a reviewer.
+
 ## 1.31.0
 
 The correctness critic lists each acceptance criterion of the ticket with the test that covers it (#100).
