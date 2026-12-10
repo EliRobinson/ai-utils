@@ -15,8 +15,9 @@ The review-gate hook needs Opus only on the fix check that covers a merge that i
 
 - **Record format.** The fix check line that covered a merge that is not clean ends with `, covers <sha>` (more merges: `, covers <sha>, <sha>`), such as `Fix check: correctness-critic, Opus, 0 findings, covers d42dc5c`. Each sha it covers must be on the `Merges reviewed:` line.
 - **Hook.** `review-gate-hook.mjs` needs Opus on a line that says `covers`. When the `covers` lines name every sha on the `Merges reviewed:` line, other fix check lines keep the level's model. Otherwise, as with no `covers` line, every fix check line still needs Opus, so older records are checked as before. A `not needed:` fix check line covers nothing. A `Merges reviewed:` line that names no sha, or a second `Merges reviewed:` line, is refused. A refusal for the model now quotes the fix check line, and says how to add `covers`.
+- **Merge check.** `merge-check.mjs` reads the `Merges reviewed:` line with the hook's own parser, so both read it only from the `## Review` section.
 - **Docs.** `review-gate.md`, `review-level.mjs --explain` and `pr-finisher` say the same.
-- **Tests.** `check-agent-hooks.mjs` has cases for a Sonnet fix check then an Opus one covering the merge (passes), a Sonnet fix check covering the merge (refused), a fix check covering one of two merges (refused), a `not needed:` line that says `covers` (refused), and the `covers` and `Merges reviewed:` formats.
+- **Tests.** `check-agent-hooks.mjs` has cases for a Sonnet fix check then an Opus one covering the merge (passes), a Sonnet fix check covering the merge (refused), a fix check covering one of two merges (refused), a `not needed:` line that says `covers` (refused), and the `covers` and `Merges reviewed:` formats. `check-merge-scripts.mjs` has cases for a `Merges reviewed:` line outside the `## Review` section.
 
 ## 1.33.0
 

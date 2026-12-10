@@ -13,13 +13,15 @@
 // `ask` it does not see the owner's "merge N", and under `auto` it does not run
 // the "What `auto` never covers" checks. The coordinator does those, then runs
 // the printed `gh pr merge` command itself, so every permission rule and hook
-// still sees it. cleanup-check.mjs imports its helpers. No
-// dependencies. Installed by setup-agentic-workflow.
+// still sees it. cleanup-check.mjs imports its helpers. It reads the
+// record's `Merges reviewed:` line with review-gate-hook.mjs's reviewedMerges,
+// so it needs that file in the same folder. No dependencies. Installed by setup-agentic-workflow.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reviewedMerges } from "./review-gate-hook.mjs";
 
 export const MERGE_STYLES = ["merge", "squash", "rebase"];
 const HEX40 = /^[0-9a-f]{40}$/;
@@ -178,12 +180,6 @@ function ciCheck(git, rollup) {
   if (by("pending").length) return failedRetry(NAME, `still running: ${by("pending").join(", ")}; wait and run this again`);
   return pass(NAME, `${rollup.length} passed on the PR head`);
 }
-
-// The `Merges reviewed:` line's shas (7 to 40 hex characters each).
-const reviewedMerges = (body) => {
-  const line = (body ?? "").split(/\r?\n/).find((l) => /merges reviewed:/i.test(l)) ?? "";
-  return line.toLowerCase().match(/\b[0-9a-f]{7,40}\b/g) ?? [];
-};
 
 // A catch-up merge is clean, as docs/agents/review-gate.md defines it, when it
 // has exactly two parents, the second is already on origin/main, and its

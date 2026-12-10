@@ -86,8 +86,8 @@ function dispositionOf(tag) {
   return null;
 }
 
-// Parse the Review section: { rows, findings, problems } or { error }.
-function parseRecord(body) {
+// The rendered lines of the one `## Review` section: { section } or { error }.
+function reviewSection(body) {
   const lines = renderedLines(body ?? "");
   const starts = lines.flatMap((l, i) => (/^##[ \t]+review[ \t]*#*[ \t]*$/i.test(l) ? [i] : []));
   if (starts.length === 0) return { error: "the PR body has no `## Review` section" };
@@ -97,6 +97,27 @@ function parseRecord(body) {
     if (/^#{1,2}[ \t]/.test(line)) break;
     section.push(line);
   }
+  return { section };
+}
+
+// The values of the section's `<label>:` lines, bold or not.
+const labelledIn = (section, label) => section.flatMap((l) => {
+  const m = new RegExp(`^[ \\t]*[*_]*${label}[*_]*[ \\t]*:[*_]*[ \\t]*(.*?)[ \\t]*$`, "i").exec(l);
+  return m ? [m[1]] : [];
+});
+
+// The shas on the record's `Merges reviewed:` line, read as the hook reads
+// it: only from the `## Review` section, never from comments, code blocks or
+// other text in the body. merge-check.mjs uses this, so both see one list.
+export function reviewedMerges(body) {
+  const { section } = reviewSection(body);
+  return section ? labelledIn(section, "merges reviewed").flatMap(shasIn) : [];
+}
+
+// Parse the Review section: { rows, findings, problems } or { error }.
+function parseRecord(body) {
+  const { section, error } = reviewSection(body);
+  if (error) return { error };
   const header = section.findIndex((l) => l.trim().startsWith("|"));
   const head = header === -1 ? [] : cells(section[header]).map((c) => c.toLowerCase());
   if (head.join("|") !== "reviewer|model|findings|disposition") {
@@ -108,10 +129,7 @@ function parseRecord(body) {
   }
   // The level line, and the fix check lines: one fix check, more only up to
   // the one an `Owner allowed fix check N:` line names.
-  const labelled = (label) => section.flatMap((l) => {
-    const m = new RegExp(`^[ \\t]*[*_]*${label}[*_]*[ \\t]*:[*_]*[ \\t]*(.*?)[ \\t]*$`, "i").exec(l);
-    return m ? [m[1]] : [];
-  });
+  const labelled = (label) => labelledIn(section, label);
   const allowed = section.flatMap((l) => {
     const m = /^[ \t]*[*_]*owner allowed fix check (\d+)[*_]*[ \t]*:[ \t]*\S/i.exec(l);
     return m ? [Number(m[1])] : [];
@@ -126,7 +144,7 @@ function parseRecord(body) {
     rows.push(cells(line));
   }
   // A merges line with no sha would otherwise drop the Opus rule unseen. One
-  // line only, because merge-check.mjs reads only the first.
+  // line only, so the record lists every merge in one place.
   const problems = mergeLines.filter((l) => shasIn(l).length === 0)
     .map((l) => `The \`Merges reviewed:\` line "${l}" names no commit sha (7 to 40 hex characters)`);
   if (mergeLines.length > 1) problems.push("the Review section has more than one `Merges reviewed:` line; list every sha on one line");
@@ -152,8 +170,8 @@ function parseRecord(body) {
 }
 
 const FIX_CHECK = "Fix check";
-// The commit shas in a line (7 to 40 hex characters each), as reviewedMerges
-// in merge-check.mjs reads them; keep the two in step.
+// The commit shas in a line (7 to 40 hex characters each). reviewedMerges,
+// which merge-check.mjs imports, reads them with this too.
 const shasIn = (text) => text.toLowerCase().match(/\b[0-9a-f]{7,40}\b/g) ?? [];
 // True when two shas name the same commit: one is a prefix of the other. Both
 // ways, since a record may abbreviate either; merge-check.mjs has the full sha.
