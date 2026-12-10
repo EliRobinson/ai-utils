@@ -66,4 +66,5 @@ The source lives here, in the public `ai-utils` repo (EliRobinson/ai-utils). Eve
 - If the router chat is closed, the sweeper delivers within about 30 minutes while the app is open and the computer is awake. Answers stay on the board either way.
 - The sweeper is a desktop scheduled task you create yourself, with its own folder and allow list (the `asks-board-setup` skill's Step 4 and "Limits"). It cannot run with the app closed or the computer asleep. A chat also checks the board when it starts and each time you message it.
 - Only one chat may watch the board.
+- A local router gets no live wake-ups: `watch` answers "not_armed" because only a cloud chat can be woken. In the router chat, run `/loop 1m` with a prompt that runs one sweep and stops, on a small model such as Haiku. A click then arrives in about 2 minutes. The sweeper stays as the backup. On its own it can start up to about 15 minutes late.
 - The router needs permission to use the board tools. If auto mode blocks the wake-up, you allow its tools yourself, in the router chat's own settings. An agent never edits that file. The `asks-board-setup` skill's "Limits to tell the user" lists the tools.
