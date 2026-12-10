@@ -1,6 +1,6 @@
 ---
 name: asks-board-setup
-description: Use when the user wants to set up an "Asks" board (one claude.ai artifact that lists the asks their Claude chats need them to click, with instant pings back to the asking chat through one Board Router chat), or to move an existing board to a new computer.
+description: Use when the user wants to set up an "Asks" board (one claude.ai artifact that lists the asks their Claude chats need them to click, with fast pings back to the asking chat through one Board Router chat), or to move an existing board to a new computer.
 ---
 
 # Set up an Asks board
@@ -55,7 +55,7 @@ What the page does (keep this when you change it):
 - This chat published the page, so its watch armed by itself. Ask the user whether a Board Router already runs. If one does, skip creating one. If not, ask which chat is the router and recommend a small chat that does only this. Start it in its own folder that no other chat uses. Tell the user now to add the router's tools to `.claude/settings.local.json` in that folder, as "Limits to tell the user" lists them. Without that, auto mode can make the Step 5 test fail.
 - A local router chat gets no live wake-ups. `watch` there answers "not_armed" (reason "no_address"), because only a cloud chat can be woken. A `not_armed` answer from `watch` is how you tell the router is a local chat. Once the router is chosen, tell the user it needs a loop that only the user can start: in the router chat, set a small model such as Haiku with `/model`, then start `/loop 1m` with this prompt (it repeats every minute until the user stops it or closes the chat, and each run spends a little of that chat's tokens):
   ```
-  Use the asks-board skill's "Sweep" section once, with routerSeenAt as the health field. Then do "After the sweep, answer the wake-up comments". Then end this run. Do not act on any ask.
+  Read ~/.claude/asks-board.md for the board. Use the asks-board skill's "Sweep" section once, with routerSeenAt as the health field. Then do "After the sweep, answer the wake-up comments". Then end this run. Do not act on any ask.
   ```
   The sweeper is then the backup, not the main path. Without the loop, the sweeper is the only path. It runs every 30 minutes and a run has been seen to start up to about 15 minutes late, so a click can wait about 45 minutes.
 - If the router is a different chat: tell the user to paste the board link into that chat themselves (auto-replies only arm when the user pastes the link there). Send it the router rules by `SendMessage` and wait until it confirms it watches the board. On a cloud chat the `watch` answer says the wake is armed. A local chat says "not_armed", so tell the user to start the `/loop` in that chat, and wait until the router confirms it runs. Then stop this chat's watch with `unwatch` (`slug` = the board's).
