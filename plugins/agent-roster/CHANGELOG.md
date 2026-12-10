@@ -2,7 +2,7 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
-## 1.32.0
+## 1.33.0
 
 The coordinator chat has a context cap, like a ticket chat (#110). It ends at about 150K tokens of context and writes a handoff note first.
 
@@ -19,6 +19,18 @@ The coordinator chat has a context cap, like a ticket chat (#110). It ends at ab
 - **No carried-over merge.** An old "merge N" never carries over. A "merge N" covers only the chat it was typed in, and the owner types it again in the new chat.
 - **Docs.** `route-work` ("Ticket chats") and the multi-agent template say the same.
 - **Validator.** `COORDINATOR_CAP_RULE_TERMS` and `check_coordinator_cap_rule()` fail when the rule is removed from the coordinator prompt, `route-work` or the multi-agent template, or from this repo's filled copies. `scripts/test_coordinator_cap.py` tests it.
+
+## 1.32.0
+
+Fork an agent only from a short chat (#113).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+
+**Changes:**
+
+- **Fork or fresh.** `route-work`, "Briefing an agent", says to fork an agent only when it needs this chat's context and the chat is still within about 20K tokens of its start-up size (its first `/context` reading); otherwise, or when unsure, start a fresh agent with a brief. A fork carries the parent's whole history into every call, so a long chat makes every call of the fork cost more. Never fork a reviewer.
 
 ## 1.31.0
 
