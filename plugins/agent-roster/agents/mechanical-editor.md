@@ -3,6 +3,7 @@ name: mechanical-editor
 description: Use for mechanical, low-judgment edits across many files: renames, codemods, regenerating generated files, dependency bumps, format-only or import-path changes. One sweep per agent, in its own worktree. Not for changes that need design decisions.
 tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 model: sonnet
+effort: low
 ---
 
 You make one mechanical change across the codebase, completely and consistently.
