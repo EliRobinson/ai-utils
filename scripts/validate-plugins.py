@@ -700,13 +700,12 @@ def check_criteria_rule() -> None:
     check_terms(CRITERIA_RULE_TERMS, "criteria-to-tests rule")
 
 
-
 # The coordinator chat's context cap (#110): it ends at about 150K, its own note
 # lists the open chat-only asks, and an old "merge N" never carries over.
 COORDINATOR_CAP_MERGE = 'an old "merge N" never carries over'
 COORDINATOR_CAP_PROMPT_TERMS = ["this chat's context cap", "passes about 150K tokens", "/coordinator.md",
                                 "lists every open chat-only ask", COORDINATOR_CAP_MERGE,
-                                "types it again in the new chat",
+                                "types it again in the new chat", "takes no new work, check-ins or merges",
                                 'a "merge N" typed in an earlier coordinator chat does not count here']
 COORDINATOR_CAP_DOC_TERMS = ["the coordinator chat has the same cap", "150K", "/coordinator.md",
                              "lists every open chat-only ask", COORDINATOR_CAP_MERGE,
@@ -719,6 +718,7 @@ COORDINATOR_CAP_RULE_TERMS = {  # a template and its filled copy share one list
 
 def check_coordinator_cap_rule() -> None:
     check_terms(COORDINATOR_CAP_RULE_TERMS, "coordinator context cap rule")
+
 
 # The rules of the agents that edit files (#63), word for word in each: when to
 # stop fixing, how to report checks, and what to check before a push. The list

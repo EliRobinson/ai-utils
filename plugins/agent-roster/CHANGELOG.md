@@ -10,7 +10,7 @@ The coordinator chat has a context cap, like a ticket chat (#110). It ends at ab
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
 2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `docs/agents/coordinator-prompt.md` and `docs/agents/multi-agent.md`.
-3. Start a new coordinator chat from the new prompt. Before the old chat ends, have it write a handoff note for each ticket in flight.
+3. Start a new coordinator chat from the new prompt. Before the old chat ends, have it write a handoff note for each ticket in flight, and its own note, `coordinator.md`, listing every open chat-only ask.
 
 **Changes:**
 
