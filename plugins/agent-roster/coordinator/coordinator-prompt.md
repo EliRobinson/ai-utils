@@ -5,7 +5,6 @@ skill fills it for a repo and writes it to docs/agents/coordinator-prompt.md.
 
 Placeholders:
   {{CHAT_NAME}}      this chat's name, for example "Web App Coordinator"
-  {{PROJECT}}        short project slug, for example "web-app"
   {{REPO_PATH}}      absolute path of the repo's main checkout
   {{GITHUB_REPO}}    owner/name on GitHub
   {{OWNER}}          the owner's first name

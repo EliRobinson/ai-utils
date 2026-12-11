@@ -449,8 +449,8 @@ class RepoChecks(unittest.TestCase):
         ("agent rule lines", lambda: vp.check_agent_rule_lines(vp.load_agents())),
         ("ticketing tool setting", vp.check_tracker_setting),
         ("merge policy", vp.check_merge_policy),
-        ("rule for asks a board click cannot resolve", vp.check_chat_asks),
-        ("no waiting-on-you-in-your-chats count", vp.check_no_waiting_count),
+        ("rule for asks to the owner", vp.check_chat_asks),
+        ("no Asks board left", vp.check_board_gone),
         ("review level rule", vp.check_review_levels),
         ("status scripts and model rule", vp.check_status_scripts_and_models),
         ("merge and cleanup check scripts", vp.check_merge_scripts),
@@ -655,7 +655,6 @@ BAD_POLICY = [(vp.GIT_WORKFLOW, "needs exactly one '- **Merge policy:** `ask|aut
 BAD_POLICY_AGENTS = [(vp.REPO_AGENTS_MD, 'must say "Merge policy: ask." exactly once, the value git-workflow.md sets')]
 POLICY = ("Merge policy", vp.MERGE_POLICIES, "ask", "the safe default")
 STYLE = ("Merge style", vp.MERGE_STYLES, "squash", "the style the ruleset template allows")
-MERGE_ROW = 'Add a board row: type "merge N" once the PR is ready'
 
 
 class WorkflowSetting(unittest.TestCase):
@@ -686,19 +685,6 @@ class WorkflowSetting(unittest.TestCase):
                 self.assertEqual(vp.setting_problems(name, allowed, default, source, workflow, agents_md), expected)
 
 
-# (line, whether it puts a merge ask on the board)
-MERGE_ON_BOARD_CASES = [
-    ('every task, including "merge N" requests and hosting choices', True),
-    ('"Type `merge 42` in chat to merge PR 42"', True),
-    (MERGE_ROW, True),
-    ('The one exception is "merge N": ask for it in chat only', False),
-    ('"PR 42 is ready. Type `merge 42` to merge it."', False),
-    ('ask for "merge N" in this chat only, never on the board', False),
-    # a known limit: a line with never, except or not is let through
-    ('Add a board row for merge 42; do not skip it', False),
-]
-
-
 def scan(check, agents_text: str, docs: dict[str, str] | None = None) -> list[str]:
     """Run `check` with a temp AGENTS.md and `docs` (name -> text) as the only rule docs.
     Returns the problems the check reported."""
@@ -715,19 +701,6 @@ def scan(check, agents_text: str, docs: dict[str, str] | None = None) -> list[st
             return list(vp.problems)
 
 
-def scan_chat_asks(agents_text: str, docs: dict[str, str] | None = None) -> list[str]:
-    """check_chat_asks on temp docs only: no file is held to the rule's terms."""
-    return scan(lambda: vp.check_chat_asks(terms={}), agents_text, docs)
-
-
-class MergeOnBoardScan(unittest.TestCase):
-    def test_doc_with_a_merge_row_is_reported(self):
-        self.assertIn(f"doc.md:1: {vp.MERGE_ON_BOARD_MESSAGE}", scan_chat_asks(ASK_AGENTS, {"doc.md": MERGE_ROW}))
-
-
-OLD_RULE_LINE = "- **Every ask for Eli goes on the Asks board, except a merge.**"
-
-
 # (line, whether it states the review rule before #71: every reviewer, two rounds)
 OLD_ROUNDS_RULE_CASES = [
     ("A PR gets at most two rounds of review.", True),
@@ -741,45 +714,6 @@ OLD_ROUNDS_RULE_CASES = [
     ("open a PR or run a third round, a deploy", True),
     ("allowing a second fix check, changing the merge policy", False),
     ("Run every reviewer the level needs.", False),
-]
-
-# (line, whether it states the rule before #33: every ask on the board)
-OLD_BOARD_RULE_CASES = [
-    (OLD_RULE_LINE, True),
-    ("Every question to the owner goes on the Asks board (use the `asks-board` skill)", True),
-    ("every ask for the owner goes on the owner's Asks board, except \"merge N\"", True),
-    ('The one exception is "merge N": ask for it in chat only', True),
-    ("- Every other step only the user can do in chat gets its own `open` row.", True),
-    ("put every ask for the owner on the Asks board, pass on results", True),
-    ("add every question for the owner to the Asks board first, then ask it in chat.", True),
-    ("- From here on, add every question for the owner to the board first, under this project.", True),
-    ("Every question, decision, approval, review request or task for the user gets a row, not only a line", True),
-    ("1. Asks Eli on the Asks board for a yes, then files a ticket for the bump.", True),
-    ("any open security-critic finding goes to the owner as a `decide` ask on the Asks board, and the PR waits.",
-     True),
-    ("Every ask for the owner goes on the board, except a merge.", True),
-    ("asking the owner (every ask on the Asks board except \"merge N\", which goes in chat)", True),
-    ("holds every open ask, one tab per project.", True),
-    ("Every question, decision, approval, review request or task gets a row, such as a merge.", True),
-    ("Put an ask for Eli on the Asks board only when a board click can resolve it.", False),
-    ("Put every ask a board click can resolve on the Asks board.", False),
-    ("Add every question a board click can resolve to the board first.", False),
-    ("Every ask a board click can resolve goes on the Asks board.", False),
-    ("put each ask for the owner on the Asks board or in chat as rule 2 says", False),
-    ("Every such question, decision, approval, review request or task gets a row", False),
-    ("send it to the owner as a `decide` ask on the Asks board with options A and B", False),
-    ("the coordinator puts it on the Asks board, and any other agent reports it", False),
-    ("Every ask on the list. It goes on the Asks board later.", False),
-]
-
-# (line, whether it brings back the waiting count #77 removed)
-OLD_WAITING_COUNT_CASES = [
-    ("The header shows \"N waiting on you in your chats\".", True),
-    ("5. Set your route's `chatWaiting` to the number of chat-only asks still waiting.", True),
-    ("Each coordinator writes `chatWaiting` on its own route.", True),
-    ("An old `chatWaiting` field on it can stay as it is; nothing reads it.", False),
-    ("Ignore `chatWaiting` on the `routes` rows, if an old one is still there.", False),
-    ("While any PR waits, list it in the \"Waiting on you in chat\" line.", False),
 ]
 
 # (line, whether it names a dropped tool)
@@ -814,10 +748,7 @@ class LinePatterns(unittest.TestCase):
 
     # (name, pattern, [(line, whether it is flagged)])
     PATTERNS = [
-        ("merge ask on the board", vp.MERGE_ON_BOARD, MERGE_ON_BOARD_CASES),
-        ("old board rule", vp.OLD_BOARD_RULE, OLD_BOARD_RULE_CASES),
         ("old rounds rule", vp.OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_CASES),
-        ("old waiting count", vp.OLD_WAITING_COUNT, OLD_WAITING_COUNT_CASES),
         ("retired accessibility names", vp.RETIRED_A11Y_NAMES, RETIRED_A11Y_CASES),
     ]
 
@@ -925,9 +856,6 @@ class A11yChecksRun(unittest.TestCase):
 
 
 class ChatAskScan(unittest.TestCase):
-    def test_the_old_rule_is_reported(self):
-        self.assertIn(f"AGENTS.md:1: {vp.OLD_BOARD_RULE_MESSAGE}", scan_chat_asks(OLD_RULE_LINE))
-
     def test_only_the_home_states_the_rule_in_full(self):
         # Pinned on purpose (#83): the full rule lives in route-work rule 2, and
         # every other file points to it (ChatAskPointers in test_rule_homes.py).
@@ -940,35 +868,67 @@ def rule_home(heading: str):
     return next(rule for rule in vp.RULE_HOMES if rule.heading == heading)
 
 
-BOARD_ROUTER_RULE = rule_home("### If you are a project coordinator (not the router)")
+# (case, file name, its text, whether the board-gone check fails it)
+BOARD_GONE_CASES = [
+    ("the Asks board", "doc.md", "Put it on the Asks board.", True),
+    ("the Asks board, in lower case", "doc.md", "an ask on the asks board", True),
+    ("the asks-board skill", "doc.md", "Load the `asks-board` skill.", True),
+    ("the asks-board path", "doc.md", "plugins/asks-board/README.md", True),
+    ("the Board Router", "doc.md", "The Board Router forwards each ping.", True),
+    ("the board sweeper", "doc.md", "the board sweeper closes rows", True),
+    ("a board click", "doc.md", "a board click is not approval", True),
+    ("a board row", "doc.md", "Add a board row for it.", True),
+    ("a phrase on a later line", "doc.md", "fine\nfine\nthe Asks board", True),
+    ("a phrase in a workflow", "ci.yml", "# reads the asks board", True),
+    ("keyboard", "doc.md", "Run the keyboard scan.", False),
+    ("a keyboard click", "doc.md", "a keyboard click opens it", False),
+    ("a keyboard row", "doc.md", "each keyboard row is focusable", False),
+    ("dashboard", "doc.md", "Open the dashboard.", False),
+    ("a dashboard row", "doc.md", "one dashboard row per ticket", False),
+    ("a CHANGELOG", "CHANGELOG.md", "Removed the Asks board and the Board Router.", False),
+    ("a CHANGELOG in a plugin", "plugins/x/CHANGELOG.md", "the asks-board skill", False),
+]
 
 
-class BoardRouterRule(unittest.TestCase):
-    """Every pointer to the coordinator's ping rule says only the Board Router watches the board (#91)."""
+class BoardGone(unittest.TestCase):
+    """No tracked file names the retired Asks board, but a CHANGELOG, the validator or its tests (#124)."""
 
-    def test_the_rule_lives_in_the_coordinator_section(self):
-        self.assertEqual((BOARD_ROUTER_RULE.heading, BOARD_ROUTER_RULE.section),
-                         ("### If you are a project coordinator (not the router)", "If you are a project coordinator"))
-
-    def test_every_file_that_states_the_rule_points_to_it(self):
-        # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
-        self.assertEqual(set(BOARD_ROUTER_RULE.pointers), {
-            vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.ROUTE_WORK, vp.GUARDRAILS, vp.REPO_AGENTS_MD,
-            vp.MULTI_AGENT, vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README})
-
-    def test_every_pointer_says_only_the_router_watches(self):
-        self.assertEqual({pointer.phrase for pointer in BOARD_ROUTER_RULE.pointers.values()}, {vp.BOARD_ROUTER_PHRASE})
-
-    def test_a_pointer_without_the_router_phrase_is_reported(self):
+    def board_gone_problems(self, name: str, text: str) -> list[str]:
         with tempfile.TemporaryDirectory() as tmp:
-            pointer = Path(tmp) / "pointer.md"
-            pointer.write_text('Check the board when you start, as the `asks-board` skill\'s section says.\n')
-            rule = BOARD_ROUTER_RULE._replace(pointers={pointer: vp.Pointer(vp.BOARD_ROUTER_PHRASE)})
-            with mock.patch.multiple(vp, problems=[], RULE_HOMES=[rule], rule_docs=lambda: [],
-                                     rel=lambda path: path.name if path == pointer else path):
-                vp.check_rule_homes()
-                self.assertEqual(vp.problems,
-                                 [f"pointer.md: must say {vp.BOARD_ROUTER_PHRASE!r} and point to `asks-board`"])
+            path = Path(tmp) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text + "\n", encoding="utf-8")
+            with mock.patch.multiple(vp, problems=[], rel=lambda p: p.name):
+                vp.check_board_gone([path])
+                return list(vp.problems)
+
+    def test_each_file_is_failed_or_passed(self):
+        for case, name, text, fails in BOARD_GONE_CASES:
+            with self.subTest(case):
+                self.assertEqual(bool(self.board_gone_problems(name, text)), fails)
+
+    def test_a_failure_names_the_file_and_line(self):
+        self.assertEqual(self.board_gone_problems("doc.md", "ok\nthe Asks board"),
+                         [f"doc.md:2: {vp.BOARD_GONE_MESSAGE}"])
+
+    # (case, path, whether it is exempt)
+    EXEMPT = [
+        ("the validator", vp.ROOT / "scripts" / "validate-plugins.py", True),
+        ("a test file of the validator", vp.ROOT / "scripts" / "test_validate_plugins.py", True),
+        ("another script", vp.ROOT / "scripts" / "merge-check.mjs", False),
+        ("a CHANGELOG", vp.ROOT / "plugins" / "agent-roster" / "CHANGELOG.md", True),
+        ("a test-named file elsewhere", vp.ROOT / "docs" / "test_notes.py", False),
+    ]
+
+    def test_only_history_and_the_validator_are_exempt(self):
+        for case, path, exempt in self.EXEMPT:
+            with self.subTest(case):
+                self.assertEqual(vp.board_gone_exempt(path), exempt)
+
+    def test_no_tracked_file_is_failed_on_this_repo(self):
+        with mock.patch.object(vp, "problems", []):
+            vp.check_board_gone()
+            self.assertEqual(vp.problems, [])
 
 
 OLD_TICKET_WRITER_YES = ("Creating or editing a ticket needs the owner's yes first. File or edit only what the brief "

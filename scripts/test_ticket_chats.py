@@ -16,7 +16,7 @@ RULE = "one-chat-per-ticket rule"
 OLD_RESUME_RULE_CASES = [
     ("Work on a fourth only if your coordinator sends a new approach.", True),
     ("after the third, wait until your coordinator sends a new approach", True),
-    ("ask the owner on the Asks board or in chat, pass on results, take new requests", True),
+    ("ask the owner in chat, pass on results, take new requests", True),
     ("take new requests and answer the owner promptly.", True),
     ("Every item goes to a new agent or subagent, in its own git worktree", True),
     ("- Ask only when the choice is real. Give at most 2 options.", True),
