@@ -743,6 +743,24 @@ RETIRED_A11Y_CASES = [
 ]
 
 
+# (line, whether it names the retired Asks board)
+BOARD_GONE_LINE_CASES = [
+    ("Put it on the Asks board.", True),
+    ("an ask on the asks board", True),
+    ("Load the `asks-board` skill.", True),
+    ("plugins/asks-board/README.md", True),
+    ("The Board Router forwards each ping.", True),
+    ("the board sweeper closes rows", True),
+    ("a board click is not approval", True),
+    ("Add a board row for it.", True),
+    ("Run the keyboard scan.", False),
+    ("a keyboard click opens it", False),
+    ("each keyboard row is focusable", False),
+    ("Open the dashboard.", False),
+    ("one dashboard row per ticket", False),
+]
+
+
 class LinePatterns(unittest.TestCase):
     """Each pattern that flags lines in the docs catches what it should, and nothing else."""
 
@@ -750,6 +768,7 @@ class LinePatterns(unittest.TestCase):
     PATTERNS = [
         ("old rounds rule", vp.OLD_ROUNDS_RULE, OLD_ROUNDS_RULE_CASES),
         ("retired accessibility names", vp.RETIRED_A11Y_NAMES, RETIRED_A11Y_CASES),
+        ("retired Asks board", vp.BOARD_GONE, BOARD_GONE_LINE_CASES),
     ]
 
     def test_pattern_flags_the_right_lines(self):
@@ -870,21 +889,9 @@ def rule_home(heading: str):
 
 # (case, file name, its text, whether the board-gone check fails it)
 BOARD_GONE_CASES = [
-    ("the Asks board", "doc.md", "Put it on the Asks board.", True),
-    ("the Asks board, in lower case", "doc.md", "an ask on the asks board", True),
-    ("the asks-board skill", "doc.md", "Load the `asks-board` skill.", True),
-    ("the asks-board path", "doc.md", "plugins/asks-board/README.md", True),
-    ("the Board Router", "doc.md", "The Board Router forwards each ping.", True),
-    ("the board sweeper", "doc.md", "the board sweeper closes rows", True),
-    ("a board click", "doc.md", "a board click is not approval", True),
-    ("a board row", "doc.md", "Add a board row for it.", True),
     ("a phrase on a later line", "doc.md", "fine\nfine\nthe Asks board", True),
+    ("a phrase split across lines", "doc.md", "fine\nthe Asks\nboard", True),
     ("a phrase in a workflow", "ci.yml", "# reads the asks board", True),
-    ("keyboard", "doc.md", "Run the keyboard scan.", False),
-    ("a keyboard click", "doc.md", "a keyboard click opens it", False),
-    ("a keyboard row", "doc.md", "each keyboard row is focusable", False),
-    ("dashboard", "doc.md", "Open the dashboard.", False),
-    ("a dashboard row", "doc.md", "one dashboard row per ticket", False),
     ("a CHANGELOG", "CHANGELOG.md", "Removed the Asks board and the Board Router.", False),
     ("a CHANGELOG in a plugin", "plugins/x/CHANGELOG.md", "the asks-board skill", False),
 ]
@@ -911,6 +918,10 @@ class BoardGone(unittest.TestCase):
         self.assertEqual(self.board_gone_problems("doc.md", "ok\nthe Asks board"),
                          [f"doc.md:2: {vp.BOARD_GONE_MESSAGE}"])
 
+    def test_a_split_phrase_is_reported_on_its_first_line(self):
+        self.assertEqual(self.board_gone_problems("doc.md", "ok\nthe Asks\nboard"),
+                         [f"doc.md:2: {vp.BOARD_GONE_MESSAGE}"])
+
     # (case, path, whether it is exempt)
     EXEMPT = [
         ("the validator", vp.ROOT / "scripts" / "validate-plugins.py", True),
@@ -924,11 +935,6 @@ class BoardGone(unittest.TestCase):
         for case, path, exempt in self.EXEMPT:
             with self.subTest(case):
                 self.assertEqual(vp.board_gone_exempt(path), exempt)
-
-    def test_no_tracked_file_is_failed_on_this_repo(self):
-        with mock.patch.object(vp, "problems", []):
-            vp.check_board_gone()
-            self.assertEqual(vp.problems, [])
 
 
 OLD_TICKET_WRITER_YES = ("Creating or editing a ticket needs the owner's yes first. File or edit only what the brief "

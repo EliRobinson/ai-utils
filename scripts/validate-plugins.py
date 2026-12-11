@@ -1023,7 +1023,9 @@ def check_chat_asks(terms: dict[Path, list[str]] | None = None) -> None:
 # board, its skill, its router or its sweeper, so no doc sends an ask there. The
 # CHANGELOGs keep history; this file and its tests hold the phrases to catch them.
 # "(?<![a-z])" keeps "keyboard click" and "dashboard row" out.
-BOARD_GONE = re.compile(r"asks[ -]board|(?<![a-z])board (?:router|sweeper|click|row)", re.I)
+# "\s" lets a phrase split across lines ("Asks\nboard") match. The limit: a line
+# prefix between the words ("> " or "- ") still hides it.
+BOARD_GONE = re.compile(r"asks(?:-|\s+)board|(?<![a-z])board\s+(?:router|sweeper|click|row)", re.I)
 BOARD_GONE_MESSAGE = "names the retired Asks board; asks go in the coordinator chat (route-work rule 2)"
 BOARD_GONE_EXEMPT = ROOT / "scripts" / "validate-plugins.py"
 
@@ -1050,7 +1052,8 @@ def check_board_gone(paths: list[Path] | None = None) -> None:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue  # a binary file
-        fail_matching_lines(path, text, BOARD_GONE, BOARD_GONE_MESSAGE)
+        for match in BOARD_GONE.finditer(text):  # on the whole text, so a split phrase is found
+            fail(f"{rel(path)}:{text.count(chr(10), 0, match.start()) + 1}: {BOARD_GONE_MESSAGE}")
 
 
 # Review levels (#71): review-level.mjs picks each PR's level from its diff, and
@@ -1235,8 +1238,11 @@ class RuleHome(NamedTuple):
 
 REVIEW_GATE_SECTION = "One round, then a fix check"
 TICKET_CHAT_YES_PHRASE = "ask for related yeses in one message"
-CHAT_ASK_POINTER = Pointer("numbered open asks list")
-CHAT_ASK_OWN_WORDS_POINTER = Pointer("numbered open asks list", ("own words",))
+CHAT_ASK_POINTER_TEXT = "numbered open asks list"
+CHAT_ASK_POINTER = Pointer(CHAT_ASK_POINTER_TEXT)
+CHAT_ASK_OWN_WORDS_POINTER = Pointer(CHAT_ASK_POINTER_TEXT, ("own words",))
+CHAT_ASK_OWN_WORDS_FILES = (GUARDRAILS, REPO_AGENTS_MD, SETUP_SKILL_MD, AGENT_ROSTER_README)
+CHAT_ASK_PLAIN_FILES = (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT, REPO_MULTI_AGENT)
 PR_FINISHER_GATE_POINTER = Pointer("one round of review", (
     "an open blocker or an open security-critic finding goes to the owner", "do not open the pr",
     "never filed as a ticket unless the owner chooses that",
@@ -1247,8 +1253,8 @@ RULE_HOMES = [
               MULTI_AGENT: Pointer("hands off every task")},
              skill="route-work"),
     RuleHome(ROUTE_WORK, "2. **Ask the owner in the coordinator chat.**",
-             {**{path: CHAT_ASK_OWN_WORDS_POINTER for path in (GUARDRAILS, REPO_AGENTS_MD, SETUP_SKILL_MD, AGENT_ROSTER_README)},
-              **{path: CHAT_ASK_POINTER for path in (COORDINATOR_PROMPT, REPO_COORDINATOR_PROMPT, MULTI_AGENT, REPO_MULTI_AGENT)}},
+             {**{path: CHAT_ASK_OWN_WORDS_POINTER for path in CHAT_ASK_OWN_WORDS_FILES},
+              **{path: CHAT_ASK_POINTER for path in CHAT_ASK_PLAIN_FILES}},
              skill="agent-roster:route-work", part="rule 2",
              never_copied=(CHAT_ASK_NUMBERS, CHAT_ASK_DONE, CHAT_ASK_HANDOFF)),
     RuleHome(REVIEW_GATE, f"## {REVIEW_GATE_SECTION}",

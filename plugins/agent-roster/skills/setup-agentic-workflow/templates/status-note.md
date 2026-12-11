@@ -20,7 +20,7 @@ Each choice and why, in one line each.
 
 ## Open questions for the owner
 
-Each open ask, numbered, with what the owner types (`yes N`, `merge N` or `done N`). Keep the numbers of asks that carry over, and never reuse one. `none` if there are none.
+Each open ask, unnumbered, with what the owner types (`yes`, `merge` or `done`). A ticket chat sends its asks to the coordinator unnumbered; only the coordinator numbers them (`yes N`, `merge N`, `done N`), keeps the numbers of asks that carry over, and never reuses one. `none` if there are none.
 
 ## Next step
 
