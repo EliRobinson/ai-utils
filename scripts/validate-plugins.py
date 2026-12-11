@@ -699,7 +699,7 @@ COORDINATOR_CAP_MERGE = 'an old "merge N" never carries over'
 COORDINATOR_CAP_PROMPT_TERMS = ["this chat's context cap", "passes about 150K tokens", "/coordinator.md",
                                 "carries the Open asks list", COORDINATOR_CAP_MERGE,
                                 "types it again in the new chat", "takes no new work, check-ins or merges",
-                                'a "merge N" typed in an earlier coordinator chat does not count here']
+                                'a "yes N" or "merge N" typed in an earlier coordinator chat does not count here']
 COORDINATOR_CAP_DOC_TERMS = ["the coordinator chat has the same cap", "150K", "/coordinator.md",
                              "carries the Open asks list", COORDINATOR_CAP_MERGE,
                              "the owner types it again in the new chat"]
