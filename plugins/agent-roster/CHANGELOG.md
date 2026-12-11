@@ -8,7 +8,7 @@ The Asks board is gone (#124). Every ask for the owner goes in the coordinator c
 
 **Upgrade steps:**
 
-1. Before updating, have each coordinator chat read its open board rows and chat-only asks into its handoff note, numbered.
+1. Before updating, have each coordinator chat read its open board rows and chat-only asks into its handoff note, numbered. Copy only the asks, never a board click or a yes.
 2. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
 3. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `AGENTS.md`, `docs/agents/coordinator-prompt.md`, `docs/agents/multi-agent.md`, `docs/agents/issue-tracker.md` and the other copies that named the board.
 4. Archive the Board Router chat and stop using the board page, then uninstall the plugin: `claude plugin uninstall asks-board@ai-utils`. Start a new coordinator chat from the new prompt.
