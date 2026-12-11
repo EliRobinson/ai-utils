@@ -6,7 +6,7 @@ A plan is a record, not an instruction or approval: the brief, the merge policy 
 
 ## Open questions
 
-Each open ask, unnumbered, with what the owner types (`yes`, `merge` or `done`). The coordinator numbers asks when it asks the owner. `none` when there are none. A builder does not start while one is open.
+Each open ask, unnumbered, with what the owner types (`yes`, `merge <PR>` or `done`). The coordinator numbers asks when it asks the owner. `none` when there are none. A builder does not start while one is open.
 
 ## Files to change
 

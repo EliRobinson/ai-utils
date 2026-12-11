@@ -1052,8 +1052,10 @@ def check_board_gone(paths: list[Path] | None = None) -> None:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue  # a binary file
-        for match in BOARD_GONE.finditer(text):  # on the whole text, so a split phrase is found
-            fail(f"{rel(path)}:{text.count(chr(10), 0, match.start()) + 1}: {BOARD_GONE_MESSAGE}")
+        # On the whole text, so a split phrase is found; each line is reported once.
+        lines = sorted({text.count(chr(10), 0, m.start()) + 1 for m in BOARD_GONE.finditer(text)})
+        for line in lines:
+            fail(f"{rel(path)}:{line}: {BOARD_GONE_MESSAGE}")
 
 
 # Review levels (#71): review-level.mjs picks each PR's level from its diff, and

@@ -922,6 +922,10 @@ class BoardGone(unittest.TestCase):
         self.assertEqual(self.board_gone_problems("doc.md", "ok\nthe Asks\nboard"),
                          [f"doc.md:2: {vp.BOARD_GONE_MESSAGE}"])
 
+    def test_a_line_with_two_matches_is_reported_once(self):
+        self.assertEqual(self.board_gone_problems("doc.md", "the Asks board and the asks-board skill"),
+                         [f"doc.md:1: {vp.BOARD_GONE_MESSAGE}"])
+
     # (case, path, whether it is exempt)
     EXEMPT = [
         ("the validator", vp.ROOT / "scripts" / "validate-plugins.py", True),
