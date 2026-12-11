@@ -1,6 +1,6 @@
 # ai-utils
 
-Claude Code plugins by Eli Robinson: `agent-roster`, `asks-board`, `clean-up`, and the opt-in proof of concept `mutation-guided-testing`.
+Claude Code plugins by Eli Robinson: `agent-roster`, `clean-up`, and the opt-in proof of concept `mutation-guided-testing`.
 
 ## Layout
 
@@ -12,8 +12,6 @@ plugins/
     skills/                        route-work (routing table + coordinator rules),
                                    setup-agentic-workflow (installs the workflow into a repo),
                                    thermo-nuclear-code-quality-review (Cursor's, vendored)
-  asks-board/                    Asks board: one artifact for the asks chats need you to click
-    skills/                        asks-board (daily rules), ask-me (manual /ask-me), asks-board-setup (+ board page template)
   clean-up/                      manual-only /clean-up: removes merged branches and worktrees, after your yes
     skills/                        clean-up (+ tests)
   mutation-guided-testing/       opt-in proof of concept: tests that catch bugs, not coverage
@@ -41,10 +39,6 @@ Outside contributors: fork the repo, use any branch name, run `python3 scripts/v
 
 ```
 /plugin marketplace add EliRobinson/ai-utils
-```
-
-```
-/plugin install asks-board@ai-utils
 ```
 
 `clean-up` adds a `/clean-up` command that only runs when you type it (see `plugins/clean-up/README.md`):

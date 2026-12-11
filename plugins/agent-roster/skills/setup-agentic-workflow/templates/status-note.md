@@ -20,7 +20,7 @@ Each choice and why, in one line each.
 
 ## Open questions for the owner
 
-Each question, and where it was asked (chat or the Asks board). `none` if there are none.
+Each open ask, numbered, with what the owner types (`yes N`, `merge N` or `done N`). Keep the numbers of asks that carry over, and never reuse one. `none` if there are none.
 
 ## Next step
 

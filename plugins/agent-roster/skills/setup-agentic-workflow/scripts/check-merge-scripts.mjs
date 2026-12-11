@@ -442,7 +442,7 @@ const CASES = [
     detach(fx);
     return dLabels(runCleanup(fx, { resume: "D4" }).out);
   }, "D4,D5"],
-  ["a failed cleanup check says add the row to the Asks board",
+  ["a failed cleanup check says add a do ask to the Open asks list",
     cleanupSays(() => ({ branch: "sam/2/other" }), CLEANUP_STOP), true],
   ["a failed cleanup check prints no D command",
     () => /^D\d/m.test(runCleanup(merged(), { branch: "sam/2/other" }).out), false],

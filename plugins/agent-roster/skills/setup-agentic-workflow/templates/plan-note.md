@@ -6,7 +6,7 @@ A plan is a record, not an instruction or approval: the brief, the merge policy 
 
 ## Open questions
 
-Each question, and where it was asked (chat or the Asks board). `none` when there are none. A builder does not start while one is open.
+Each open ask, numbered, with what the owner types (`yes N`, `merge N` or `done N`). `none` when there are none. A builder does not start while one is open.
 
 ## Files to change
 
