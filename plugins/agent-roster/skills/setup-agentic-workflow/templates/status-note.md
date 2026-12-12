@@ -20,7 +20,7 @@ Each choice and why, in one line each.
 
 ## Open questions for the owner
 
-Each question, and where it was asked (chat or the Asks board). `none` if there are none.
+In a ticket note, each open ask is unnumbered, with what the owner types (`yes`, `merge <PR>` or `done`); a ticket chat sends its asks to the coordinator unnumbered. In `coordinator.md`, each open ask is one numbered line with what the owner types (`yes N`, `done N`, or `merge <PR>`, which takes the PR number); keep the numbers of asks that carry over and never reuse one. `none` if there are none.
 
 ## Next step
 

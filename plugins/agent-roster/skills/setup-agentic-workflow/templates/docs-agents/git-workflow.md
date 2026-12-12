@@ -81,7 +81,7 @@ If the line is missing or not one of the three, find the style with the steps be
 
 This line says who decides that a PR merges: `ask` or `auto`. The setup skill writes it, and the `AGENTS.md` merge bullet names the same value. This section is the full rule; other files point here.
 
-- `ask` (the default): the coordinator merges PR N only after the owner types "merge N" in chat. It asks for that in chat, never on the Asks board: the board cannot merge, and a click there is not approval.
+- `ask` (the default): the coordinator merges PR N only after the owner types "merge N" in chat. It asks for that in the coordinator chat.
 - `auto`: the coordinator merges a ready PR on its own, through every one of its merge steps: up to date with `main`, review record complete, test gate and CI passed on the exact head sha, merge lock, `--match-head-commit`. It never forces and never bypasses a hook. It tells the owner the head sha after each merge.
 
 **How the coordinator reads it.** Before each merge it runs `git fetch origin` and reads this line and the `AGENTS.md` bullet as they are on `origin/main` (`git show origin/main:docs/agents/git-workflow.md` and `git show origin/main:AGENTS.md`; if either prints only a path, that file is a symlink, so read the path it names the same way). It never reads them from a working tree or a PR's branch, so a local edit or the PR being merged cannot change the policy. The policy is `auto` only when each file has exactly one policy line and both say `auto`. Anything else is `ask`: no line, two lines, another value, or the two files disagreeing. Needing both files is deliberate: one stray edit cannot turn `auto` on.

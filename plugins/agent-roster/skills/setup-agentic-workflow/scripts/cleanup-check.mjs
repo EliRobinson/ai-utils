@@ -189,7 +189,7 @@ export function usageProblem({ pr, branch, worktree, repo, resume }) {
 }
 
 // Prints the result and returns the exit code.
-export const CLEANUP_STOP = "Delete nothing. Stop and add the failing check's row to the Asks board.";
+export const CLEANUP_STOP = "Delete nothing. Stop and add the failing check as a `do` ask to the Open asks list in the coordinator chat.";
 
 export function printCleanupCheck({ checks, steps, resume }, print = console.log) {
   for (const check of checks) print(formatCheck(check));

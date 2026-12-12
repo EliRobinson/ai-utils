@@ -12,10 +12,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_validate_plugins import BOARD_ROUTER_RULE, rule_home, vp
+from test_validate_plugins import rule_home, vp
 
 HAND_OFF_RULE = rule_home("## Hand off every task")
-CHAT_ASK_RULE = rule_home("2. **Asks a board click cannot resolve go in chat, not on the Asks board.**")
+CHAT_ASK_RULE = rule_home("2. **Ask the owner in the coordinator chat.**")
 REVIEW_GATE_RULE = rule_home("## One round, then a fix check")
 TICKET_CHAT_RULE = rule_home("## Ticket chats")
 TICKET_CHAT_YES_RULE = next(rule for rule in vp.RULE_HOMES if rule.heading == "## Ticket chats" and rule is not
@@ -182,10 +182,6 @@ class HandOffPointers(PointerChecks, unittest.TestCase):
     RULE = HAND_OFF_RULE
 
 
-class BoardRouterPointers(PointerChecks, unittest.TestCase):
-    RULE = BOARD_ROUTER_RULE
-
-
 class ChatAskPointers(PointerChecks, unittest.TestCase):
     RULE = CHAT_ASK_RULE
 
@@ -193,12 +189,11 @@ class ChatAskPointers(PointerChecks, unittest.TestCase):
         # Pinned on purpose: a pointer dropped by mistake would otherwise go unchecked.
         self.assertEqual(set(self.RULE.pointers), {
             vp.GUARDRAILS, vp.REPO_AGENTS_MD, vp.COORDINATOR_PROMPT, vp.REPO_COORDINATOR_PROMPT, vp.MULTI_AGENT,
-            vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README, vp.ASKS_BOARD_SKILL,
-            vp.ASKS_BOARD_README})
+            vp.REPO_MULTI_AGENT, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README})
 
-    def test_each_pointer_keeps_not_approval_and_own_words(self):
-        self.assertEqual({pointer.terms for pointer in self.RULE.pointers.values()},
-                         {(vp.NOT_APPROVAL, 'own words (such as "merge n"')})
+    def test_the_pointers_that_state_approval_keep_own_words(self):
+        self.assertEqual({path for path, pointer in self.RULE.pointers.items() if pointer.terms == ("own words",)},
+                         {vp.GUARDRAILS, vp.REPO_AGENTS_MD, vp.SETUP_SKILL_MD, vp.AGENT_ROSTER_README})
 
 
 class ReviewGatePointers(PointerChecks, unittest.TestCase):
@@ -253,7 +248,6 @@ class LeanStartPointers(PointerChecks, unittest.TestCase):
 
 # (rule, a rule doc that is not its home: a full copy there must fail, pointer or not)
 FULL_COPY_CASES = [
-    (BOARD_ROUTER_RULE, vp.REPO_CI_DOC),
     (CHAT_ASK_RULE, vp.REPO_ISSUE_TRACKER),
     (REVIEW_GATE_RULE, vp.TICKET_WRITER),
     (TICKET_CHAT_RULE, vp.REVIEW_GATE),
@@ -314,8 +308,8 @@ class ExpectedLinks(unittest.TestCase):
 CI_HEADING = next(line for line in vp.REPO_CI_DOC.read_text(encoding="utf-8").splitlines() if line.startswith("#"))
 # (case, a rule with one thing wrong, the problem)
 BAD_HOME_CASES = [
-    ("a skill that is not the home", HAND_OFF_RULE._replace(skill="asks-board"),
-     f"validate-plugins.py: the skill 'asks-board' is not the home {vp.rel(vp.ROUTE_WORK)}"),
+    ("a skill that is not the home", HAND_OFF_RULE._replace(skill="agent-roster:setup-agentic-workflow"),
+     f"validate-plugins.py: the skill 'agent-roster:setup-agentic-workflow' is not the home {vp.rel(vp.ROUTE_WORK)}"),
     ("a skill no plugin ships", HAND_OFF_RULE._replace(skill="agent-roster:no-such-skill"),
      f"validate-plugins.py: the skill 'agent-roster:no-such-skill' is not the home {vp.rel(vp.ROUTE_WORK)}"),
     ("a file home the setup does not write", vp.RuleHome(vp.REPO_CI_DOC, CI_HEADING, {}),

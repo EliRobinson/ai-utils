@@ -20,7 +20,7 @@ skills/thermo-nuclear-code-quality-review/
 
 | Agent | Job | Model | Tools |
 | --- | --- | --- | --- |
-| `ticket-writer` | turns asks into tickets in the repo's ticketing tool, or board items | sonnet | Read, Grep, Glob, Bash, Skill |
+| `ticket-writer` | turns asks into tickets in the repo's ticketing tool | sonnet | Read, Grep, Glob, Bash, Skill |
 | `researcher` | web and docs research, report only | sonnet | Read, Grep, Glob, WebSearch, WebFetch |
 | `lookup` | single-fact repo or doc lookups, report only | haiku | Read, Grep, Glob, Bash |
 | `implementer-engine` | engine, logic, store, API, DB schema | opus | Read, Edit, Write, Grep, Glob, Bash, Skill |
@@ -115,7 +115,7 @@ To check a machine, compare two values with the commit above: `source.ref` for `
 4. Redo "Page scans", because the reinstall makes a new install folder.
 5. `/reload-plugins` (or restart Claude Code).
 
-**To move the pin**, review the new upstream commit first: its hooks, its `mcp-server/` tools and `mcp-server/package-lock.json`. Then change the commit, and the version if upstream changed it, in every place that names them: the root `README.md`, this README, the setup skill (steps 1.12 and 2), `plugin.json` and the constants in `scripts/validate-plugins.py`. Add a CHANGELOG entry. The validator fails if an install command or `plugin.json` disagrees with its constants; it does not check the version written in prose.
+**To move the pin**, review the new upstream commit first: its hooks, its `mcp-server/` tools and `mcp-server/package-lock.json`. Then change the commit, and the version if upstream changed it, in every place that names them: the root `README.md`, this README, the setup skill (steps 1.11 and 2), `plugin.json` and the constants in `scripts/validate-plugins.py`. Add a CHANGELOG entry. The validator fails if an install command or `plugin.json` disagrees with its constants; it does not check the version written in prose.
 
 ### What the plugin adds to every session
 
@@ -151,7 +151,6 @@ A ticket chat starts at about 135K tokens. The figure comes from the session log
 - `accessibility-agents@community-access`: `accessibility-critic` and `implementer-ui` use its MCP tools.
 - `marketing-skills@marketingskills`: `copy-critic` and `copy-writer`.
 - `impeccable`: `design-critic`.
-- `asks-board`: keep it for now. The trial will show whether ticket chats need it.
 
 Always loaded, and not in the lean file: `gh` in Bash, for GitHub Issues, and the built-in tools.
 
@@ -262,20 +261,18 @@ From a coordinator or ticket chat, use the Agent tool with `subagent_type: "agen
 - One item has one editing agent at a time: one worktree, one branch, one PR.
 - Name each branch `<username>/<ticket>/<short-description>`, with the ticket ID from the repo's ticketing tool, and give the name in the brief.
 - A script picks each PR's review level (Small, Normal or Risky) from its diff, and the level sets which reviewers run. A PR gets one round of review, then a fix check by a different agent ("One round, then a fix check" in the [review-gate.md template](skills/setup-agentic-workflow/templates/docs-agents/review-gate.md#one-round-then-a-fix-check)).
-- Asks a board click cannot resolve go in chat, not on the Asks board: an ask for the owner goes on the Asks board (use the `asks-board` skill) only when a click alone unblocks the work, anything that needs the owner's own words (such as "merge N", a ticket or a PR) is asked in the coordinator chat, and a click there is not approval. The full rule, its chat-only list and its test are `agent-roster:route-work` rule 2.
-- Only the Board Router watches the board for live pings; a coordinator never does (it reads the board at every check-in), and never messages the router back. Handle a ping as the `asks-board` skill's "If you are a project coordinator" section says.
+- Ask the owner in the coordinator chat: every ask is a direct question there, with a numbered Open asks list, and only the owner's own words in that chat answer it. The full rule is `agent-roster:route-work` rule 2.
 - Never use Fable.
 
 The `route-work` skill holds the full routing table and these rules for the coordinator to load.
 
 ## Set up a repo
 
-Run the `setup-agentic-workflow` skill in a repo or a new coordinator chat ("set up agent workflow in this repo"). It looks first, and never overwrites a file without showing the diff. It asks for the owner's name, the branch username, the ticketing tool, the merge style and the merge policy, and where to work, then one question for all missing installs, then about GitHub settings and git hooks. Setting up a new Asks board adds a few more questions.
+Run the `setup-agentic-workflow` skill in a repo or a new coordinator chat ("set up agent workflow in this repo"). It looks first, and never overwrites a file without showing the diff. It asks for the owner's name, the branch username, the ticketing tool, the merge style and the merge policy, and where to work, then one question for all missing installs, then about GitHub settings and git hooks.
 
 First it gets the companions ready:
 
-- the `agent-roster` and `asks-board` plugins;
-- the Asks board (through the `asks-board-setup` skill if there is none) and a route for this repo's coordinator;
+- the `agent-roster` plugin;
 - the reviewer skills and the `accessibility-agents` plugin from "Skills the agents need".
 
 If it installs anything, it asks you to run `/reload-plugins` and then run it again, since new plugins load only after a reload.
@@ -316,7 +313,7 @@ The file has a `## Setting` list (tool, access, MCP prefix, ticket ID, its form 
 
 A CLI needs nothing more: the agents with `Bash` run its commands (`researcher` has no `Bash`, so it reads tickets only through MCP). An MCP tracker needs tracker copies: an agent holds only the tools its `tools:` list names, and these lists name no tracker. For **Access** `mcp`, the setup's `tracker-copies.mjs` writes a tracker copy of each agent with only the tracker's Search and View tools added, and every tracker tool for `ticket-writer` and `pr-finisher`. Tracker copies for your default go in `~/.claude/agents/agent-roster/`; tracker copies for a repo's own setting go in its `.claude/agents/`. The script shows you the list first, and checks each tracker copy after writing it. "The ticketing tool setting" in the setup skill has the steps. A coordinator calls a tracker copy by its plain name, such as `implementer-engine`.
 
-After each agent-roster update, refresh the tracker copies: rerun the setup and say "change ticketing tool" for yours, and rerun the full setup in a repo for its own. A coordinator checks them at each check-in and asks you on the Asks board, as a `do` row, when one is stale. Until you fix it, it calls the plugin's own agent for read-only work, and asks you before it uses a stale copy of an agent that edits files or writes tickets.
+After each agent-roster update, refresh the tracker copies: rerun the setup and say "change ticketing tool" for yours, and rerun the full setup in a repo for its own. A coordinator checks them at each check-in and adds a `do` ask to the Open asks list when one is stale. Until you fix it, it calls the plugin's own agent for read-only work, and asks you before it uses a stale copy of an agent that edits files or writes tickets.
 
 Your own tracker copies load in every repo that has no copy of its own, including a repo whose setting names another tool or a CLI. There they hold your tracker's tools, but their rules let them use those tools only when the setting that applies has **Access** `mcp`. They gain nothing beyond your tracker's tools. If a tracker tool is prompted or denied, allow it in your own permission settings; the setup never edits them.
 
@@ -358,7 +355,7 @@ Each repo picks who decides that a PR merges. The setting is this line in `docs/
 - **Merge policy:** `ask`
 ```
 
-- `ask` (the default): the coordinator merges PR N only after the owner types "merge N" in chat. It asks for that in chat, never on the Asks board: the board cannot merge, and a click there is not approval.
+- `ask` (the default): the coordinator merges PR N only after the owner types "merge N" in chat. It asks for that in the coordinator chat.
 - `auto`: the coordinator merges a ready PR on its own, through every merge step (review record, test gate and CI on the exact head sha, merge lock, `--match-head-commit`). PRs that change the workflow files, PRs its agents did not open, drafts and PRs on hold still wait for "merge N".
 
 The full rule is the **Merge policy** section of [`git-workflow.md`](skills/setup-agentic-workflow/templates/docs-agents/git-workflow.md#merge-policy): how the coordinator reads the policy (from `origin/main` only; anything unclear is `ask`), what `auto` never covers, and the permission rule the owner adds for Claude Code's auto mode, which otherwise blocks a merge no human has approved. The setup never edits settings. To change the policy later, ask a coordinator; the `setup-agentic-workflow` skill's "Change the merge policy" section does it.
@@ -375,7 +372,7 @@ The coordinator prompt's "Handoff notes", "Merging" (step 7) and "Quality counts
 
 ## Start a coordinator chat
 
-A coordinator is the main chat the owner talks to, not a subagent, so it starts from a prompt rather than an agent file. It starts one Opus chat per ticket, in its own worktree, as a new top-level chat and never a subagent, and does not build; a builder does one round and is never resumed, and a security risk, creating or editing a ticket, a delete and "merge N" each still need their own yes in the owner's own words. `agent-roster:route-work`, "Ticket chats", holds the full rule. Paste `coordinator/coordinator-prompt.md` as the first message of a new chat, with its placeholders filled (`setup-agentic-workflow` fills them for a repo). The prompt holds the start-up steps, the working rule (hand off every task, one chat per ticket, tickets in the configured tool), asking the owner (on the Asks board only when a board click can resolve the ask, in chat otherwise, "merge N" included, and a pointer to the `asks-board` skill for Board Router pings), the ownership registry, the handoff notes, and the merge steps, which read the merge policy before each merge, record the token and quality counts, and include "Cleanup after a merge", where the coordinator itself deletes the merged branch and removes its worktree. The routing table stays in `route-work`, which the prompt links to.
+A coordinator is the main chat the owner talks to, not a subagent, so it starts from a prompt rather than an agent file. It starts one Opus chat per ticket, in its own worktree, as a new top-level chat and never a subagent, and does not build; a builder does one round and is never resumed, and a security risk, creating or editing a ticket, a delete and "merge N" each still need their own yes in the owner's own words. `agent-roster:route-work`, "Ticket chats", holds the full rule. Paste `coordinator/coordinator-prompt.md` as the first message of a new chat, with its placeholders filled (`setup-agentic-workflow` fills them for a repo). The prompt holds the start-up steps, the working rule (hand off every task, one chat per ticket, tickets in the configured tool), asking the owner (every ask in the coordinator chat with a numbered Open asks list, "merge N" included), the ownership registry, the handoff notes, and the merge steps, which read the merge policy before each merge, record the token and quality counts, and include "Cleanup after a merge", where the coordinator itself deletes the merged branch and removes its worktree. The routing table stays in `route-work`, which the prompt links to.
 
 ## Override per repo
 

@@ -2,6 +2,25 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.36.0
+
+The Asks board is gone (#124). Every ask for the owner goes in the coordinator chat, with a numbered Open asks list.
+
+**Upgrade steps:**
+
+1. Before updating, have each coordinator chat read its open board rows and chat-only asks into its handoff note, numbered. Copy only the asks, never a board click or a yes.
+2. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+3. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `AGENTS.md`, `docs/agents/coordinator-prompt.md`, `docs/agents/multi-agent.md`, `docs/agents/issue-tracker.md` and the other copies that named the board.
+4. Archive the Board Router chat and stop using the board page, then uninstall the plugin: `claude plugin uninstall asks-board@ai-utils`. Start a new coordinator chat from the new prompt.
+
+**Changes:**
+
+- **Rule 2.** `route-work` rule 2 is now "Ask the owner in the coordinator chat". Only the owner's own words in that chat answer an ask. While any ask is open, each message to the owner ends with an Open asks list: one numbered line per ask, with what to type (`yes N`, `merge N` or `done N`). A number is never reused in one chat.
+- **`do` asks.** A task for the owner (a cleanup that stopped, a missing plugin, a stale tracker copy) is a `do` ask. It closes when the owner types `done N` and the coordinator's check passes.
+- **Handoff note.** The coordinator's note carries the Open asks list to the next coordinator chat, but never an old `merge N`.
+- **Removed.** The `asks-board` plugin, the board start steps and checks in the coordinator prompt and `setup-agentic-workflow`, and every board mention in the templates, agents and README.
+- **`cleanup-check.mjs`.** A failed check now says to add the failing check as a `do` ask to the Open asks list.
+
 ## 1.35.0
 
 The coordinator chat has a context cap, like a ticket chat (#110). It ends at about 150K tokens of context and writes a handoff note first.
