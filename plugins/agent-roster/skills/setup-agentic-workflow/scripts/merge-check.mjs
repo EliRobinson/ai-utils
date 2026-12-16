@@ -14,14 +14,14 @@
 // the "What `auto` never covers" checks. The coordinator does those, then runs
 // the printed `gh pr merge` command itself, so every permission rule and hook
 // still sees it. cleanup-check.mjs imports its helpers. It reads the
-// record's `Merges reviewed:` line with review-gate-hook.mjs's reviewedMerges,
+// record's `Merges reviewed:` line with review-record.mjs's reviewedMerges,
 // so it needs that file in the same folder. No dependencies. Installed by setup-agentic-workflow.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { reviewedMerges } from "./review-gate-hook.mjs";
+import { reviewedMerges } from "./review-record.mjs";
 
 export const MERGE_STYLES = ["merge", "squash", "rebase"];
 const HEX40 = /^[0-9a-f]{40}$/;

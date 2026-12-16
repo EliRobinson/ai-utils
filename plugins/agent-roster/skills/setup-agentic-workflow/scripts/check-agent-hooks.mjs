@@ -14,11 +14,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AGENTS, recordProblems } from "./review-gate-hook.mjs";
+import { AGENTS, recordProblems } from "./review-record.mjs";
 import { defaultBase, levelOf } from "./review-level.mjs";
 
 const FILES = { guard: "guard-main-checkout-hook.mjs", review: "review-gate-hook.mjs", shell: "agent-hook-shell.mjs",
-  level: "review-level.mjs" };
+  level: "review-level.mjs", record: "review-record.mjs" };
 const source = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
 
 // Strip GIT_* so a run from inside a git hook cannot touch the real repo.

@@ -105,6 +105,17 @@ Fix check: correctness-critic, Sonnet, 1 finding
 - A reviewer may be named by its record name or its agent name.
 - A record inside a code block or an HTML comment does not count.
 
+### Write the record with the script, and lint it before you open the PR
+
+Finding lines are the part people get wrong: each must END with exactly one tag, and any explanation goes before it, never inside or after the tag (`[fixed: wording corrected]` and `[fixed] see the fix` are both refused). Do not write the record by hand. Write the findings as JSON, let `scripts/review-record.mjs` print the block, and lint the whole body before the PR exists:
+
+```bash
+node scripts/review-record.mjs build findings.json    # prints the `## Review` block, counts computed
+node scripts/review-record.mjs lint pr-body.md        # exit 0 only when the hook would pass it
+```
+
+`findings.json` has `level` (leave it out to read it from git), `fixChecks` (`[{ "agent", "model" }]`, or `[{ "notNeeded": "<why>" }]`), `reviewers` (the model each ran on; one left out is `not needed`), and `findings` (`reviewer`, `text`, optional `detail`, `disposition` of `fixed`, `declined` or `filed`, with a `reason` or a `ticket`). `build` refuses a reason with a closing bracket or a line break, and puts `detail` before the tag. `lint` checks the body by the hook's own rules (the hook imports them from the same file) and prints each problem with its line; it reads the level from git as the hook does, so run it in the branch's worktree after `git fetch origin` (or add `--structure-only` to check only the record's shape). A repo that writes tickets as `<tool>:<id>` adds `--ticket-tool <tool>` to both. Any brief that hands PR writing to an agent says to do this.
+
 ## The hook
 
 `scripts/review-gate-hook.mjs` runs before every Bash call and before PR tools of MCP servers. It refuses, unless the PR body has a valid record:
