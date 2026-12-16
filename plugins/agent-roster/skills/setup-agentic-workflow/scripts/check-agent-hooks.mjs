@@ -36,6 +36,7 @@ const tree = path.join(tmp, "repo-task");
 const bin = path.join(tmp, "bin");
 const lone = path.join(tmp, "lone");
 const noLevel = path.join(tmp, "nolevel");
+const noRecord = path.join(tmp, "norecord");
 // The worktree's branch, and a PR head sha, for the cleanup cases.
 const BRANCH = "task";
 const MANIFEST = ".claude-plugin/plugin.json";
@@ -83,6 +84,9 @@ try {
   // A review gate with its shell module but not its level script.
   fs.mkdirSync(noLevel);
   for (const file of [FILES.review, FILES.shell]) fs.copyFileSync(path.join(source, file), path.join(noLevel, file));
+  // A review gate with its shell and level modules but not its record rules.
+  fs.mkdirSync(noRecord);
+  for (const file of [FILES.review, FILES.shell, FILES.level]) fs.copyFileSync(path.join(source, file), path.join(noRecord, file));
   fs.mkdirSync(path.join(tmp, "nogit"));
   fs.copyFileSync(path.join(source, FILES.guard), path.join(tmp, "nogit", FILES.guard));
   fs.copyFileSync(path.join(source, FILES.shell), path.join(tmp, "nogit", FILES.shell));
@@ -840,6 +844,7 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
     inNamed("gh pr merge 5 -R other-owner/other-repo --squash", "allow"),
     { ...review("gh pr merge 5", "refuse"), hookDir: lone },
     { ...says(review("gh pr merge 5", "refuse", { FAKE_PR_BODY: good }), "review-level.mjs"), hookDir: noLevel },
+    { ...says(review("gh pr merge 5", "refuse", { FAKE_PR_BODY: good }), "review-record.mjs"), hookDir: noRecord },
     mcp("mcp__github__merge_pull_request", { pullNumber: 5 }, "refuse"),
     mcp("mcp__github__create_pull_request", { body: "hi" }, "refuse"),
     mcp("mcp__github__create_pull_request", { body: "hi", draft: true }, "refuse"),

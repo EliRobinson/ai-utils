@@ -37,7 +37,6 @@ import { fileURLToPath } from "node:url";
 
 // The record rules (what a complete `## Review` record is) live in review-record.mjs,
 // next to this file, so `review-record.mjs lint` checks a body by the same rules.
-const MODEL_LIST = "Opus, Sonnet or Haiku";
 
 
 const OPENING_PR = "Opening a PR (drafts included)";
@@ -51,7 +50,7 @@ function refusal(what, problems, next = "Run them on the branch before you open 
     ...problems.map((p) => `- ${p}`),
     "",
     "Run `node scripts/review-level.mjs --explain`, and run the reviewers it needs from",
-    `.claude/agents/ on ${MODEL_LIST}, never Fable. Fix, decline or file every finding, have`,
+    ".claude/agents/ on at least the model each needs, never Fable. Fix, decline or file every finding, have",
     "the agent it names run the fix check, and write the record.",
     `${next} Format: docs/agents/review-gate.md.`,
   ].join("\n");

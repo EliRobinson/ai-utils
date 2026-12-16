@@ -15,7 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildRecord, detectFormat, lintBody } from "./review-record.mjs";
+import { buildRecord, detectFormat, lintBody, REVIEWERS } from "./review-record.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "review-record-")));
@@ -27,14 +27,20 @@ git("commit", "-q", "--allow-empty", "-m", "init");
 git("update-ref", "refs/remotes/origin/main", "HEAD");
 
 const runNode = (script, args, input) => spawnSync("node", [path.join(here, script), ...args], { cwd: tmp, env, input, encoding: "utf8" });
+// 0 is allowed; the refusing code is 2 for the hook and 1 for lint. Any other exit is a crash and fails the run.
+const refused = (what, { status, stderr }, refusing) => {
+  if (status === 0) return false;
+  if (status === refusing) return true;
+  throw new Error(`${what} crashed with exit ${status}: ${stderr}`);
+};
 const hookRefuses = (body) => {
   fs.writeFileSync(path.join(tmp, "body.md"), body);
   const call = { tool_name: "Bash", tool_input: { command: "gh pr create --title t --body-file body.md" }, cwd: tmp };
-  return runNode("review-gate-hook.mjs", [], JSON.stringify(call)).status === 2;
+  return refused("the hook", runNode("review-gate-hook.mjs", [], JSON.stringify(call)), 2);
 };
 const lintRefuses = (body, ...flags) => {
   fs.writeFileSync(path.join(tmp, "body.md"), body);
-  return runNode("review-record.mjs", ["lint", "body.md", ...flags]).status === 1;
+  return refused("lint", runNode("review-record.mjs", ["lint", "body.md", ...flags]), 1);
 };
 
 // A valid level record, from the writer; each case changes one thing in it.
@@ -45,12 +51,12 @@ const LEVEL = {
   findings: [{ reviewer: "Spec critic", text: "the empty diff reads as Small", disposition: "fixed" }],
 };
 const level = (change = {}) => buildRecord({ ...LEVEL, ...change });
-const FINDING = "- Spec critic: the empty diff reads as Small [fixed]";
 const swap = (body, from, to) => {
   if (!body.includes(from)) throw new Error(`the sample has no ${JSON.stringify(from)}`);
   return body.replace(from, to);
 };
-const filed = (id) => swap(level(), "[fixed]", `[filed ${id}]`).replace("1 fixed", "1 filed");
+const filed = (id, body = level()) => swap(body, "[fixed]", `[filed ${id}]`).replace("1 fixed", "1 filed");
+const dropLine = (body, pattern) => swap(body, pattern.exec(body)[0], "");
 
 // [behaviour, body, "ok" | "refuse"]. Level format: lint and the hook must agree.
 const LEVEL_CASES = [
@@ -59,8 +65,8 @@ const LEVEL_CASES = [
   ["a declined finding with a reason passes", level({ findings: [{ ...LEVEL.findings[0], disposition: "declined", reason: "the guard reads no flags" }] , fixChecks: [{ notNeeded: "nothing was fixed" }] }), "ok"],
   ["a #123 ticket passes", filed("#123"), "ok"],
   ["a PROJ-42 ticket passes", filed("PROJ-42"), "ok"],
-  ["an n_m0o8h5c ticket passes", filed("n_m0o8h5c"), "ok"],
-  ["a tool-prefixed ticket is refused by default", filed("spotlight:n_m0o8h5c"), "refuse"],
+  ["an ab_x1y2z3 ticket passes", filed("ab_x1y2z3"), "ok"],
+  ["a tool-prefixed ticket is refused by default", filed("jira:PROJ-42"), "refuse"],
   ["a ticket with no digit is refused", filed("TODO"), "refuse"],
   ["two ticket IDs in one tag are refused", filed("#1 #2"), "refuse"],
   ["explanation after the tag text is refused", swap(level(), "[fixed]", "[fixed: wording corrected]"), "refuse"],
@@ -69,20 +75,21 @@ const LEVEL_CASES = [
   ["a second tag that disagrees with the table is refused", swap(level(), "[fixed]", "[fixed] [filed #9]"), "refuse"],
   ["a table count that is not the finding count is refused", swap(level(), "| 1        | 1 fixed", "| 2        | 1 fixed"), "refuse"],
   ["a disposition that is not the tag is refused", swap(level(), "1 fixed", "1 declined"), "refuse"],
-  ["a missing Fix check line is refused", swap(level(), /Fix check: .*\n/.exec(level())[0], ""), "refuse"],
+  ["a missing Fix check line is refused", dropLine(level(), /Fix check: .*\n/), "refuse"],
   ["a missing Level line is refused", swap(level(), "Level: Normal\n", ""), "refuse"],
   ["a reviewer on Fable is refused", swap(level(), "| Opus ", "| Fable"), "refuse"],
-  ["a missing reviewer row is refused", swap(level(), /\| Copy critic .*\n/.exec(level())[0], ""), "refuse"],
+  ["a missing reviewer row is refused", dropLine(level(), /\| Copy critic .*\n/), "refuse"],
 ];
 // [behaviour, body, format flags, tool flags, "ok" | "refuse"]. Rounds format: lint only.
-const rounds = (change = {}) => buildRecord({ ...LEVEL, format: "rounds", reviewers: Object.fromEntries(Object.keys(LEVEL.reviewers).concat("Thermonuclear", "Correctness critic", "Security critic", "Copy critic", "DRY critic", "Design critic", "Accessibility critic").map((r) => [r, "Sonnet"])), ...change });
+const rounds = (change = {}) => buildRecord({ ...LEVEL, format: "rounds", reviewers: Object.fromEntries(REVIEWERS.map((r) => [r, "Sonnet"])), ...change });
 const ROUNDS_CASES = [
   ["a complete rounds record passes", rounds(), [], "ok"],
   ["Rounds 2 with no owner line is refused", swap(rounds(), "Rounds: 1", "Rounds: 2"), [], "refuse"],
-  ["Rounds 2 with the owner line passes", rounds({ rounds: 2, ownerAllowed: [{ n: 2, note: "Eli, in chat" }] }), [], "ok"],
+  ["Rounds 2 with the owner line passes", rounds({ rounds: 2, ownerAllowed: [{ n: 2, note: "the owner, in chat" }] }), [], "ok"],
   ["a rounds table row saying not needed is refused", swap(rounds(), /\| Copy critic .*\n/.exec(rounds())[0], "| Copy critic | not needed | 0 | none |\n"), [], "refuse"],
-  ["a tool-prefixed ticket passes when the tool is named", swap(rounds(), "[fixed]", "[filed spotlight:n_x1]").replace("1 fixed", "1 filed"), ["--ticket-tool", "spotlight"], "ok"],
-  ["a tool-prefixed ticket is refused when the tool is not named", swap(rounds(), "[fixed]", "[filed spotlight:n_x1]").replace("1 fixed", "1 filed"), [], "refuse"],
+  ["a tool-prefixed ticket passes when the tool is named", filed("jira:PROJ-42", rounds()), ["--ticket-tool", "jira"], "ok"],
+  ["a tool-prefixed ticket is refused when the tool is not named", filed("jira:PROJ-42", rounds()), [], "refuse"],
+  ["a Merges reviewed line with no sha is not read in the rounds format", swap(rounds(), "Rounds: 1", "Rounds: 1\nMerges reviewed: none"), [], "ok"],
 ];
 // [behaviour, body, the error it must give]. Format detection.
 const BOTH = swap(level(), "Level: Normal", "Level: Normal\nRounds: 1");
@@ -123,30 +130,46 @@ try {
   report("lint points at the line of a bad finding", found.some((p) => p.line === line), JSON.stringify(found));
   // build refuses input that would make a bad record, and moves detail before the tag.
   const one = (f) => () => level({ findings: [{ ...LEVEL.findings[0], ...f }] });
+  // [behaviour, how to build, a phrase the error must contain]
   const BUILD_REFUSES = [
-    ["a reason with a closing bracket", one({ disposition: "declined", reason: "see [1] for why" })],
-    ["a reason with a line break", one({ disposition: "declined", reason: "one\ntwo" })],
-    ["a declined finding with no reason", one({ disposition: "declined" })],
-    ["a ticket that is not one ID", one({ disposition: "filed", ticket: "#1 #2" })],
-    ["a fixed finding that carries a reason", one({ reason: "done" })],
-    ["finding text with a line break", one({ text: "a\nb" })],
-    ["a reviewer it does not know", one({ reviewer: "Linter" })],
-    ["a rounds record with a reviewer that has no model", () => buildRecord({ ...LEVEL, format: "rounds" })],
+    ["a reason with a closing bracket", one({ disposition: "declined", reason: "see [1] for why" }), "closing bracket"],
+    ["a reason with a line break", one({ disposition: "declined", reason: "one\ntwo" }), "line break"],
+    ["a declined finding with no reason", one({ disposition: "declined" }), "reason is empty"],
+    ["a ticket that is not one ID", one({ disposition: "filed", ticket: "#1 #2" }), "not one ticket ID"],
+    ["a fixed finding that carries a reason", one({ reason: "done" }), "takes no reason"],
+    ["finding text with a line break", one({ text: "a\nb" }), "line break"],
+    ["a reviewer it does not know", one({ reviewer: "Linter" }), "is not one of"],
+    ["a misspelt key", one({ dispositon: "fixed" }), "unknown key"],
+    ["a reviewer with a finding and no model", () => buildRecord({ ...LEVEL, reviewers: {} }), "has no model"],
+    ["a rounds record with a reviewer that has no model", () => buildRecord({ ...LEVEL, format: "rounds" }), "has no model"],
+    ["a ticket tool name that is a pattern", () => buildRecord(LEVEL, { tools: ["(a+)+$"] }), "letters, digits and -"],
   ];
-  for (const [name, make] of BUILD_REFUSES) {
-    let message = null;
+  for (const [name, make, phrase] of BUILD_REFUSES) {
+    let message = "";
     try {
       make();
     } catch (error) {
       message = error.message;
     }
-    report(`build refuses ${name}`, message !== null, "it built a record");
+    report(`build refuses ${name}`, message.includes(phrase), message || "it built a record");
   }
   const detailed = level({ findings: [{ ...LEVEL.findings[0], detail: "UNVERIFIED until a dry run" }] });
   report("build puts detail before the tag", /UNVERIFIED until a dry run\) \[fixed\]$/m.test(detailed), detailed);
   report("build computes the table counts", /\| Spec critic\s+\| Opus\s+\| 1\s+\| 1 fixed\s+\|/.test(level()), level());
-  const tooled = buildRecord({ ...LEVEL, findings: [{ ...LEVEL.findings[0], disposition: "filed", ticket: "spotlight:n_x1" }] }, { tools: ["spotlight"] });
-  report("build writes a tool-prefixed ticket when the tool is named", tooled.includes("[filed spotlight:n_x1]"), tooled);
+  const tooled = buildRecord({ ...LEVEL, findings: [{ ...LEVEL.findings[0], disposition: "filed", ticket: "jira:PROJ-42" }] }, { tools: ["jira"] });
+  report("build writes a tool-prefixed ticket when the tool is named", tooled.includes("[filed jira:PROJ-42]"), tooled);
+  // The CLI: a data error exits 1 and prints no usage; a bad command line exits 2; with no level in the JSON, build reads git and checks against all of its answer.
+  const cli = (args, input) => runNode("review-record.mjs", args, input);
+  const dataError = cli(["build", "-"], JSON.stringify({ ...LEVEL, findings: [{ ...LEVEL.findings[0], disposition: "declined" }] }));
+  report("build exits 1 with no usage text on a data error", dataError.status === 1 && !dataError.stderr.includes("usage:"), `${dataError.status} ${dataError.stderr}`);
+  report("build exits 2 on an option it does not know", cli(["build", "-", "--nope"], "{}").status === 2);
+  report("build exits 2 on --structure-only", cli(["build", "-", "--structure-only"], "{}").status === 2);
+  const { level: _omitted, ...noLevel } = LEVEL;
+  const fromGit = cli(["build", "-"], JSON.stringify(noLevel));
+  report("build reads the level from git when the JSON has none", fromGit.status === 0 && fromGit.stdout.includes("Level: Normal"), fromGit.stderr);
+  const skipsReviewer = cli(["build", "-"], JSON.stringify({ ...noLevel, findings: [], reviewers: {}, fixChecks: [{ notNeeded: "nothing was fixed" }] }));
+  report("build checks a git-read level against the reviewers it needs", skipsReviewer.status === 1 && skipsReviewer.stderr.includes("needs"), skipsReviewer.stderr);
+  report("--help exits 0 and shows the JSON shape", cli(["--help"]).stdout.includes('"findings"'));
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

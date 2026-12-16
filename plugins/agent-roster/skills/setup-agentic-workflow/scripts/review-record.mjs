@@ -31,8 +31,6 @@ import { fileURLToPath } from "node:url";
 
 // ---------------------------------------------------------- the record
 
-// ---------------------------------------------------------- the record
-
 // The reviewers, as the record names them, and the subagent in
 // .claude/agents/ that runs each one. Either spelling is accepted.
 export const AGENTS = {
@@ -47,8 +45,12 @@ export const AGENTS = {
 };
 export const REVIEWERS = Object.keys(AGENTS);
 export const MODELS = ["Opus", "Sonnet", "Haiku"];
-const MODEL_LIST = `${MODELS.slice(0, -1).join(", ")} or ${MODELS.at(-1)}`;
+export const MODEL_LIST = `${MODELS.slice(0, -1).join(", ")} or ${MODELS.at(-1)}`;
 export const KINDS = ["fixed", "declined", "filed"];
+const FORMATS = ["level", "rounds"];
+// The levels review-level.mjs gives. Copied, not imported: that module loads only when git is read.
+const LEVEL_NAMES = ["Small", "Normal", "Risky"];
+const FIX_CHECK = "Fix check";
 const zeroCounts = () => Object.fromEntries(KINDS.map((k) => [k, 0]));
 
 // Folding spaces around "/" lets the old combined "Spec / security / copy critic"
@@ -76,6 +78,14 @@ function renderedLines(body) {
 // `tools` names the ticketing tools whose `<tool>:<id>` form also counts, such as
 // `[filed jira:PROJ-42]`. Off by default: the hook allows only the bare ID.
 const TOOL_NAME = /^[a-z][a-z0-9-]*$/i;
+// A tool name goes into a RegExp, so every caller's list is checked here.
+function checkTools(tools) {
+  for (const t of tools) if (!TOOL_NAME.test(t)) throw new Error(`ticket tool ${JSON.stringify(t)}: use letters, digits and - only, starting with a letter`);
+}
+// Who a finding line's prefix names: a reviewer, or `Fix check` in the level format. Null when neither.
+const findingAuthor = (name, format) => (format === "level" && key(name) === key(FIX_CHECK) ? FIX_CHECK : reviewerNamed(name));
+const authorList = (format) => [...REVIEWERS, ...(format === "level" ? [FIX_CHECK] : [])].join(", ");
+
 function dispositionOf(tag, tools = []) {
   if (/^fixed$/i.test(tag)) return "fixed";
   if (/^declined:\s*\S/i.test(tag)) return "declined";
@@ -131,18 +141,15 @@ function parseRecord(body, { format = "level", tools = [] } = {}) {
   // The level line, and the fix check lines: one fix check, more only up to
   // the one an `Owner allowed fix check N:` line names.
   const labelled = (label) => labelledIn(section, label);
-  const allowed = section.flatMap((l) => {
-    const m = /^[ \t]*[*_]*owner allowed fix check (\d+)[*_]*[ \t]*:[ \t]*\S/i.exec(l);
+  // The highest N of the section's `Owner allowed <what> N: <when and where>` lines, and at least 1.
+  const allowedUpTo = (what) => Math.max(1, ...section.flatMap((l) => {
+    const m = new RegExp(`^[ \\t]*[*_]*owner allowed ${what} (\\d+)[*_]*[ \\t]*:[ \\t]*\\S`, "i").exec(l);
     return m ? [Number(m[1])] : [];
-  });
+  }));
   const levelLines = labelled("level");
   const roundLines = labelled("rounds");
-  const roundsAllowed = section.flatMap((l) => {
-    const m = /^[ \t]*[*_]*owner allowed round (\d+)[*_]*[ \t]*:[ \t]*\S/i.exec(l);
-    return m ? [Number(m[1])] : [];
-  });
-  const rounds = { lines: roundLines, allowedUpTo: Math.max(1, ...roundsAllowed) };
-  const fixChecks = { lines: labelled("fix check"), allowedUpTo: Math.max(1, ...allowed) };
+  const rounds = { lines: roundLines, allowedUpTo: allowedUpTo("round") };
+  const fixChecks = { lines: labelled("fix check"), allowedUpTo: allowedUpTo("fix check") };
   const mergeLines = labelled("merges reviewed");
   const mergesReviewed = mergeLines.flatMap(shasIn);
   const rows = [];
@@ -152,31 +159,30 @@ function parseRecord(body, { format = "level", tools = [] } = {}) {
   }
   // A merges line with no sha would otherwise drop the Opus rule unseen. One
   // line only, so the record lists every merge in one place.
-  const problems = mergeLines.filter((l) => shasIn(l).length === 0)
+  const problems = mergeLines.filter((l) => format === "level" && shasIn(l).length === 0)
     .map((l) => `The \`Merges reviewed:\` line "${l}" names no commit sha (7 to 40 hex characters)`);
-  if (mergeLines.length > 1) problems.push("the Review section has more than one `Merges reviewed:` line; list every sha on one line");
+  if (format === "level" && mergeLines.length > 1) problems.push("the Review section has more than one `Merges reviewed:` line; list every sha on one line");
   // Findings per reviewer, and the fix check's own findings under FIX_CHECK.
   const findings = new Map([...REVIEWERS, FIX_CHECK].map((r) => [r, zeroCounts()]));
   for (const line of section) {
     const item = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$/.exec(line)?.[1];
     const prefix = item && /^[`*_]*([a-z][a-z /-]*?)[`*_]*[ \t]*:/i.exec(item);
-    const who = prefix && (format === "level" && key(prefix[1]) === key(FIX_CHECK) ? FIX_CHECK : reviewerNamed(prefix[1]));
+    const who = prefix && findingAuthor(prefix[1], format);
     const tag = /\[([^\]]*)\][ \t.]*$/.exec(item)?.[1];
     if (!who) {
       // A finding line whose name is misspelt or retired would otherwise vanish.
       if (prefix && tag !== undefined && dispositionOf(tag.trim(), tools) !== null) {
-        problems.push(`finding "${item}" names no reviewer; use one of: ${REVIEWERS.join(", ")}`);
+        problems.push(`finding "${item}" names no reviewer; use one of: ${authorList(format)}`);
       }
       continue;
     }
     const kind = tag === undefined ? null : dispositionOf(tag.trim(), tools);
-    if (kind === null) problems.push(`finding "${item}" does not end with [fixed], [declined: <why>] or ${filedForm(tools)} (one tag, one ID, nothing after it)`);
+    if (kind === null) problems.push(`finding "${item}" does not end with [fixed], [declined: <why>] or ${filedForm(tools)} (one tag, one ID, nothing after it; put any explanation before the tag)`);
     else findings.get(who)[kind] += 1;
   }
   return { rows, findings, problems, levelLines, fixChecks, mergesReviewed, rounds };
 }
 
-const FIX_CHECK = "Fix check";
 // The commit shas in a line (7 to 40 hex characters each). reviewedMerges,
 // which merge-check.mjs imports, reads them with this too.
 const shasIn = (text) => text.toLowerCase().match(/\b[0-9a-f]{7,40}\b/g) ?? [];
@@ -194,8 +200,10 @@ const strongEnough = (model, least) => MODELS.indexOf(model) <= MODELS.indexOf(l
 
 // The problem with the model `who` ran on, if any: exactly one allowed model,
 // never Fable, and at least `least` when the level names one.
+const fableProblem = (who, cell) => (/fable/i.test(cell) ? `${who} ran on Fable; reviewers run on ${MODEL_LIST}` : null);
 function modelProblem(who, cell, least, level) {
-  if (/fable/i.test(cell)) return `${who} ran on Fable; reviewers run on ${MODEL_LIST}`;
+  const fable = fableProblem(who, cell);
+  if (fable) return fable;
   const named = modelsIn(cell);
   if (named.length === 0) return `${who} names no ${MODEL_LIST} model, and is not "not needed"`;
   if (named.length > 1) return `${who} names more than one model ("${cell}"); name only the one it ran on`;
@@ -238,7 +246,7 @@ function fixCheckProblems(record, expected) {
   const parsed = [];
   for (const line of lines) {
     if (/^not needed:\s*\S/i.test(line)) {
-      if (anyFixed) problems.push("Fix check says not needed, but a finding was fixed; a different agent must check the fixes");
+      if (anyFixed) problems.push("Fix check says not needed, but a finding was fixed; name the agent that checked the fixes");
       if (/,\s*covers\b/i.test(line)) problems.push(`Fix check "${line}" says not needed, so it covers no merge`);
       continue;
     }
@@ -282,8 +290,7 @@ function fixCheckProblems(record, expected) {
 // In the rounds format a reviewer always ran: there is no `not needed`, and the
 // model cell only has to name an allowed model (a second name is not checked).
 function roundsModelProblem(who, cell) {
-  if (/fable/i.test(cell)) return `${who} ran on Fable; reviewers run on ${MODEL_LIST}`;
-  return modelsIn(cell).length === 0 ? `${who} names no ${MODEL_LIST} model` : null;
+  return fableProblem(who, cell) ?? (modelsIn(cell).length === 0 ? `${who} names no ${MODEL_LIST} model` : null);
 }
 
 function rowProblems(who, [model = "", count = "", summary = ""], found, expected, format) {
@@ -318,7 +325,7 @@ function roundsProblem({ lines, allowedUpTo }) {
   if (lines.length === 0) return "the Review section has no `Rounds: 1` line";
   if (lines.length > 1) return "the Review section has more than one `Rounds:` line";
   const n = /^\d+$/.test(lines[0]) ? Number(lines[0]) : 0;
-  if (n < 1) return `Rounds must be 1, not "${lines[0]}"`;
+  if (n < 1) return `Rounds must be a whole number of 1 or more, not "${lines[0]}"`;
   if (n > allowedUpTo) {
     return `Rounds is ${n}; a PR gets one round of review unless the record has an "Owner allowed round ${n}: <when and where>" line`;
   }
@@ -344,6 +351,7 @@ export function detectFormat(body) {
 // expect() gives review-level.mjs's result for the PR head, or throws; the
 // rounds format does not use it.
 export function recordProblems(body, expect, { format = "level", tools = [] } = {}) {
+  checkTools(tools);
   const record = parseRecord(body, { format, tools });
   if (record.error) return [record.error];
   const { rows, findings } = record;
@@ -412,6 +420,7 @@ function lineOf(problem, bodyLines) {
 // { format, problems: [{ line, text }] } for a PR body. expect() is
 // review-level.mjs's result; without it the record's own level is trusted.
 export function lintBody(body, { format, tools = [], expect } = {}) {
+  checkTools(tools);
   const found = format ? { format } : detectFormat(body);
   const lines = body.split(/\r?\n/);
   const at = (text) => ({ line: lineOf(text, lines), text });
@@ -459,23 +468,37 @@ function table(rows) {
   return [row(TABLE_HEAD), `| ${width.map((w) => "-".repeat(w)).join(" | ")} |`, ...rows.map(row)];
 }
 
-// The `## Review` block for a plain object (the JSON the CLI reads):
-//   format          "level" (default) or "rounds"
-//   level           level format: Small, Normal or Risky
-//   fixChecks       level format: [{ agent, model, findings?, covers?: [sha] } | { notNeeded: "<why>" }]
-//   mergesReviewed  level format, optional: [sha]
-//   ownerAllowed    optional: [{ n, note }], the `Owner allowed fix check N:` (level)
-//                   or `Owner allowed round N:` (rounds) lines
-//   rounds          rounds format: N, default 1
-//   reviewers       { "<reviewer>": "<model>" | "not needed" }; a reviewer left out is
-//                   `not needed` in the level format and an error in the rounds format
-//   findings        [{ reviewer, model?, text, detail?, disposition, reason?, ticket? }];
-//                   reviewer "Fix check" is a fix check finding (level format)
-// Throws an Error that says what to change. The block it returns passes
-// recordProblems on its own terms; a level that disagrees with git is `lint`'s job.
-export function buildRecord(input, { tools = [], level: gitLevel } = {}) {
+// The shape of the JSON `build` reads. `--help` prints it.
+const SHAPE = `{
+  "format": "level" | "rounds"          optional, default "level"
+  "level": "Small" | "Normal" | "Risky"   level format; leave it out to read it from git
+  "fixChecks": [{ "agent", "model", "findings"?, "covers"?: [sha] } | { "notNeeded": "<why>" }]   level format
+  "mergesReviewed": [sha]               level format, optional
+  "ownerAllowed": [{ "n", "note" }]     optional: "Owner allowed fix check N" (level) or "round N" (rounds)
+  "rounds": 1                           rounds format, default 1
+  "reviewers": { "<reviewer>": "<model>" | "not needed" }   a reviewer left out is "not needed" (level) or an error (rounds)
+  "findings": [{ "reviewer", "text", "disposition": "fixed"|"declined"|"filed",
+                 "reason"? (declined), "ticket"? (filed), "detail"?, "model"? }]
+                                        reviewer "Fix check" is a fix check finding (level format)
+}`;
+const TOP_KEYS = ["format", "level", "fixChecks", "mergesReviewed", "ownerAllowed", "rounds", "reviewers", "findings"];
+const FINDING_KEYS = ["reviewer", "text", "disposition", "reason", "ticket", "detail", "model"];
+const onlyKeys = (what, object, allowed) => {
+  if (object === null || typeof object !== "object" || Array.isArray(object)) throw new Error(`${what} must be a JSON object`);
+  const stray = Object.keys(object).find((k) => !allowed.includes(k));
+  if (stray !== undefined) throw new Error(`${what} has an unknown key "${stray}"; the keys are: ${allowed.join(", ")}`);
+};
+
+// The `## Review` block for a plain object (the JSON the CLI reads, shaped as SHAPE).
+// Throws an Error that says what to change. `expected` is review-level.mjs's
+// result when git was read, and the block is then checked against it; without
+// it the block is checked against its own level, so a level that disagrees with
+// git is `lint`'s job.
+export function buildRecord(input, { tools = [], expected } = {}) {
+  checkTools(tools);
+  onlyKeys("the input", input, TOP_KEYS);
   const format = input.format ?? "level";
-  if (!["level", "rounds"].includes(format)) throw new Error(`format must be "level" or "rounds", not ${JSON.stringify(input.format)}`);
+  if (!FORMATS.includes(format)) throw new Error(`format must be ${FORMATS.map((f) => `"${f}"`).join(" or ")}, not ${JSON.stringify(input.format)}`);
   const models = new Map(Object.entries(input.reviewers ?? {}).map(([name, model]) => {
     const who = reviewerNamed(name);
     if (!who) throw new Error(`reviewers: "${name}" is not one of: ${REVIEWERS.join(", ")}`);
@@ -484,8 +507,9 @@ export function buildRecord(input, { tools = [], level: gitLevel } = {}) {
   const found = new Map([...REVIEWERS, FIX_CHECK].map((r) => [r, []]));
   (input.findings ?? []).forEach((f, i) => {
     const where = `finding ${i + 1}`;
-    const who = key(f.reviewer ?? "") === key(FIX_CHECK) && format === "level" ? FIX_CHECK : reviewerNamed(f.reviewer ?? "");
-    if (!who) throw new Error(`${where}: reviewer ${JSON.stringify(f.reviewer)} is not one of: ${[...REVIEWERS, ...(format === "level" ? [FIX_CHECK] : [])].join(", ")}`);
+    onlyKeys(where, f, FINDING_KEYS);
+    const who = findingAuthor(f.reviewer ?? "", format);
+    if (!who) throw new Error(`${where}: reviewer ${JSON.stringify(f.reviewer)} is not one of: ${authorList(format)}`);
     if (f.model !== undefined && who !== FIX_CHECK) {
       if (models.has(who) && models.get(who) !== String(f.model)) throw new Error(`${where}: ${who} has two models, ${models.get(who)} and ${f.model}`);
       models.set(who, String(f.model));
@@ -496,16 +520,16 @@ export function buildRecord(input, { tools = [], level: gitLevel } = {}) {
   const out = ["## Review", ""];
   const rows = REVIEWERS.map((who) => {
     const list = found.get(who);
-    const model = models.get(who) ?? (format === "level" ? "not needed" : null);
-    if (model === null) throw new Error(`${who} has no model; the rounds format has no "not needed", so name the model it ran on`);
+    const model = models.get(who) ?? (format === "level" && list.length === 0 ? "not needed" : null);
+    if (model === null) throw new Error(`${who} has no model; add "${who}": "<model>" to reviewers, or a "model" on its findings${format === "rounds" ? " (the rounds format needs the model every reviewer ran on, not \"not needed\")" : ""}`);
     const count = KINDS.map((k) => [list.filter((f) => f.kind === k).length, k]).filter(([n]) => n > 0);
     return [who, model, String(list.length), count.length ? count.map(([n, k]) => `${n} ${k}`).join(", ") : "none"];
   });
-  const allowedLines = (label) => (input.ownerAllowed ?? []).map(({ n, note }) => `Owner allowed ${label} ${n}: ${oneLine(`ownerAllowed ${n} note`, note)}`);
+  const allowedLines = (what) => (input.ownerAllowed ?? []).map(({ n, note }) => `Owner allowed ${what} ${n}: ${oneLine(`ownerAllowed ${n} note`, note)}`);
   if (format === "rounds") {
     out.push(`Rounds: ${input.rounds ?? 1}`, ...allowedLines("round"));
   } else {
-    const level = input.level ?? gitLevel;
+    const level = input.level ?? expected?.level;
     if (!LEVEL_NAMES.includes(level)) throw new Error(`level must be one of ${LEVEL_NAMES.join(", ")}, not ${JSON.stringify(level)}; run review-level.mjs --explain, or leave it out to read it from git`);
     out.push(`Level: ${level}`);
     const checks = input.fixChecks ?? [];
@@ -518,7 +542,7 @@ export function buildRecord(input, { tools = [], level: gitLevel } = {}) {
       }
       const n = check.findings ?? (checks.length === 1 ? own : undefined);
       if (!Number.isInteger(n)) throw new Error("fixChecks: with more than one line, each needs its own integer \"findings\"");
-      const covers = (check.covers ?? []).map((s) => `, covers ${s}`).join("");
+      const covers = (check.covers ?? []).map((sha) => `, covers ${sha}`).join("");
       out.push(`Fix check: ${check.agent}, ${check.model}, ${n} ${n === 1 ? "finding" : "findings"}${covers}`);
     }
     if ((input.mergesReviewed ?? []).length) out.push(`Merges reviewed: ${input.mergesReviewed.join(", ")}`);
@@ -528,36 +552,49 @@ export function buildRecord(input, { tools = [], level: gitLevel } = {}) {
   for (const who of [...REVIEWERS, FIX_CHECK]) out.push(...found.get(who).map((f) => f.line));
   const block = `${out.join("\n").replace(/\n+$/, "")}\n`;
   // The writer checks its own output with the reader's rules.
-  const problems = recordProblems(block, () => selfExpected(block), { format, tools });
+  const problems = recordProblems(block, expected ? () => expected : () => selfExpected(block), { format, tools });
   if (problems.length) throw new Error(`the record would not pass:\n${problems.map((p) => `- ${p}`).join("\n")}`);
   return block;
 }
-const LEVEL_NAMES = ["Small", "Normal", "Risky"];
 
 // -------------------------------------------------------------- the CLI
 
 const USAGE = `usage:
   review-record.mjs build <findings.json | -> [--ticket-tool <name>]... [--head <ref>] [--base <ref>]
-  review-record.mjs lint <body-file | -> [--format level|rounds] [--ticket-tool <name>]... [--head <ref>] [--base <ref>] [--structure-only]`;
+  review-record.mjs lint <body-file | -> [--format level|rounds] [--ticket-tool <name>]... [--head <ref>] [--base <ref>] [--structure-only]
+  review-record.mjs --help
 
-function parseArgs(args) {
+exit codes: 0 ok, 1 the record has problems (or the findings cannot make a record), 2 a usage error
+findings.json is shaped like this:
+${SHAPE}`;
+
+// A bad command line. Anything else that throws is a problem with the data, and exits 1.
+class UsageError extends Error {}
+
+function parseArgs(args, command) {
   const opts = { tools: [], flags: new Set(), values: new Map(), files: [] };
+  const lintOnly = ["--format", "--structure-only"];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    if (command === "build" && lintOnly.includes(a)) throw new UsageError(`${a} is for lint; build takes the format from the JSON`);
     if (["--ticket-tool", "--format", "--head", "--base"].includes(a)) {
-      if (args[i + 1] === undefined) throw new Error(`${a} needs a value`);
-      if (a === "--ticket-tool") {
-        if (!TOOL_NAME.test(args[i + 1])) throw new Error(`--ticket-tool ${args[i + 1]}: a tool name is letters, digits and - only`);
-        opts.tools.push(args[i + 1]);
-      } else opts.values.set(a, args[i + 1]);
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith("--")) throw new UsageError(`${a} needs a value`);
+      if (a === "--ticket-tool") opts.tools.push(value);
+      else opts.values.set(a, value);
       i++;
     } else if (a === "--structure-only") opts.flags.add(a);
-    else if (a.startsWith("--")) throw new Error(`unknown option ${a}`);
+    else if (a.startsWith("--")) throw new UsageError(`unknown option ${a}`);
     else opts.files.push(a);
   }
-  if (opts.files.length !== 1) throw new Error("give exactly one file (or - for standard input)");
+  if (opts.files.length !== 1) throw new UsageError("give one file to read, or - to read standard input");
   const format = opts.values.get("--format");
-  if (format !== undefined && !["level", "rounds"].includes(format)) throw new Error(`--format is level or rounds, not ${format}`);
+  if (format !== undefined && !FORMATS.includes(format)) throw new UsageError(`--format is level or rounds, not ${format}`);
+  try {
+    checkTools(opts.tools);
+  } catch (error) {
+    throw new UsageError(`--ticket-tool: ${error.message}`);
+  }
   return opts;
 }
 
@@ -571,19 +608,29 @@ async function gitLevelResult(opts) {
 }
 
 async function main(argv) {
-  const [command, ...rest] = argv;
-  if (!["build", "lint"].includes(command)) throw new Error("the first word is build or lint");
-  const opts = parseArgs(rest);
-  const text = readInput(opts.files[0]);
-  if (command === "build") {
-    const input = JSON.parse(text);
-    const needsGit = (input.format ?? "level") === "level" && input.level === undefined;
-    process.stdout.write(buildRecord(input, { tools: opts.tools, level: needsGit ? (await gitLevelResult(opts)).level : undefined }));
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(USAGE);
     return 0;
   }
-  const detected = opts.values.get("--format") ?? detectFormat(text).format;
+  const [command, ...rest] = argv;
+  if (!["build", "lint"].includes(command)) throw new UsageError(`unknown command "${command ?? ""}"; use build or lint`);
+  const opts = parseArgs(rest, command);
+  const text = readInput(opts.files[0]);
+  if (command === "build") {
+    let input;
+    try {
+      input = JSON.parse(text);
+    } catch (error) {
+      throw new Error(`${opts.files[0]} is not valid JSON: ${error.message}`);
+    }
+    // The level is read from git only when the JSON leaves it out, and the block is then checked against all of git's answer.
+    const needsGit = input !== null && typeof input === "object" && (input.format ?? "level") === "level" && input.level === undefined;
+    process.stdout.write(buildRecord(input, { tools: opts.tools, expected: needsGit ? await gitLevelResult(opts) : undefined }));
+    return 0;
+  }
+  const format = opts.values.get("--format") ?? detectFormat(text).format;
   let expect;
-  if (detected === "level" && !opts.flags.has("--structure-only")) {
+  if (format === "level" && !opts.flags.has("--structure-only")) {
     // Read the level once, as the hook does; a failure refuses, like the hook.
     let result;
     let failure;
@@ -597,9 +644,9 @@ async function main(argv) {
       return result;
     };
   }
-  const { format, problems } = lintBody(text, { format: opts.values.get("--format"), tools: opts.tools, expect });
+  const { format: used, problems } = lintBody(text, { format, tools: opts.tools, expect });
   for (const { line, text: what } of problems) console.error(`${opts.files[0]}:${line}: ${what}`);
-  if (problems.length === 0) console.log(`ok: a complete ${format} format Review record`);
+  if (problems.length === 0) console.log(`ok: the Review record is complete (${used} format)`);
   return problems.length ? 1 : 0;
 }
 
@@ -614,7 +661,8 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
   main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
   }, (error) => {
-    console.error(`review-record: ${error.message}\n${USAGE}`);
-    process.exitCode = 2;
+    const usage = error instanceof UsageError;
+    console.error(`review-record: ${error.message}${usage ? `\n${USAGE}` : ""}`);
+    process.exitCode = usage ? 2 : 1;
   });
 }

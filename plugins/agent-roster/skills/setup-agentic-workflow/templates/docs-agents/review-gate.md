@@ -107,14 +107,16 @@ Fix check: correctness-critic, Sonnet, 1 finding
 
 ### Write the record with the script, and lint it before you open the PR
 
-Finding lines are the part people get wrong: each must END with exactly one tag, and any explanation goes before it, never inside or after the tag (`[fixed: wording corrected]` and `[fixed] see the fix` are both refused). Do not write the record by hand. Write the findings as JSON, let `scripts/review-record.mjs` print the block, and lint the whole body before the PR exists:
+Each finding line must end with exactly one tag. Put any explanation before the tag, never inside or after it: `[fixed: wording corrected]` and `[fixed] see the fix` are both refused. Do not write the record by hand. Write the findings as JSON, let `scripts/review-record.mjs` print the block, and lint the whole body before the PR exists. Keep both files outside the worktree, so they are not committed:
 
 ```bash
-node scripts/review-record.mjs build findings.json    # prints the `## Review` block, counts computed
-node scripts/review-record.mjs lint pr-body.md        # exit 0 only when the hook would pass it
+node scripts/review-record.mjs build /tmp/findings.json > /tmp/review.md   # prints the `## Review` block, counts computed
+node scripts/review-record.mjs lint /tmp/pr-body.md                       # exit 0 when the record is complete
 ```
 
-`findings.json` has `level` (leave it out to read it from git), `fixChecks` (`[{ "agent", "model" }]`, or `[{ "notNeeded": "<why>" }]`), `reviewers` (the model each ran on; one left out is `not needed`), and `findings` (`reviewer`, `text`, optional `detail`, `disposition` of `fixed`, `declined` or `filed`, with a `reason` or a `ticket`). `build` refuses a reason with a closing bracket or a line break, and puts `detail` before the tag. `lint` checks the body by the hook's own rules (the hook imports them from the same file) and prints each problem with its line; it reads the level from git as the hook does, so run it in the branch's worktree after `git fetch origin` (or add `--structure-only` to check only the record's shape). A repo that writes tickets as `<tool>:<id>` adds `--ticket-tool <tool>` to both. Any brief that hands PR writing to an agent says to do this.
+`node scripts/review-record.mjs --help` prints the JSON shape. The keys are `level` (leave it out to read it from git), `fixChecks` (`[{ "agent", "model" }]`, or `[{ "notNeeded": "<why>" }]`; a line that covers a merge also has `covers`), `mergesReviewed`, `ownerAllowed`, `reviewers` (the model each ran on; one left out is `not needed`), and `findings` (`reviewer`, `text`, optional `detail`, `disposition` of `fixed`, `declined` or `filed`, with a `reason` or a `ticket`). A typo in a key is an error. `build` refuses a reason with a closing bracket or a line break, and puts `detail` before the tag.
+
+`lint` checks the body by the hook's own rules (the hook imports them from the same file) and prints each problem with its line. For a level-format body it reads the level from git, as the hook does, and then passes what the hook passes: run it in the branch's worktree after `git fetch origin`. `--structure-only` skips git and checks only the record's own shape, so it can pass a record the hook refuses. A hook the repo has changed by hand to accept `[filed <tool>:<id>]` is the only case for `--ticket-tool <tool>`, on both commands. Any brief that hands PR writing to an agent says to do this.
 
 ## The hook
 
@@ -127,7 +129,7 @@ node scripts/review-record.mjs lint pr-body.md        # exit 0 only when the hoo
 - MCP tools that merge or take a PR out of draft, always. Use `gh` instead.
 - A PR command it cannot read, always: one whose arguments come from `xargs`, one whose `gh` subcommand or action is a variable or a brace expansion (`gh pr $A 5`, `gh pr {merge,} 5`), or one handed to another program as text (`python3 -c "...gh pr merge..."`, `alias`).
 
-A valid record names the level `scripts/review-level.mjs` gives for the PR head, and the hook runs the script itself to check it. For `gh pr create` the head is `HEAD` where the command runs, or `origin/<name>` for `--head <name>`, against origin's default branch or `origin/<name>` for `--base <name>`. For `gh pr merge` and `gh pr ready` it reads the PR once with `gh pr view --json body,files,headRefOid,baseRefOid`, diffs the head and base shas GitHub gives (so fetch first), and adds GitHub's own file list; the higher level wins. For an MCP tool that creates a PR it is `origin/<head>` against `origin/<base>`, or origin's default branch when no base is given. It refuses when it cannot read that diff, or when `review-level.mjs` is not next to it.
+A valid record names the level `scripts/review-level.mjs` gives for the PR head, and the hook runs the script itself to check it. For `gh pr create` the head is `HEAD` where the command runs, or `origin/<name>` for `--head <name>`, against origin's default branch or `origin/<name>` for `--base <name>`. For `gh pr merge` and `gh pr ready` it reads the PR once with `gh pr view --json body,files,headRefOid,baseRefOid`, diffs the head and base shas GitHub gives (so fetch first), and adds GitHub's own file list; the higher level wins. For an MCP tool that creates a PR it is `origin/<head>` against `origin/<base>`, or origin's default branch when no base is given. It refuses when it cannot read that diff, or when `review-level.mjs` or `review-record.mjs` is not next to it.
 
 It refuses, always, a merge that bypasses branch protection, whatever the record says and in any repo:
 
@@ -178,4 +180,4 @@ It cannot stop:
 
 It does not check which model each reviewer ran on, only that the record names one strong enough for the level, and never Fable. Nor does it check that a `covers` line is the fix check that reviewed those merges, or that its shas are merges on the branch; `merge-check.mjs` checks the `Merges reviewed:` line against the branch's merges before the coordinator merges. Under the `ask` merge policy, the owner's "merge N" is the last check. Under `auto`, the coordinator's merge steps are the last check, so the record has to be accurate: no human reads it before the merge.
 
-Check it with `node scripts/check-agent-hooks.mjs`, and the level script with `node scripts/check-review-level.mjs`.
+Check it with `node scripts/check-agent-hooks.mjs`, the level script with `node scripts/check-review-level.mjs`, and the record script with `node scripts/check-review-record.mjs`.
