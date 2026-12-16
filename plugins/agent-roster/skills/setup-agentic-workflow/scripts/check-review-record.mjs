@@ -40,7 +40,10 @@ const hookRefuses = (body) => {
 };
 const lintRefuses = (body, ...flags) => {
   fs.writeFileSync(path.join(tmp, "body.md"), body);
-  return refused("lint", runNode("review-record.mjs", ["lint", "body.md", ...flags]), 1);
+  const run = runNode("review-record.mjs", ["lint", "body.md", ...flags]);
+  // A refusal lists problems as `body.md:<line>: ...`; any other exit 1 is a failure to read the input.
+  if (run.status === 1 && !run.stderr.startsWith("body.md:")) throw new Error(`lint failed without naming a problem: ${run.stderr}`);
+  return refused("lint", run, 1);
 };
 
 // A valid level record, from the writer; each case changes one thing in it.
@@ -88,6 +91,7 @@ const ROUNDS_CASES = [
   ["Rounds 2 with the owner line passes", rounds({ rounds: 2, ownerAllowed: [{ n: 2, note: "the owner, in chat" }] }), [], "ok"],
   ["a rounds table row saying not needed is refused", swap(rounds(), /\| Copy critic .*\n/.exec(rounds())[0], "| Copy critic | not needed | 0 | none |\n"), [], "refuse"],
   ["a tool-prefixed ticket passes when the tool is named", filed("jira:PROJ-42", rounds()), ["--ticket-tool", "jira"], "ok"],
+  ["a tool-prefixed ticket with no digit is refused even when the tool is named", filed("jira:PROJ", rounds()), ["--ticket-tool", "jira"], "refuse"],
   ["a tool-prefixed ticket is refused when the tool is not named", filed("jira:PROJ-42", rounds()), [], "refuse"],
   ["a Merges reviewed line with no sha is not read in the rounds format", swap(rounds(), "Rounds: 1", "Rounds: 1\nMerges reviewed: none"), [], "ok"],
 ];
@@ -142,6 +146,9 @@ try {
     ["a misspelt key", one({ dispositon: "fixed" }), "unknown key"],
     ["a reviewer with a finding and no model", () => buildRecord({ ...LEVEL, reviewers: {} }), "has no model"],
     ["a rounds record with a reviewer that has no model", () => buildRecord({ ...LEVEL, format: "rounds" }), "has no model"],
+    ["a misspelt key in a fix check", () => buildRecord({ ...LEVEL, fixChecks: [{ notneeded: "x" }] }), "unknown key"],
+    ["an owner line with a non-number n", () => buildRecord({ ...LEVEL, ownerAllowed: [{ n: "x", note: "y" }] }), "whole number"],
+    ["mergesReviewed that is not a list", () => buildRecord({ ...LEVEL, mergesReviewed: "abc1234" }), "must be a list"],
     ["a ticket tool name that is a pattern", () => buildRecord(LEVEL, { tools: ["(a+)+$"] }), "letters, digits and -"],
   ];
   for (const [name, make, phrase] of BUILD_REFUSES) {
@@ -163,12 +170,15 @@ try {
   const dataError = cli(["build", "-"], JSON.stringify({ ...LEVEL, findings: [{ ...LEVEL.findings[0], disposition: "declined" }] }));
   report("build exits 1 with no usage text on a data error", dataError.status === 1 && !dataError.stderr.includes("usage:"), `${dataError.status} ${dataError.stderr}`);
   report("build exits 2 on an option it does not know", cli(["build", "-", "--nope"], "{}").status === 2);
+  report("build exits 2 on a file it cannot read", cli(["build", "missing.json"]).status === 2);
+  report("an option value of -h does not print help", cli(["build", "-", "--base", "-h"], "{}").status !== 0);
   report("build exits 2 on --structure-only", cli(["build", "-", "--structure-only"], "{}").status === 2);
   const { level: _omitted, ...noLevel } = LEVEL;
   const fromGit = cli(["build", "-"], JSON.stringify(noLevel));
   report("build reads the level from git when the JSON has none", fromGit.status === 0 && fromGit.stdout.includes("Level: Normal"), fromGit.stderr);
   const skipsReviewer = cli(["build", "-"], JSON.stringify({ ...noLevel, findings: [], reviewers: {}, fixChecks: [{ notNeeded: "nothing was fixed" }] }));
   report("build checks a git-read level against the reviewers it needs", skipsReviewer.status === 1 && skipsReviewer.stderr.includes("needs"), skipsReviewer.stderr);
+  report("lint exits 2 on a ref that starts with a dash", cli(["lint", "body.md", "--base", "-x"]).status === 2);
   report("--help exits 0 and shows the JSON shape", cli(["--help"]).stdout.includes('"findings"'));
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

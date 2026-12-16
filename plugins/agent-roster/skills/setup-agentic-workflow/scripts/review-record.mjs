@@ -92,7 +92,7 @@ function dispositionOf(tag, tools = []) {
   // One ticket ID in the repo's ticketing tool (docs/agents/issue-tracker.md):
   // "#123" for GitHub, "PROJ-42" or similar elsewhere. It must hold a digit and only letters, digits and # . _ -.
   if (/^filed\s+(?=[\w#.-]*\d)[\w#.-]+$/i.test(tag)) return "filed";
-  const named = tools.some((t) => new RegExp(`^filed\\s+${t}:[A-Za-z0-9_-]+$`, "i").test(tag));
+  const named = tools.some((t) => new RegExp(`^filed\\s+${t}:(?=[\\w#.-]*\\d)[\\w#.-]+$`, "i").test(tag));
   return named ? "filed" : null;
 }
 const filedForm = (tools) => ["[filed <ticket ID>]", ...tools.map((t) => `[filed ${t}:<ticket ID>]`)].join(" or ");
@@ -517,6 +517,19 @@ export function buildRecord(input, { tools = [], expected } = {}) {
     const text = joined(oneLine(`${where}: text`, f.text), f.detail);
     found.get(who).push({ kind: f.disposition, line: `- ${who}: ${text} [${tagFor(f, where, tools)}]` });
   });
+  const listOf = (what, value) => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) throw new Error(`${what} must be a list`);
+    return value;
+  };
+  const fixChecks = listOf("fixChecks", input.fixChecks);
+  const allowedList = listOf("ownerAllowed", input.ownerAllowed);
+  const merges = listOf("mergesReviewed", input.mergesReviewed);
+  fixChecks.forEach((c, i) => onlyKeys(`fixChecks entry ${i + 1}`, c, ["agent", "model", "findings", "covers", "notNeeded"]));
+  allowedList.forEach((a, i) => {
+    onlyKeys(`ownerAllowed entry ${i + 1}`, a, ["n", "note"]);
+    if (!Number.isInteger(a.n)) throw new Error(`ownerAllowed entry ${i + 1}: n must be a whole number`);
+  });
   const out = ["## Review", ""];
   const rows = REVIEWERS.map((who) => {
     const list = found.get(who);
@@ -525,14 +538,14 @@ export function buildRecord(input, { tools = [], expected } = {}) {
     const count = KINDS.map((k) => [list.filter((f) => f.kind === k).length, k]).filter(([n]) => n > 0);
     return [who, model, String(list.length), count.length ? count.map(([n, k]) => `${n} ${k}`).join(", ") : "none"];
   });
-  const allowedLines = (what) => (input.ownerAllowed ?? []).map(({ n, note }) => `Owner allowed ${what} ${n}: ${oneLine(`ownerAllowed ${n} note`, note)}`);
+  const allowedLines = (what) => allowedList.map(({ n, note }) => `Owner allowed ${what} ${n}: ${oneLine(`ownerAllowed ${n} note`, note)}`);
   if (format === "rounds") {
     out.push(`Rounds: ${input.rounds ?? 1}`, ...allowedLines("round"));
   } else {
     const level = input.level ?? expected?.level;
     if (!LEVEL_NAMES.includes(level)) throw new Error(`level must be one of ${LEVEL_NAMES.join(", ")}, not ${JSON.stringify(level)}; run review-level.mjs --explain, or leave it out to read it from git`);
     out.push(`Level: ${level}`);
-    const checks = input.fixChecks ?? [];
+    const checks = fixChecks;
     if (checks.length === 0) throw new Error('fixChecks is empty; give { "agent", "model" } or { "notNeeded": "<why>" }');
     const own = found.get(FIX_CHECK).length;
     for (const check of checks) {
@@ -542,10 +555,10 @@ export function buildRecord(input, { tools = [], expected } = {}) {
       }
       const n = check.findings ?? (checks.length === 1 ? own : undefined);
       if (!Number.isInteger(n)) throw new Error("fixChecks: with more than one line, each needs its own integer \"findings\"");
-      const covers = (check.covers ?? []).map((sha) => `, covers ${sha}`).join("");
+      const covers = listOf("fixChecks covers", check.covers).map((sha) => `, covers ${sha}`).join("");
       out.push(`Fix check: ${check.agent}, ${check.model}, ${n} ${n === 1 ? "finding" : "findings"}${covers}`);
     }
-    if ((input.mergesReviewed ?? []).length) out.push(`Merges reviewed: ${input.mergesReviewed.join(", ")}`);
+    if (merges.length) out.push(`Merges reviewed: ${merges.join(", ")}`);
     out.push(...allowedLines("fix check"));
   }
   out.push("", ...table(rows), "");
@@ -598,17 +611,26 @@ function parseArgs(args, command) {
   return opts;
 }
 
-const readInput = (file) => fs.readFileSync(file === "-" ? 0 : file, "utf8");
+const readInput = (file) => {
+  try {
+    return fs.readFileSync(file === "-" ? 0 : file, "utf8");
+  } catch (error) {
+    throw new UsageError(`cannot read ${file}: ${error.code ?? error.message}`);
+  }
+};
 
 // The level review-level.mjs gives for the branch, as the hook reads it.
 async function gitLevelResult(opts) {
+  for (const flag of ["--head", "--base"]) {
+    if (opts.values.get(flag)?.startsWith("-")) throw new UsageError(`${flag} ${opts.values.get(flag)}: a ref cannot start with a dash`);
+  }
   const levels = await import("./review-level.mjs");
   const cwd = process.cwd();
   return levels.headLevel(cwd, opts.values.get("--head") ?? "HEAD", opts.values.get("--base") ?? levels.defaultBase(cwd));
 }
 
 async function main(argv) {
-  if (argv.includes("--help") || argv.includes("-h")) {
+  if (["--help", "-h"].includes(argv[0])) {
     console.log(USAGE);
     return 0;
   }
