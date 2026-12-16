@@ -593,6 +593,7 @@ function parseArgs(args, command) {
     if (["--ticket-tool", "--format", "--head", "--base"].includes(a)) {
       const value = args[i + 1];
       if (value === undefined || value.startsWith("--")) throw new UsageError(`${a} needs a value`);
+      if (["--head", "--base"].includes(a) && value.startsWith("-")) throw new UsageError(`${a} ${value}: a ref cannot start with a dash`);
       if (a === "--ticket-tool") opts.tools.push(value);
       else opts.values.set(a, value);
       i++;
@@ -621,9 +622,6 @@ const readInput = (file) => {
 
 // The level review-level.mjs gives for the branch, as the hook reads it.
 async function gitLevelResult(opts) {
-  for (const flag of ["--head", "--base"]) {
-    if (opts.values.get(flag)?.startsWith("-")) throw new UsageError(`${flag} ${opts.values.get(flag)}: a ref cannot start with a dash`);
-  }
   const levels = await import("./review-level.mjs");
   const cwd = process.cwd();
   return levels.headLevel(cwd, opts.values.get("--head") ?? "HEAD", opts.values.get("--base") ?? levels.defaultBase(cwd));
