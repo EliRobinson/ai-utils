@@ -3,9 +3,9 @@
 // module so the hook and the record linter share them:
 //   - screenshotProblems: whether a PR body has a valid `## Screenshots` section
 //     when the diff changes UI. review-record.mjs calls it from bodyProblems.
-//   - attachRefusal and attachableImage: which files `gh ... --attach` may
-//     upload. review-gate-hook.mjs calls them.
-// It imports nothing. The body helpers and the hook's `refuse` are passed in, so
+//   - attachProblem: why `gh ... --attach` may not upload a file, or null.
+//     review-gate-hook.mjs calls it.
+// It imports nothing. The body helpers are passed in, so
 // it needs no import of review-record.mjs or the hook (no import cycle).
 // Installed by the setup-agentic-workflow skill, next to the hook.
 
@@ -14,14 +14,14 @@
 // type, and no path built at run time. Read whatever the action is, so a flag
 // that hides the action does not hide the upload. The check reads names, not
 // symlink targets: never attach a link.
-export function attachRefusal(pr, refuse) {
+export function attachProblem(pr) {
   if (pr.boolean("--help", "-h")) return null;
   const bad = pr.attachments.find((value) => !attachableImage(value));
   if (!bad) return null;
-  return refuse(`\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${bad.text ? ` (not \`${bad.text}\`)` : ""}.`);
+  return `\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${bad.text ? ` (not \`${bad.text}\`)` : ""}.`;
 }
 // A --attach value gh may upload: `<file>#<alt text>`, the file a screenshot type and not a dotfile.
-export const attachableImage = (value) => {
+const attachableImage = (value) => {
   if (value === undefined || value.dynamic || typeof value.text !== "string") return false;
   const file = value.text.split("#")[0];
   const name = file.slice(file.lastIndexOf("/") + 1);
@@ -30,7 +30,7 @@ export const attachableImage = (value) => {
 
 // The images in a section's lines, as { alt, src }: markdown `![alt](src)` and
 // `<img alt src>`. Code spans are skipped. Reference-style images are not read.
-export function imagesIn(lines) {
+function imagesIn(lines) {
   const found = [];
   const attr = (tag, name) => {
     const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
@@ -45,7 +45,7 @@ export function imagesIn(lines) {
 
 // A section's lines with table cells and list markers split out, so
 // `| Not shot: why |` and `- Not shot: why` read like `Not shot: why`.
-export const labelLines = (section, cells) => section.flatMap((l) =>
+const labelLines = (section, cells) => section.flatMap((l) =>
   l.trim().startsWith("|") ? cells(l) : [l.replace(/^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/, "")]);
 
 // The `## Screenshots` problems when the diff changes UI (docs/agents/review-gate.md,

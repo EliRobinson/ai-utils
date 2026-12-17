@@ -9,12 +9,12 @@ The screenshot rules move into their own small file, `scripts/screenshots.mjs`. 
 **Upgrade steps:**
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
-2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds `scripts/screenshots.mjs` and refreshes `scripts/review-gate-hook.mjs`, `scripts/review-record.mjs` and `scripts/check-agent-hooks.mjs`. Copy all of them together: the hook refuses every PR operation when `screenshots.mjs` is missing.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds `scripts/screenshots.mjs` and refreshes `scripts/review-gate-hook.mjs`, `scripts/review-record.mjs` and `scripts/check-agent-hooks.mjs`. Copy all of them together: the hook, `review-record.mjs` and `merge-check.mjs` need `screenshots.mjs` next to them, and the hook refuses every PR operation without it.
 
 **Changes:**
 
-- **Module.** `screenshots.mjs` holds `imagesIn`, `labelLines`, `screenshotProblems`, `attachableImage` and `attachRefusal`. It imports nothing: the body helpers and the hook's `refuse` are passed in.
-- **Hook.** It loads `screenshots.mjs` with its other modules inside `main`'s try, so a missing file refuses the call.
+- **Module.** `screenshots.mjs` holds the screenshot code: `screenshotProblems` and `attachProblem` (the hook's `attachRefusal` wraps it) and their helpers. It imports nothing: the body helpers are passed in.
+- **Hook.** The hook loads `screenshots.mjs` with its other modules inside a try, so a missing file refuses the call.
 - **Setup skill.** It copies sixteen script files, `screenshots.mjs` among them. `validate-plugins.py` checks this repo's link to it.
 - **Tests.** `check-agent-hooks.mjs` has a case for a hook folder without `screenshots.mjs`. All other cases are unchanged.
 
