@@ -27,8 +27,8 @@
 // included. A merge gate that allows when it cannot check is not a gate.
 // There is no escape.
 //
-// No dependencies. Needs agent-hook-shell.mjs, review-level.mjs and
-// review-record.mjs in the same folder. Installed by the setup-agentic-workflow skill.
+// No dependencies. Needs agent-hook-shell.mjs, review-level.mjs,
+// review-record.mjs and screenshots.mjs in the same folder. Installed by the setup-agentic-workflow skill.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -59,24 +59,13 @@ function refusal(what, problems, next = "Run them on the branch before you open 
 // ------------------------------------------------------- PR operations
 
 const PR_ACTIONS = ["merge", "ready", "create", "new"];
-// gh pr and gh issue --attach upload a file to GitHub for good, and in a public
-// repo anyone can open it. Only screenshots go up: no dotfile, no other file
-// type, and no path built at run time. Read whatever the action is, so a flag
-// that hides the action does not hide the upload. The check reads names, not
-// symlink targets: never attach a link.
-function attachRefusal(pr) {
-  if (pr.boolean("--help", "-h")) return null;
-  const bad = pr.attachments.find((value) => !attachableImage(value));
-  if (!bad) return null;
-  return refuse(`\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${bad.text ? ` (not \`${bad.text}\`)` : ""}.`);
+// A refusal for a --attach value screenshots.mjs says gh may not upload, or null.
+// libs is loaded inside main's try, so a missing screenshots.mjs refuses the call
+// instead of crashing the hook (a crash exits 1, which Claude Code lets through).
+function attachRefusal(pr, libs) {
+  const why = libs.attachProblem(pr);
+  return why ? refuse(why) : null;
 }
-// A --attach value gh may upload: `<file>#<alt text>`, the file a screenshot type and not a dotfile.
-const attachableImage = (value) => {
-  if (value === undefined || value.dynamic || typeof value.text !== "string") return false;
-  const file = value.text.split("#")[0];
-  const name = file.slice(file.lastIndexOf("/") + 1);
-  return /\.(png|jpe?g|gif|webp)$/i.test(name) && !name.startsWith(".");
-};
 const MERGE_MUTATIONS =
   /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|markPullRequestReadyForReview|createPullRequest|mergeBranch)\b/;
 // GraphQL mutations that move, delete or create a branch, commit to it
@@ -629,7 +618,7 @@ const namesAdminMerge = (said) => /(?:^|[^\w-])--admin(?![\w-])/.test(said) && /
 const unread = (what) => ({ kind: "unread", what });
 
 // gh: `gh pr merge|ready|create|new`, and `gh api` merges, PR opens and GraphQL.
-function classifyGh(call) {
+function classifyGh(call, libs) {
   const text = call.args.map((w) => w.text);
   if (text.length === 1 && wantsHelp(text)) return null;
   if (call.args[0] && expands(call.args[0])) return refuse("it cannot read which gh command this is. Write the gh subcommand out in full.");
@@ -653,10 +642,10 @@ function classifyGh(call) {
   }
   if (xargs && !(text[0] === "pr" || text[0] === "api")) return unread("the gh command xargs builds");
   if (call.args[sub]?.text === "issue") {
-    const found = attachRefusal(parsePrArgs(call.args.slice(sub + 1)));
+    const found = attachRefusal(parsePrArgs(call.args.slice(sub + 1)), libs);
     if (found) return found;
   }
-  if (text[0] === "pr") return classifyGhPr(call);
+  if (text[0] === "pr") return classifyGhPr(call, libs);
   if (text[0] === "api") return classifyGhApi(call);
   return null;
 }
@@ -678,7 +667,7 @@ function classifyGhRepo(words, xargs) {
 const unreadMergeWord = (word, why) =>
   `it cannot read ${word.text ? `\`${word.text}\`` : "a word built at run time"} in this gh pr command: ${why}. Write the PR number and every flag out in full${word.splits && !/\$@|\[@\]/.test(word.text) ? ', or put a flag value in double quotes' : ''}.`;
 
-function classifyGhPr(call) {
+function classifyGhPr(call, libs) {
   const pr = parsePrArgs(call.args.slice(1));
   if (pr.action && expands(pr.action)) {
     return refuse("it cannot read which gh pr action this is. Write the action (merge, view, ...) out in full.");
@@ -696,7 +685,7 @@ function classifyGhPr(call) {
   if (xargs && pr.action === null && !pr.boolean("--help", "-h")) {
     return refuse("it cannot read which gh pr action xargs builds. Run gh with the action and the PR number written out.");
   }
-  const attach = attachRefusal(pr);
+  const attach = attachRefusal(pr, libs);
   if (attach) return attach;
   if (!PR_ACTIONS.includes(pr.action?.text) || pr.boolean("--help", "-h")) return null;
   if (xargs) {
@@ -821,10 +810,10 @@ const CLASSIFIERS = {
 //   { kind: "refuse", reason, bypass }         a form the gate refuses
 //   { kind: "unread", what }                   a command the gate cannot read
 //   { kind: "ask", reason }                    a command the user approves first
-function classify(call, shell) {
+function classify(call, shell, libs) {
   const prog = shell.nameOf(call);
   const byProgram = CLASSIFIERS[prog];
-  return byProgram ? byProgram(call) : classifyOther(call, prog);
+  return byProgram ? byProgram(call, libs) : classifyOther(call, prog);
 }
 
 // Options whose value a read call prints rather than runs (gh -q '"gh pr merge 5"'
@@ -1043,7 +1032,7 @@ export function bashCheck(command, cwd, shell, libs) {
   }
   const ops = steps.map((step) => ({
     step,
-    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify(step.call, shell),
+    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify(step.call, shell, libs),
   }));
   const readCalls = ops.filter(({ step, op }) => op?.kind !== "unread" && CLASSIFIERS[shell.nameOf(step.call)]);
   const countRead = (count) => readCalls.reduce((n, { step }) => n + count(readText(step.call)), 0);
@@ -1101,10 +1090,10 @@ async function main() {
   let problems;
   let asks = [];
   try {
-    // Loaded here, so a missing shell, level or record module refuses instead of exiting 1,
+    // Loaded here, so a missing shell, level, record or screenshots module refuses instead of exiting 1,
     // which Claude Code would treat as allow.
     const shell = await import("./agent-hook-shell.mjs");
-    const libs = { ...(await import("./review-level.mjs")), ...(await import("./review-record.mjs")) };
+    const libs = { ...(await import("./review-level.mjs")), ...(await import("./review-record.mjs")), ...(await import("./screenshots.mjs")) };
     const cwd = payload.cwd ?? process.cwd();
     if (tool === "Bash") ({ problems, asks } = bashCheck(command, cwd, shell, libs));
     else problems = mcpProblems(tool, payload.tool_input ?? {}, cwd, libs);

@@ -2,6 +2,22 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.39.0
+
+The screenshot rules move into their own small file, `scripts/screenshots.mjs`. No behaviour changes: the hook and the record linter refuse and allow the same things as in 1.38.0. `review-gate-hook.mjs` and `review-record.mjs` are shorter.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds `scripts/screenshots.mjs` and refreshes `scripts/review-gate-hook.mjs`, `scripts/review-record.mjs` and `scripts/check-agent-hooks.mjs`. Copy all of them together: the hook, `review-record.mjs` and `merge-check.mjs` need `screenshots.mjs` next to them, and the hook refuses every PR operation without it.
+
+**Changes:**
+
+- **Module.** `screenshots.mjs` holds the screenshot code: `screenshotProblems` and `attachProblem` (the hook's `attachRefusal` wraps it) and their helpers. It imports nothing: the body helpers are passed in.
+- **Hook.** The hook loads `screenshots.mjs` with its other modules inside a try, so a missing file refuses the call.
+- **Setup skill.** It copies sixteen script files, `screenshots.mjs` among them. `validate-plugins.py` checks this repo's link to it.
+- **Tests.** `check-agent-hooks.mjs` has a case for a hook folder without `screenshots.mjs`. All other cases are unchanged.
+
 ## 1.38.0
 
 A PR that changes the front end must show before and after screenshots (#129).

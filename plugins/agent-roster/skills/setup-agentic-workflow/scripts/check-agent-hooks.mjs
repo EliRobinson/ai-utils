@@ -18,7 +18,7 @@ import { AGENTS, bodyProblems } from "./review-record.mjs";
 import { defaultBase, levelOf } from "./review-level.mjs";
 
 const FILES = { guard: "guard-main-checkout-hook.mjs", review: "review-gate-hook.mjs", shell: "agent-hook-shell.mjs",
-  level: "review-level.mjs", record: "review-record.mjs" };
+  level: "review-level.mjs", record: "review-record.mjs", shots: "screenshots.mjs" };
 const source = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
 
 // Strip GIT_* so a run from inside a git hook cannot touch the real repo.
@@ -37,6 +37,7 @@ const bin = path.join(tmp, "bin");
 const lone = path.join(tmp, "lone");
 const noLevel = path.join(tmp, "nolevel");
 const noRecord = path.join(tmp, "norecord");
+const noShots = path.join(tmp, "noshots");
 // The worktree's branch, and a PR head sha, for the cleanup cases.
 const BRANCH = "task";
 const MANIFEST = ".claude-plugin/plugin.json";
@@ -81,12 +82,15 @@ try {
   // A review gate without its shell module, and a guard outside any repo.
   fs.mkdirSync(lone);
   fs.copyFileSync(path.join(source, FILES.review), path.join(lone, FILES.review));
-  // A review gate with its shell module but not its level script.
-  fs.mkdirSync(noLevel);
-  for (const file of [FILES.review, FILES.shell]) fs.copyFileSync(path.join(source, file), path.join(noLevel, file));
-  // A review gate with its shell and level modules but not its record rules.
-  fs.mkdirSync(noRecord);
-  for (const file of [FILES.review, FILES.shell, FILES.level]) fs.copyFileSync(path.join(source, file), path.join(noRecord, file));
+  // A review gate with every module but one: the one it needs is missing.
+  // (review-record.mjs imports screenshots.mjs too, so the noShots case fails on
+  // that import before the hook's own import runs; both fail closed.)
+  for (const [dir, missing] of [[noLevel, FILES.level], [noRecord, FILES.record], [noShots, FILES.shots]]) {
+    fs.mkdirSync(dir);
+    for (const file of [FILES.review, FILES.shell, FILES.level, FILES.record, FILES.shots]) {
+      if (file !== missing) fs.copyFileSync(path.join(source, file), path.join(dir, file));
+    }
+  }
   fs.mkdirSync(path.join(tmp, "nogit"));
   fs.copyFileSync(path.join(source, FILES.guard), path.join(tmp, "nogit", FILES.guard));
   fs.copyFileSync(path.join(source, FILES.shell), path.join(tmp, "nogit", FILES.shell));
@@ -886,6 +890,7 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
     { ...review("gh pr merge 5", "refuse"), hookDir: lone },
     { ...says(review("gh pr merge 5", "refuse", { FAKE_PR_BODY: good }), "review-level.mjs"), hookDir: noLevel },
     { ...says(review("gh pr merge 5", "refuse", { FAKE_PR_BODY: good }), "review-record.mjs"), hookDir: noRecord },
+    { ...says(review("gh pr merge 5", "refuse", { FAKE_PR_BODY: good }), "screenshots.mjs"), hookDir: noShots },
     mcp("mcp__github__merge_pull_request", { pullNumber: 5 }, "refuse"),
     mcp("mcp__github__create_pull_request", { body: "hi" }, "refuse"),
     mcp("mcp__github__create_pull_request", { body: "hi", draft: true }, "refuse"),
