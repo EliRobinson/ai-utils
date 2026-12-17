@@ -1088,7 +1088,7 @@ export function bashCheck(command, cwd, shell, libs) {
   const problems = ops
     .map(({ step, op }) => {
       // `env -C dir gh ... --attach f` hides gh and its folder from the walker: never let a file go up through it.
-      if (op?.kind === "unread" && step.call.args?.some((word) => /^--attach\b/.test(word.text))) {
+      if (op?.kind === "unread" && /--attach\b/.test(plain(command))) {
         return formRefusal(`it cannot read ${op.what}, and \`--attach\` uploads a file to GitHub for good. Write the gh command out in full, with no wrapper that changes the folder or the command (\`env -C\`, \`sudo -D\`).`);
       }
       if (op?.kind === "unread") return hidden ? unreadRefusal(op.what, adminHidden) : null;

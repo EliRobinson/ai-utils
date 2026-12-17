@@ -270,7 +270,7 @@ const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
 // separate value. `positional` is how many plain words come before the command.
 const WRAPPERS = {
   env: { values: ["-u", "--unset", "-C", "--chdir", "-S", "--split-string"], rewrites: ["-C", "--chdir", "-S", "--split-string"] },
-  sudo: { values: ["-u", "-g", "-h", "-p", "-C", "-U", "-r", "-t", "-T", "-D"] },
+  sudo: { values: ["-u", "-g", "-h", "-p", "-C", "-U", "-r", "-t", "-T", "-D", "--chdir", "--user", "--group", "--host", "--prompt", "--close-from", "--role", "--type", "--command-timeout", "--other-user"] },
   nice: { values: ["-n", "--adjustment"] },
   timeout: { values: ["-s", "--signal", "-k", "--kill-after"], positional: 1 },
   xargs: { values: ["-n", "-I", "-L", "-P", "-d", "-E", "-s", "-a"] },
