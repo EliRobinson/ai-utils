@@ -1066,7 +1066,9 @@ REVIEW_LEVEL_CHECK = SETUP_SKILL / "scripts" / "check-review-level.mjs"
 # This repo's links to the script and its self-check.
 REVIEW_RECORD_SCRIPT = SETUP_SKILL / "scripts" / "review-record.mjs"
 REVIEW_RECORD_CHECK = SETUP_SKILL / "scripts" / "check-review-record.mjs"
-REPO_REVIEW_LEVEL_LINKS = {ROOT / "scripts" / "review-level.mjs": REVIEW_LEVEL_SCRIPT,
+SCREENSHOTS_SCRIPT = SETUP_SKILL / "scripts" / "screenshots.mjs"
+REPO_REVIEW_LEVEL_LINKS = {ROOT / "scripts" / "screenshots.mjs": SCREENSHOTS_SCRIPT,
+                           ROOT / "scripts" / "review-level.mjs": REVIEW_LEVEL_SCRIPT,
                            ROOT / "scripts" / "check-review-level.mjs": REVIEW_LEVEL_CHECK,
                            ROOT / "scripts" / "review-record.mjs": REVIEW_RECORD_SCRIPT,
                            ROOT / "scripts" / "check-review-record.mjs": REVIEW_RECORD_CHECK}
@@ -1084,7 +1086,8 @@ REVIEW_LEVEL_TERMS = {
                   "never record a security-critic finding as declined", "fix check:", "level:"],
     GUARDRAILS: REVIEW_LEVEL_GUARDRAIL_TERMS,
     REPO_AGENTS_MD: REVIEW_LEVEL_GUARDRAIL_TERMS,
-    SETUP_SKILL_MD: ["`review-level.mjs`", "`check-review-level.mjs`", "`review-record.mjs`", "`check-review-record.mjs`"],
+    SETUP_SKILL_MD: ["`review-level.mjs`", "`check-review-level.mjs`", "`review-record.mjs`", "`check-review-record.mjs`",
+                     "`screenshots.mjs`"],
 }
 # The rule before #71: every reviewer on every PR, and up to two full rounds.
 OLD_ROUNDS_RULE = re.compile(r"at most two rounds|`rounds:|owner allowed round \d|\bcatch-up set\b|third (review )?round"
@@ -1093,7 +1096,7 @@ OLD_ROUNDS_RULE_MESSAGE = ("brings back the two-round rule; a PR gets one round 
                            "check (templates/docs-agents/review-gate.md)")
 def check_review_levels() -> None:
     check_terms(REVIEW_LEVEL_TERMS, "review level rule")
-    for path in (REVIEW_LEVEL_SCRIPT, REVIEW_LEVEL_CHECK, REVIEW_RECORD_SCRIPT, REVIEW_RECORD_CHECK):
+    for path in (REVIEW_LEVEL_SCRIPT, REVIEW_LEVEL_CHECK, REVIEW_RECORD_SCRIPT, REVIEW_RECORD_CHECK, SCREENSHOTS_SCRIPT):
         read_or_fail(path)
     for link, target in REPO_REVIEW_LEVEL_LINKS.items():
         if link.resolve() != target.resolve():
