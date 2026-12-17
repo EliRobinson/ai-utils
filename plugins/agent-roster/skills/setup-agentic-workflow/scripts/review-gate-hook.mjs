@@ -59,6 +59,8 @@ function refusal(what, problems, next = "Run them on the branch before you open 
 // ------------------------------------------------------- PR operations
 
 const PR_ACTIONS = ["merge", "ready", "create", "new"];
+// gh pr actions that take --attach.
+const UPLOADERS = ["create", "new", "edit", "comment"];
 // A refusal for a --attach value screenshots.mjs says gh may not upload, or null.
 // libs is loaded inside main's try, so a missing screenshots.mjs refuses the call
 // instead of crashing the hook (a crash exits 1, which Claude Code lets through).
@@ -642,6 +644,9 @@ function classifyGh(call, libs, where) {
     const found = classifyGhRepo(call.args.slice(sub + 1), xargs);
     if (found) return found;
   }
+  if (xargs && call.args[sub]?.text === "issue" && !wantsHelp(text)) {
+    return refuse("xargs may supply `--attach` from input the gate cannot read, and `--attach` uploads a file to GitHub for good. Run gh with the ticket number and every flag written out.");
+  }
   if (xargs && !(text[0] === "pr" || text[0] === "api")) return unread("the gh command xargs builds");
   if (call.args[sub]?.text === "issue") {
     const found = attachRefusal(parsePrArgs(call.args.slice(sub + 1)), libs, where);
@@ -689,6 +694,9 @@ function classifyGhPr(call, libs, where) {
   }
   const attach = attachRefusal(pr, libs, where);
   if (attach) return attach;
+  if (xargs && UPLOADERS.includes(pr.action?.text) && !pr.boolean("--help", "-h")) {
+    return refuse("xargs may supply `--attach` from input the gate cannot read, and `--attach` uploads a file to GitHub for good. Run gh with the PR number and every flag written out.");
+  }
   if (!PR_ACTIONS.includes(pr.action?.text) || pr.boolean("--help", "-h")) return null;
   if (xargs) {
     return refuse("it cannot read a PR command whose arguments come from xargs. Run gh with the PR number written out.");
@@ -1017,7 +1025,8 @@ const asking = (reason) => ({ problems: [], asks: [reason] });
 // Words of a step the gate did not read that name --attach together with gh (as a word, a path, or inside a script) or with a variable.
 const hidesAttach = (args = []) => {
   const text = args.map((w) => plain(w.text)).join(" ");
-  return /--attach\b/.test(text) && (/(?:^|[\s/;&|(])gh\b/.test(text) || args.some((w) => w.dynamic));
+  // `--att` and not `--attach`: `--att$'ach'` is built at run time.
+  return /--att/.test(text) && (/\bgh\b/.test(text) || args.some((w) => w.dynamic));
 };
 const MOVES = /\b(?:cd|pushd|popd|chdir)\b/;
 const attachDir = (dir, cwd, command) => (dir && cwd && !MOVES.test(plain(command)) ? dir : null);

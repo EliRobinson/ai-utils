@@ -147,10 +147,10 @@ A PR that changes the front end shows it: before and after screenshots in the PR
 - a symlink (a link named `x.png` can point at a secret), a directory, or a file that does not exist yet;
 - any other command on the same line as `gh` (`ln -sf secret a.png && gh ... --attach a.png` would swap the file after the hook looked), so run `gh` on its own;
 - a relative path on a line that names `cd`, `pushd` or `popd` anywhere, even in the body text, or when the folder is unknown: write the full path;
-- `--attach` under a wrapper that changes the folder or hides `gh` (`env -C`, `sudo -D`, `doas`, `sh -c`, a variable): write `gh` out in full. A commit message or `echo` that names both `gh` and `--attach` is refused for the same reason;
+- `--attach` under a wrapper that changes the folder or hides `gh` (`env -C`, `sudo -D`, `doas`, `sh -c`, a variable): write `gh` out in full. A commit message or `echo` that names both `gh` and `--attach` is refused for the same reason. So is `xargs` before a `gh` command that takes `--attach`, and an unquoted variable or `$(...)` after `gh pr comment`, `gh pr edit`, `gh pr create` or `gh issue ...` (write it out, or put quotes around the variable);
 - a path that starts with `~`, or a value with more than one `#`.
 
-It checks the file itself, not the folders on its path, and it cannot see a hard link or a background job from an earlier command that swaps the file later, so never attach through a symlinked folder or a hard link either. The hook is a guard, not a wall: it catches the ways an agent is likely to write this by mistake or under a bad instruction, and an unusual wrapper it does not know may still get past it. A symlinked screenshot needs a plain copy first (`cp -L`):
+It checks the file itself, not the folders on its path, and it cannot see a hard link or a background job from an earlier command that swaps the file later, so never attach through a symlinked folder or a hard link either. The hook is a guard, not a wall: it catches the ways an agent is likely to write this by mistake or under a bad instruction, and an unusual wrapper it does not know may still get past it, such as a copy of `gh` under another name. A symlinked screenshot needs a plain copy first (`cp -L`):
 
 ```bash
 gh pr create --title '<title>' --body-file body.md \

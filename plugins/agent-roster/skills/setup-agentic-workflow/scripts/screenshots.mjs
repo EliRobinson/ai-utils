@@ -26,6 +26,11 @@ import path from "node:path";
 const ATTACH_WHY = "`--attach` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone.";
 export function attachProblem(pr, where) {
   if (pr.boolean("--help", "-h")) return null;
+  // On a command that takes --attach, a word built at run time may become the flag: `--att$'ach'`,
+  // `$(echo --attach)`, an unquoted `$X`. A quoted "$X" cannot split into a flag.
+  const upload = ["create", "new", "edit", "comment"].includes(pr.action?.text);
+  const built = upload && pr.words.find((w) => w.dynamic && (w.splits || /--att/.test(w.text)));
+  if (built) return `${ATTACH_WHY} The hook cannot read ${built.text ? `\`${built.text}\`` : "a word built at run time"}, which may become \`--attach\`. Write the flag out in full, and put quotes around any variable.`;
   for (const value of pr.attachments) {
     const problem = attachValueProblem(value, where);
     if (problem) return `${ATTACH_WHY} ${problem}`;
