@@ -2,6 +2,26 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.37.0
+
+A malformed `## Review` record is caught when it is written, not when the merge is refused. `scripts/review-record.mjs` writes the record (`build`) and checks a drafted PR body (`lint`) by the same rules as the hook.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo and merge its setup PR. It copies `review-record.mjs` and `check-review-record.mjs` into `scripts/` and updates `review-gate-hook.mjs`, which now imports the record rules from `review-record.mjs` and refuses every PR operation when that file is missing. Copy all three together.
+3. A hook installed from an older version that you changed by hand (for example to accept `[filed <tool>:<id>]`) keeps working. To use `lint` with it, pass `--ticket-tool <tool>`.
+
+**Changes:**
+
+- **One source of truth.** The record rules moved out of `review-gate-hook.mjs` into `review-record.mjs`. The hook behaves as before.
+- **`build`.** `node scripts/review-record.mjs build <findings.json>` prints the block with every count computed. It refuses a reason with a closing bracket or a line break and puts extra explanation before the tag.
+- **`lint`.** `node scripts/review-record.mjs lint <body-file>` prints each problem with its line and exits 1 on any. It reads the format from the body (a `Rounds:` line means the rounds format, a `Level:` line the level format) and reads the level from git as the hook does; `--structure-only` skips git.
+- **Both formats.** `lint` and `build` also read and write the rounds format, which hooks from before 1.22.0 check. The hook itself reads only the level format.
+- **`--ticket-tool <name>`** also allows `[filed <name>:<id>]`. Off by default.
+- **Self-check.** `check-review-record.mjs` runs sample bodies through `lint` and the real hook and fails when their verdicts differ.
+- **Docs.** The review-gate template, `pr-finisher` and `route-work` say to write the record with `build` and run `lint` on the body before opening the PR.
+
 ## 1.36.0
 
 The Asks board is gone (#124). Every ask for the owner goes in the coordinator chat, with a numbered Open asks list.
