@@ -85,6 +85,17 @@ const CASES = [
       (r) => JSON.stringify(Object.entries(r.required).sort()), JSON.stringify(Object.entries(want).sort())]),
   ["Normal with only tests needs the spec and correctness critics", diff(stat("tests/test_a.py", 60)),
     (r) => Object.keys(r.required).sort().join(", "), "Correctness critic, Spec critic"],
+  // Screenshots: a UI file that is not a test and not under docs/.
+  ...[
+    ["a stylesheet", "web/site.css", true],
+    ["a component", "src/Button.tsx", true],
+    ["a UI test", "src/Button.test.tsx", false],
+    ["a docs image", "docs/shot.png", false],
+    ["a Python file", "src/a.py", false],
+    ["a markdown file", "README.md", false],
+  ].map(([what, p, want]) => [`${what} (${p}) ${want ? "needs" : "needs no"} screenshots`, diff(stat(p)), (r) => String(r.screenshotPaths.length > 0), String(want)]),
+  ["screenshotPaths names every UI file", diff(stat("a.css"), stat("b.css"), stat("c.css"), stat("d.css")),
+    (r) => r.screenshotPaths.join(","), "a.css,b.css,c.css,d.css"],
   // The fix check agent and model.
   ["Small's fix check is the spec critic on Sonnet", diff(stat("docs/a.md")), fixCheck, "spec-critic on Sonnet"],
   ["a docs-only Normal fix check is the spec critic on Sonnet", diff(stat("docs/agents/a.md")), fixCheck, "spec-critic on Sonnet"],

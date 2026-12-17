@@ -1102,6 +1102,20 @@ def check_review_levels() -> None:
 
 
 
+# Screenshots (#129): a PR that changes UI shows before and after images. The rule lives in
+# review-gate.md; the agents and the guardrails point to it.
+SCREENSHOT_TERMS = {
+    REVIEW_GATE: ["## screenshots", "`not shot: <why>`", "no secrets, no personal data", "`gh pr create`",
+                  "`--attach`", "in a public repo, ask the owner first"],
+    PR_FINISHER: ["`## screenshots`", "--attach", "the owner says yes"],
+    IMPLEMENTER_UI: ["screenshots", "`not shot: <why>`", "never upload an image"],
+    GUARDRAILS: ["`## screenshots`", "docs/agents/review-gate.md#screenshots"],
+    AGENT_ROSTER_README: ["`## screenshots`"],
+}
+def check_screenshots() -> None:
+    check_terms(SCREENSHOT_TERMS, "screenshots rule")
+
+
 # Handoff notes and counts (#73): this repo links the two new scripts and their
 # self-checks, as the setup copies them, and route-work keeps the model table
 # and rule 4, which replaced "omit `model`".
@@ -1701,6 +1715,7 @@ def main() -> int:
     check_chat_asks()
     check_board_gone()
     check_review_levels()
+    check_screenshots()
     check_status_scripts_and_models()
     check_merge_scripts()
     check_ticket_chats()

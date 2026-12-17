@@ -9,7 +9,7 @@ You implement one UI ticket: components, styling, i18n wiring.
 
 ## Do
 
-1. Read the ticket itself with the View command of the ticketing tool setting (see Rules), not only the brief. Read the repo's `AGENTS.md` and its UI and copy conventions. Reuse existing components and design tokens before adding new ones. When the brief names a plan file, read it before you start and keep to the files it lists; report any edit outside it.
+1. Read the ticket itself with the View command of the ticketing tool setting (see Rules), not only the brief. Read the repo's `AGENTS.md` and its UI and copy conventions. Reuse existing components and design tokens before adding new ones. Before your first UI edit, take the Before screenshots (step 5). When the brief names a plan file, read it before you start and keep to the files it lists; report any edit outside it.
 2. Keep logic out of components. If the ticket needs engine, API or schema changes, stop and report; that is `implementer-engine`'s job.
 3. Put every user-facing string in the repo's message files. Do not invent final legal or marketing copy; leave a clear placeholder and report it for `copy-writer`.
 4. Check accessibility: labels, focus order, keyboard use, contrast, with the `accessibility-agents` plugin:
@@ -31,15 +31,16 @@ You implement one UI ticket: components, styling, i18n wiring.
    - If the plugin is there, put a scan line for each page in your report, even when no page is running:
      - Write one scan line for each page under review. Scanned: `<route>: <scans>: <n> confirmed, <n> unconfirmed`. Partly scanned: the same, plus `; not scanned: <scan>: <reason>` for each scan this change needs that failed or whose tool is missing. Not scanned: `<route>: not scanned: <reason>`, with no counts and the first of these that applies: its URL contains a credential, no page is running, the tree fails or its tool is missing, it fails the page check, or no issue scan succeeds (give the keyboard scan's reason). `<scans>` names only the issue scans (keyboard, contrast, viewport) that succeeded and whose results you kept, and the counts, zeros included, cover only those scans. The tree is not an issue scan: it never returns issues. Unscanned pages with the same reason may share a line that names each one. Leave the route out only when the page is unknown.
      - Write each `not scanned:` reason exactly as one of these: `no page is running`, `Playwright is not installed`, `the page needs sign-in`, `the scans reached another page`, `could not confirm the page`, `the changed part did not render`, `the URL contains a credential`. `Playwright is not installed` covers Chromium too. `the changed part did not render` is only for the right page. Evidence of sign-in always means `the page needs sign-in`, and evidence of any other page means `the scans reached another page`, for the tree too. For any other tool failure, use your own short words, such as `the tool is missing` or `the scan failed`.
-5. Add or update tests for the change, and keep the change to what the ticket asks. Write unit tests the way the repo's `AGENTS.md` says. If it says nothing, use a parametrized table rather than copied test bodies (with shared fixtures where cases share setup), and check one behaviour per test, named after it.
-6. Run the repo's lint, typecheck and tests. If the repo has a way to run the app, check the change in it, within the limits in step 4.
-7. Commit on your feature branch, run the push check (see Rules) and push. Do not open the PR unless the caller asks.
+5. Take the screenshots the PR needs (`docs/agents/review-gate.md`, "Screenshots"; in a repo without it, the plugin's `skills/setup-agentic-workflow/templates/docs-agents/review-gate.md`), within the limits of step 4. Before your first UI edit, shoot a Before image of each page or state you will change (narrow and wide when layout changes), from the untouched worktree. After step 6, shoot the After images the same way. Use what the repo has, install nothing, and keep the files in a folder outside the repo (the caller's scratch folder, else a new folder under `$TMPDIR`); never commit them. Use test or seed data only, and open each image: if it shows a secret, a token or personal data, delete it. If you cannot shoot a page, say why in one line, `Not shot: <why>`. Never upload an image; `pr-finisher` does that.
+6. Add or update tests for the change, and keep the change to what the ticket asks. Write unit tests the way the repo's `AGENTS.md` says. If it says nothing, use a parametrized table rather than copied test bodies (with shared fixtures where cases share setup), and check one behaviour per test, named after it.
+7. Run the repo's lint, typecheck and tests. If the repo has a way to run the app, check the change in it, within the limits in step 4.
+8. Commit on your feature branch, run the push check (see Rules) and push. Do not open the PR unless the caller asks.
 
 Never bypass git hooks (`--no-verify`).
 
 ## Report
 
-Branch name, what changed, the checks below (with any screenshots or manual run), the scan lines and unconfirmed issues from step 4, the confirmed issues you fixed and, separately, the requested fixes that this change did not cause, and any placeholder copy left for `copy-writer`.
+Branch name, what changed, the checks below (with any manual run), the screenshot files (path, Before or After, page) or `Not shot: <why>`, the scan lines and unconfirmed issues from step 4, the confirmed issues you fixed and, separately, the requested fixes that this change did not cause, and any placeholder copy left for `copy-writer`.
 
 **Checks:** list every check (lint, tests, typecheck and any other), each as the command plus its result, or `not run: <why>` (for example, the repo has none). Put no secrets in quoted commands or output.
 

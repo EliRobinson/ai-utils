@@ -2,6 +2,25 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.38.0
+
+A PR that changes the front end must show before and after screenshots (#129).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/review-gate-hook.mjs`, `scripts/review-record.mjs`, `scripts/review-level.mjs`, `scripts/check-agent-hooks.mjs`, `scripts/check-review-level.mjs`, `docs/agents/review-gate.md` and `AGENTS.md`.
+3. Update `gh` to 2.99.0 or later. Run `gh pr create --help`: it must list `--attach`.
+4. Open PRs that change UI need a `## Screenshots` section before they can be marked ready or merged. Edit the body with `gh pr edit <N> --body-file <file>`, upload each image with `gh pr edit <N> --attach <file>`, or write `Not shot: <why>`.
+
+**Changes:**
+
+- **Rule.** `review-gate.md` has a "Screenshots" section: when a change is front end, what to show, how to take them, what to write when a page cannot be shot, that images hold no secrets or personal data, and that in a public repo the owner says yes before an upload.
+- **Hook.** `gh pr create`, `gh pr ready` and a merge are refused when the diff changes UI and the body has no valid `## Screenshots` section. `gh pr ready` and a merge also need every image to be an uploaded `https` link. The hook treats `--attach` as a flag that takes a value, so the image path is not read as a PR argument. It refuses `--attach` of anything but a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file whose name does not start with a dot, on `gh pr` commands and on `gh` commands that upload to tickets.
+- **Level script.** `levelOf` returns `screenshotPaths` (the UI files that need screenshots); `--explain` prints a `screenshots:` line. A test file or a file under `docs/` does not count.
+- **Agents.** `implementer-ui` shoots Before and After and reports the files. `pr-finisher` writes the section and uploads with `gh pr create --attach`.
+- **Tests.** `check-agent-hooks.mjs` and `check-review-level.mjs` cover the section, `Not shot`, `Before: none`, local paths and `--attach`.
+
 ## 1.37.0
 
 A malformed `## Review` record is caught when it is written, not when the merge is refused. `scripts/review-record.mjs` writes the record (`build`) and checks a drafted PR body (`lint`) by the same rules as the hook.

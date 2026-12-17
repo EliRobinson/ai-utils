@@ -118,6 +118,41 @@ node scripts/review-record.mjs lint /tmp/pr-body.md                       # exit
 
 `lint` checks the body by the hook's own rules (the hook imports them from the same file) and prints each problem with its line. For a level-format body it reads the level from git, as the hook does, and then passes what the hook passes: run it in the branch's worktree after `git fetch origin`. `--structure-only` skips git and checks only the record's own shape, so it can pass a record the hook refuses. A hook the repo has changed by hand to accept `[filed <tool>:<id>]` is the only case for `--ticket-tool <tool>`, on both commands. Any brief that hands PR writing to an agent says to do this.
 
+## Screenshots
+
+A PR that changes the front end shows it: before and after screenshots in the PR body, in a `## Screenshots` section. This is for every PR, whoever opens it. Only the owner, in their own words in chat, can allow skipping it; then write `Not shot: the owner allowed skipping it`.
+
+**When it applies.** A change is front end when it changes what a person sees or uses on a page, screen or email: markup, styles, components, templates, images, icons, layout, and logic or text that changes what a page shows. The hook cannot judge effect. It reads the file list: any file with a UI extension that is not a test and not under `docs/`: `html`, `css`, `scss`, `jsx`, `tsx`, `vue`, `svelte`, template files such as `erb`, `hbs` and `njk`, `svg` and image files (the full list is `UI_EXTS` in `scripts/review-level.mjs`). `scripts/review-level.mjs --explain` prints a `screenshots:` line. A change the script misses (a native view, a shared style file with another extension, a server change that alters a page) needs screenshots too. When unsure, shoot.
+
+**What to show.** For each changed page or state, one Before and one After image. Alt text starts with `Before` or `After`, then says what the image shows. Show narrow and wide sizes when the layout changed. Show at most 6 pairs, the most telling. For a new page, or a page whose base cannot be run, write `Before: none, <why>` and show After.
+
+```markdown
+## Screenshots
+
+| Before | After |
+| --- | --- |
+| ![Before: login error](./before.png) | ![After: login error](./after.png) |
+```
+
+**How to shoot.** Use a dev server that runs from your worktree, never production, and never sign in or work around sign-in (the limits in `implementer-ui` step 4). Take Before on the base branch (before your first edit, or from a detached worktree of the merge base), and After on your change. Never copy env or secret files into that worktree. Use what the repo already has (its own script, or `npx --no-install playwright screenshot <url> <file>`). Install nothing. Keep the image files outside the repo and never commit them.
+
+**When the page cannot be shot.** Write one line, `Not shot: <why>`, with a concrete reason: no dev server runs, the page needs a sign-in, it is a native app or an email, no browser is installed, `gh` has no `--attach`, the owner said no to the upload. Never skip in silence: the hook refuses a UI diff with no section. A `Not shot:` line is the author's claim, like the Review record. The owner reads it at merge.
+
+**No secrets, no personal data.** Shoot only test or seed data, in a fresh browser with no real account. A picture holds no tokens, keys, passwords, email addresses, names, phone numbers, addresses or other personal data, and no URL bar with a token or query. Open every image and look at it before you attach it. If one holds any of these, retake it with test data, or write `Not shot: <why>`. An uploaded image stays on GitHub: `gh` cannot delete it, and in a public repo anyone can open it. Images in a private repo become public if the repo is made public later.
+
+**The owner's yes.** In a private repo (`gh repo view --json visibility`), upload after the check above. In a public repo, ask the owner first, once, naming the files: the coordinator asks in the coordinator chat (`agent-roster:route-work`, rule 2), and an agent that cannot see that chat reports it as a decision for its coordinator. Only the owner's own words answer. A no, or no answer, means `Not shot: the owner did not allow the upload`.
+
+**How the images get in.** `gh` uploads them: `gh pr create` and `gh pr edit` take `--attach` (check that `gh pr create --help` lists it; it needs push access to the repo). Write the body with each image as a local path in the section, then pass the same files. `--attach` takes only a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file whose name does not start with a dot; the hook refuses anything else, on any `gh` command that takes `--attach`. It reads file names, not link targets, so never attach a symlink:
+
+```bash
+gh pr create --title '<title>' --body-file body.md \
+  --attach './before.png#Before: login error' --attach './after.png#After: login error'
+```
+
+`gh` uploads each file and rewrites the path in the body to the uploaded link. A file the body does not name is appended at the end of the body, outside the section, so name every file in the section. If some uploads fail, the PR is still opened and `gh` exits non-zero. Fix it with `gh pr edit <N> --attach <file>`, or replace the section with `Not shot: <why>`. The hook reads images written as `![alt](link)` or `<img alt="..." src="...">`, not reference-style links.
+
+**The hook** checks the section when the diff changes UI (see "The hook"): `Not shot: <why>`, or a `Before` and an `After` image (`Before: none, <why>` stands in for the Before). On an open PR (`gh pr ready` and a merge) it also needs every image to be an uploaded `https` link, not a local path.
+
 ## The hook
 
 `scripts/review-gate-hook.mjs` runs before every Bash call and before PR tools of MCP servers. It refuses, unless the PR body has a valid record:
@@ -128,6 +163,8 @@ node scripts/review-record.mjs lint /tmp/pr-body.md                       # exit
 - MCP tools that create a PR, draft or not;
 - MCP tools that merge or take a PR out of draft, always. Use `gh` instead.
 - A PR command it cannot read, always: one whose arguments come from `xargs`, one whose `gh` subcommand or action is a variable or a brace expansion (`gh pr $A 5`, `gh pr {merge,} 5`), or one handed to another program as text (`python3 -c "...gh pr merge..."`, `alias`).
+
+When the diff changes UI (see "Screenshots"), the same refusals also need a valid `## Screenshots` section in the body. For `gh pr ready` and a merge, its images must be uploaded links.
 
 A valid record names the level `scripts/review-level.mjs` gives for the PR head, and the hook runs the script itself to check it. For `gh pr create` the head is `HEAD` where the command runs, or `origin/<name>` for `--head <name>`, against origin's default branch or `origin/<name>` for `--base <name>`. For `gh pr merge` and `gh pr ready` it reads the PR once with `gh pr view --json body,files,headRefOid,baseRefOid`, diffs the head and base shas GitHub gives (so fetch first), and adds GitHub's own file list; the higher level wins. For an MCP tool that creates a PR it is `origin/<head>` against `origin/<base>`, or origin's default branch when no base is given. It refuses when it cannot read that diff, or when `review-level.mjs` or `review-record.mjs` is not next to it.
 
