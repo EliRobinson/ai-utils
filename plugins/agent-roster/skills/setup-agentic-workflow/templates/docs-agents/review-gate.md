@@ -142,7 +142,14 @@ A PR that changes the front end shows it: before and after screenshots in the PR
 
 **The owner's yes.** In a private repo (`gh repo view --json visibility`), upload after the check above. In a public repo, ask the owner first, once, naming the files: the coordinator asks in the coordinator chat (`agent-roster:route-work`, rule 2), and an agent that cannot see that chat reports it as a decision for its coordinator. Only the owner's own words answer. A no, or no answer, means `Not shot: the owner did not allow the upload`.
 
-**How the images get in.** `gh` uploads them: `gh pr create` and `gh pr edit` take `--attach` (check that `gh pr create --help` lists it; it needs push access to the repo). Write the body with each image as a local path in the section, then pass the same files. `--attach` takes only a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file whose name does not start with a dot; the hook refuses anything else, on any `gh` command that takes `--attach`. It also looks at the file when it runs: the file must already exist and be a plain file. It refuses a symlink (a link named `x.png` can point at a secret), a path that does not exist yet (so `ln -s` chained before `gh` cannot slip past), a directory, and a relative path when it cannot tell which folder the command runs in. It checks the file itself, not the folders on its path, so never attach through a linked folder either:
+**How the images get in.** `gh` uploads them: `gh pr create` and `gh pr edit` take `--attach` (check that `gh pr create --help` lists it; it needs push access to the repo). Write the body with each image as a local path in the section, then pass the same files. `--attach` takes only a `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp` file whose name does not start with a dot; the hook refuses anything else, on any `gh` command that takes `--attach`. It also looks at the file when it runs. It refuses:
+
+- a symlink (a link named `x.png` can point at a secret), a directory, or a file that does not exist yet;
+- any other command on the same line as `gh` (`ln -sf secret a.png && gh ... --attach a.png` would swap the file after the hook looked), so run `gh` on its own;
+- a relative path after a `cd`, or when the folder is unknown: write the full path;
+- a path that starts with `~`, or a value with more than one `#`.
+
+It checks the file itself, not the folders on its path, and it cannot see a hard link, so never attach through a symlinked folder or a hard link either. A symlinked screenshot needs a plain copy first (`cp -L`):
 
 ```bash
 gh pr create --title '<title>' --body-file body.md \

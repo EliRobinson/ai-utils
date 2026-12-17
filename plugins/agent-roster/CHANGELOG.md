@@ -4,7 +4,7 @@
 
 ## 1.38.1
 
-The hook refuses `--attach` of a symlink (#132).
+The hook refuses `--attach` of a symlink, a missing file or a directory, and of any `gh` that shares its line with another command (#132).
 
 **Upgrade steps:**
 
@@ -13,8 +13,8 @@ The hook refuses `--attach` of a symlink (#132).
 
 **Changes:**
 
-- **Hook.** `--attach` read file names only, so a symlink named `x.png` that pointed at a secret passed. The hook now checks the file when it runs: it must exist and be a plain file. It refuses a symlink, a path that does not exist yet (a `ln -s` chained before `gh` makes the link after the hook ran), a directory, and a relative path when it cannot tell which folder the command runs in. It checks the file itself, not the folders on its path.
-- **Tests.** `check-agent-hooks.mjs` makes real symlinks in its temp folder and checks that each is refused, on `gh pr create`, `edit`, `comment` and `gh issue`.
+- **Hook.** `--attach` read only file names, so a symlink named `x.png` that pointed at a secret got through. The hook now checks the file when it runs: it must exist and be a plain file. It refuses a symlink, a path that does not exist yet, a directory, a path that starts with `~`, a value with more than one `#`, and a relative path after a `cd` or when the folder is unknown. It also refuses `--attach` when `gh` shares its line with another command, because `ln -sf secret a.png && gh ... --attach a.png` swaps the file after the hook looked. Each refusal says what to do next. It checks the file itself, not the folders on its path, and not hard links.
+- **Tests.** `check-agent-hooks.mjs` makes real symlinks in its temp folder and checks that each refusal gives its own reason, on `gh pr create`, `gh pr edit`, `gh pr comment` and `gh issue comment`. A machine that cannot make symlinks (Windows without developer mode) cannot run this self-check.
 
 ## 1.38.0
 
