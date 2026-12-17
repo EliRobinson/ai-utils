@@ -371,6 +371,10 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
       says(review(command, "refuse", { FAKE_PR_BODY: good }), "Run gh on its own line")),
     ...["cd ../other || cd '" + tree + "'; gh pr edit 5 --attach ./a.png", "cd ../other; cd '" + tree + "' & gh pr edit 5 --attach ./a.png",
       "pushd ../other; popd; gh pr edit 5 --attach ./a.png"].map((command) => says(review(command, "refuse", { FAKE_PR_BODY: good }), "cannot tell which folder")),
+    // A wrapper that changes the folder or hides gh.
+    says(review("env -C ../other gh pr edit 5 --attach ./a.png", "refuse", { FAKE_PR_BODY: good }), "cannot read"),
+    says(review("env -C . gh pr edit 5 --attach .env", "refuse", { FAKE_PR_BODY: good }), "cannot read"),
+    says(review("sudo -D ../other gh pr edit 5 --attach ./a.png", "refuse", { FAKE_PR_BODY: good }), "cannot tell which folder"),
     // A cd may or may not have run, so a relative path has no known folder; a full path still reads.
     says(reviewIn(main, "cd '" + tree + "' && gh pr edit 5 --attach ./a.png", "refuse", { FAKE_PR_BODY: good }), "cannot tell which folder"),
     says(review('cd "$X" && gh pr edit 5 --attach ./a.png', "refuse", { FAKE_PR_BODY: good }), "cannot tell which folder"),

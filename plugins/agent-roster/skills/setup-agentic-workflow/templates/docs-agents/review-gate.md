@@ -146,7 +146,8 @@ A PR that changes the front end shows it: before and after screenshots in the PR
 
 - a symlink (a link named `x.png` can point at a secret), a directory, or a file that does not exist yet;
 - any other command on the same line as `gh` (`ln -sf secret a.png && gh ... --attach a.png` would swap the file after the hook looked), so run `gh` on its own;
-- a relative path on a line that names `cd`, `pushd` or `popd`, or when the folder is unknown: write the full path;
+- a relative path on a line that names `cd`, `pushd` or `popd` anywhere, even in the body text, or when the folder is unknown: write the full path;
+- `--attach` under a wrapper that changes the folder or hides `gh` (`env -C`, `sudo -D`): write `gh` out in full;
 - a path that starts with `~`, or a value with more than one `#`.
 
 It checks the file itself, not the folders on its path, and it cannot see a hard link or a background job from an earlier command that swaps the file later, so never attach through a symlinked folder or a hard link either. A symlinked screenshot needs a plain copy first (`cp -L`):

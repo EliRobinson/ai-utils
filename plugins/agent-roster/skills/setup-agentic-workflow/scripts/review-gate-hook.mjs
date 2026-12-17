@@ -1078,7 +1078,7 @@ export function bashCheck(command, cwd, shell, libs) {
   }
   const ops = steps.map((step) => ({
     step,
-    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify(step.call, shell, { dir: attachDir(step.dir, cwd, command), alone: steps.length === 1 }),
+    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify(step.call, shell, { dir: step.call.wrappers?.length ? null : attachDir(step.dir, cwd, command), alone: steps.length === 1 }),
   }));
   const readCalls = ops.filter(({ step, op }) => op?.kind !== "unread" && CLASSIFIERS[shell.nameOf(step.call)]);
   const countRead = (count) => readCalls.reduce((n, { step }) => n + count(readText(step.call)), 0);
@@ -1087,6 +1087,10 @@ export function bashCheck(command, cwd, shell, libs) {
   const adminHidden = namesAdminMerge(plain(command));
   const problems = ops
     .map(({ step, op }) => {
+      // `env -C dir gh ... --attach f` hides gh and its folder from the walker: never let a file go up through it.
+      if (op?.kind === "unread" && step.call.args?.some((word) => /^--attach\b/.test(word.text))) {
+        return formRefusal(`it cannot read ${op.what}, and \`--attach\` uploads a file to GitHub for good. Write the gh command out in full, with no wrapper that changes the folder or the command (\`env -C\`, \`sudo -D\`).`);
+      }
       if (op?.kind === "unread") return hidden ? unreadRefusal(op.what, adminHidden) : null;
       if (op?.kind === "ask") return null;
       return op && problemFor(op, step.dir, cwd, libs);
