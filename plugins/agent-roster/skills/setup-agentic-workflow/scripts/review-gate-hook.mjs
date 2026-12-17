@@ -1052,6 +1052,11 @@ const asking = (reason) => ({ problems: [], asks: [reason] });
 // null when the line names cd, pushd or popd at all. The shell walker applies
 // every cd as if it ran, but `cd x || cd y; gh ...` or `cd x; cd y & gh ...`
 // may end elsewhere, so it cannot say where gh runs.
+// Words of a step the gate did not read that name --attach together with gh (as a word, a path, or inside a script) or with a variable.
+const hidesAttach = (args = []) => {
+  const text = args.map((w) => plain(w.text)).join(" ");
+  return /--attach\b/.test(text) && (/(?:^|[\s/;&|(])gh\b/.test(text) || args.some((w) => w.dynamic));
+};
 const MOVES = /\b(?:cd|pushd|popd|chdir)\b/;
 const attachDir = (dir, cwd, command) => (dir && cwd && !MOVES.test(plain(command)) ? dir : null);
 export function bashCheck(command, cwd, shell, libs) {
@@ -1093,9 +1098,9 @@ export function bashCheck(command, cwd, shell, libs) {
       }
       if (op?.kind === "unread") return hidden ? unreadRefusal(op.what, adminHidden) : null;
       if (op?.kind === "ask") return null;
-      // A wrapper whose options the walker does not know can hide gh from it: gh is then a plain word of another program.
-      if (!op && shell.nameOf(step.call) !== "gh" && step.call.args?.some((w) => w.text === "gh") && step.call.args.some((w) => /^--attach\b/.test(w.text))) {
-        return formRefusal("it cannot tell which program runs `gh` with `--attach`, and `--attach` uploads a file to GitHub for good. Write the gh command out in full, with no wrapper.");
+      // A wrapper the walker does not know can hide gh: as a plain word, a full path, a variable, or inside a quoted script.
+      if (!op && shell.nameOf(step.call) !== "gh" && hidesAttach(step.call.args)) {
+        return formRefusal("it cannot tell which program runs `gh` with `--attach`, and `--attach` uploads a file to GitHub for good. Write the gh command out in full, with no wrapper, script or variable around it. (A commit message or echo that names both `gh` and `--attach` is refused too: write it in another Bash call.)");
       }
       return op && problemFor(op, step.dir, cwd, libs);
     })
