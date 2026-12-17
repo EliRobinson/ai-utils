@@ -5,28 +5,65 @@
 //     when the diff changes UI. review-record.mjs calls it from bodyProblems.
 //   - attachProblem: why `gh ... --attach` may not upload a file, or null.
 //     review-gate-hook.mjs calls it.
-// It imports nothing. The body helpers are passed in, so
+// It imports only node:fs and node:path. The body helpers are passed in, so
 // it needs no import of review-record.mjs or the hook (no import cycle).
 // Installed by the setup-agentic-workflow skill, next to the hook.
 
+import fs from "node:fs";
+import path from "node:path";
+
 // gh pr and gh issue --attach upload a file to GitHub for good, and in a public
 // repo anyone can open it. Only screenshots go up: no dotfile, no other file
-// type, and no path built at run time. Read whatever the action is, so a flag
-// that hides the action does not hide the upload. The check reads names, not
-// symlink targets: never attach a link.
-export function attachProblem(pr) {
+// type, no path built at run time, and no symlink. Read whatever the action is,
+// so a flag that hides the action does not hide the upload. The file must exist
+// when the hook runs and be a plain file, not a link: a link named x.png can
+// point at a secret. The hook only sees the disk before the line runs, so gh
+// must be the only command on the line: `ln -sf secret a.png && gh ... --attach a.png`
+// would swap the file after the check. Only the file itself is checked, not the
+// folders on its path, and not hard links.
+// where: { dir, alone }. dir is the folder the command runs in, or null when a
+// `cd` ran or it cannot be known. alone is true when gh is the only command.
+const ATTACH_WHY = "`--attach` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone.";
+export function attachProblem(pr, where) {
   if (pr.boolean("--help", "-h")) return null;
-  const bad = pr.attachments.find((value) => !attachableImage(value));
-  if (!bad) return null;
-  return `\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${bad.text ? ` (not \`${bad.text}\`)` : ""}.`;
+  // On a command that takes --attach, a word built at run time may become the flag: `--att$'ach'`,
+  // `$(echo --attach)`, an unquoted `$X`. A quoted "$X" cannot split into a flag.
+  const upload = ["create", "new", "edit", "comment"].includes(pr.action?.text);
+  const built = upload && pr.words.find((w) => w.dynamic && (w.splits || /--att/.test(w.text)));
+  if (built) return `${ATTACH_WHY} The hook cannot read ${built.text ? `\`${built.text}\`` : "a word built at run time"}, which may become \`--attach\`. Write the flag out in full, and put quotes around any variable.`;
+  for (const value of pr.attachments) {
+    const problem = attachValueProblem(value, where);
+    if (problem) return `${ATTACH_WHY} ${problem}`;
+  }
+  return null;
 }
-// A --attach value gh may upload: `<file>#<alt text>`, the file a screenshot type and not a dotfile.
-const attachableImage = (value) => {
-  if (value === undefined || value.dynamic || typeof value.text !== "string") return false;
-  const file = value.text.split("#")[0];
+// Why this --attach value may not go up, with what to do instead, or "" when it may.
+function attachValueProblem(value, { dir, alone }) {
+  if (value === undefined || value.dynamic || typeof value.text !== "string") {
+    return `Write the screenshot path out in full: no shell variable, glob or command${value?.text ? ` (not \`${value.text}\`)` : ""}.`;
+  }
+  const parts = value.text.split("#");
+  const file = parts[0];
   const name = file.slice(file.lastIndexOf("/") + 1);
-  return /\.(png|jpe?g|gif|webp)$/i.test(name) && !name.startsWith(".");
-};
+  const shown = `\`${file}\``;
+  if (!/\.(png|jpe?g|gif|webp)$/i.test(name) || name.startsWith(".")) {
+    return `It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot (not ${shown}).`;
+  }
+  if (parts.length > 2) return `${shown} has more than one \`#\`. Use one \`#\`, before the alt text, and none inside the alt text.`;
+  if (file.startsWith("~")) return `${shown} starts with \`~\`, which the hook cannot read. Write the full path.`;
+  if (!alone) return `Run gh on its own line, with no other command before, after or beside it: a command before it could swap ${shown} for a symlink after the hook looked.`;
+  if (!path.isAbsolute(file) && !dir) return `${shown} is a relative path and the hook cannot tell which folder the command runs in. Write the full path.`;
+  let info;
+  try {
+    info = fs.lstatSync(path.resolve(dir ?? "/", file));
+  } catch (error) {
+    return error?.code === "ENOENT"
+      ? `${shown} does not exist when the hook runs. Make the file in an earlier command, then run gh on its own.`
+      : `${shown} cannot be read (${error?.code ?? "unknown error"}).`;
+  }
+  if (info.isSymbolicLink()) return `${shown} is a symlink, and it may point at a secret. Copy it to a plain file first (\`cp -L\`), and attach the copy.`;
+  return info.isFile() ? "" : `${shown} is not a plain file. Attach a screenshot file.`;
+}
 
 // The images in a section's lines, as { alt, src }: markdown `![alt](src)` and
 // `<img alt src>`. Code spans are skipped. Reference-style images are not read.

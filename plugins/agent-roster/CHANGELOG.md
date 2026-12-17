@@ -2,6 +2,20 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.39.1
+
+The hook refuses `--attach` of a symlink, a missing file or a directory, and of any `gh` that shares its line with another command (#132).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/screenshots.mjs`, `scripts/review-gate-hook.mjs`, `scripts/agent-hook-shell.mjs`, `scripts/check-agent-hooks.mjs` and `docs/agents/review-gate.md`.
+
+**Changes:**
+
+- **Hook.** `--attach` read only file names, so a symlink named `x.png` that pointed at a secret got through. The hook now checks the file when it runs: it must exist and be a plain file. It refuses a symlink, a path that does not exist yet, a directory, a path that starts with `~`, a value with more than one `#`, and a relative path on a line that names `cd`, `pushd` or `popd` or when the folder is unknown, and `--attach` under `env -C`, `env -S` or `sudo -D`, and `--attach` when an unknown wrapper (`doas`, `sh -c`, a variable) may hide `gh`. It also refuses `xargs` before a `gh` that takes `--attach`, and an unquoted variable or `$(...)` where `--attach` could be built. The hook is a guard, not a wall. `agent-hook-shell.mjs` now knows the long value options of `sudo` (`--chdir` among them). It also refuses `--attach` when `gh` shares its line with another command, because `ln -sf secret a.png && gh ... --attach a.png` swaps the file after the hook looked. Each refusal says what to do next. It checks the file itself, not the folders on its path, and not hard links.
+- **Tests.** `check-agent-hooks.mjs` makes real symlinks in its temp folder and checks that each refusal gives its own reason, on `gh pr create`, `gh pr edit`, `gh pr comment` and `gh issue comment`. A machine that cannot make symlinks (Windows without developer mode) cannot run this self-check.
+
 ## 1.39.0
 
 The screenshot rules move into their own small file, `scripts/screenshots.mjs`. No behaviour changes: the hook and the record linter refuse and allow the same things as in 1.38.0. `review-gate-hook.mjs` and `review-record.mjs` are shorter.
