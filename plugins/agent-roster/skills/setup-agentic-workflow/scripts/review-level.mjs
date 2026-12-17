@@ -72,7 +72,7 @@ const UI_EXTS = new Set(["html", "htm", "css", "scss", "sass", "less", "styl", "
   "astro", "erb", "hbs", "ejs", "njk", "liquid", "twig", "xib", "storyboard", "xaml", "svg", "png", "jpg", "jpeg",
   "gif", "webp", "ico"]);
 
-// What one path is: { sensitive: every sensitive class it is in, agentRule, keyDoc, doc, test, ui }.
+// What one path is: { sensitive: every sensitive class it is in, agentRule, keyDoc, doc, test, ui, screenshot }.
 export function classifyPath(path) {
   const p = path.toLowerCase();
   const name = baseName(p);
@@ -83,6 +83,9 @@ export function classifyPath(path) {
     doc: DOC_EXTS.has(extOf(name)),
     test: TEST(name),
     ui: UI_EXTS.has(extOf(name)),
+    // Needs before and after screenshots in the PR body (docs/agents/review-gate.md,
+    // "Screenshots"): a UI file that is not a test and not under docs/.
+    screenshot: UI_EXTS.has(extOf(name)) && !TEST(name) && !p.startsWith("docs/"),
   };
 }
 
@@ -123,7 +126,9 @@ export function versionOnly(path, before, after) {
   }
 }
 
-// The level for a diff: { level, reasons, required, fixCheck }. diff is
+// The level for a diff: { level, reasons, required, fixCheck, screenshotPaths }.
+// screenshotPaths lists the UI files that need before and after screenshots in
+// the PR body; none means the script does not require them. diff is
 // numstat text or parseNumstat() entries. required maps each reviewer the
 // level needs to the weakest model it may run on; fixCheck is { agent, model }.
 // bumps holds the manifest paths versionOnly() found to be a version bump only.
@@ -138,6 +143,7 @@ export function levelOf(diff, bumps = new Set()) {
   if (entries.length === 0) atLeast("Normal", "the diff is empty, so the script is unsure");
   let total = 0;
   const has = { nonTest: false, nonDoc: false, agentRule: false, ui: false };
+  const shot = [];
   for (const entry of entries) {
     if (entry.unreadable !== undefined) {
       atLeast("Risky", `cannot read the diff line ${JSON.stringify(entry.unreadable)}`);
@@ -158,10 +164,11 @@ export function levelOf(diff, bumps = new Set()) {
     has.nonDoc ||= !kind.doc;
     has.agentRule ||= kind.agentRule;
     has.ui ||= kind.ui;
+    if (kind.screenshot) shot.push(entry.path);
   }
   if (total >= SMALL_LINES) atLeast("Normal", `${total} changed lines, ${SMALL_LINES} or more`);
   const level = LEVELS[rank];
-  return { level, reasons, ...reviewersFor(level, has) };
+  return { level, reasons, ...reviewersFor(level, has), screenshotPaths: shot };
 }
 
 // The reviewers a level needs, with the weakest model each may run on, and
@@ -250,6 +257,9 @@ function main(args) {
   for (const [who, model] of Object.entries(result.required)) console.log(`needs: ${who} on ${model} or stronger`);
   const { agent, model } = result.fixCheck;
   console.log(`fix check: ${agent} on ${model} or stronger (security-critic instead when a security critic finding was fixed; Opus on a fix check line that ends ', covers <sha>' with a sha from the Merges reviewed line, and on every fix check line unless those lines cover every sha there)`);
+  console.log(result.screenshotPaths.length > 0
+    ? `screenshots: needed, the diff changes UI (${result.screenshotPaths.slice(0, 3).join(", ")}); see "Screenshots" in docs/agents/review-gate.md`
+    : "screenshots: not needed by the script (a front-end change it cannot see still needs them)");
   for (const reason of result.reasons) console.log(`why: ${reason}`);
 }
 

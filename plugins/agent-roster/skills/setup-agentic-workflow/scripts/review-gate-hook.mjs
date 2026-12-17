@@ -59,6 +59,24 @@ function refusal(what, problems, next = "Run them on the branch before you open 
 // ------------------------------------------------------- PR operations
 
 const PR_ACTIONS = ["merge", "ready", "create", "new"];
+// gh pr and gh issue --attach upload a file to GitHub for good, and in a public
+// repo anyone can open it. Only screenshots go up: no dotfile, no other file
+// type, and no path built at run time. Read whatever the action is, so a flag
+// that hides the action does not hide the upload. The check reads names, not
+// symlink targets: never attach a link.
+function attachRefusal(pr) {
+  if (pr.boolean("--help", "-h")) return null;
+  const bad = pr.attachments.find((value) => !attachableImage(value));
+  if (!bad) return null;
+  return refuse(`\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${bad.text ? ` (not \`${bad.text}\`)` : ""}.`);
+}
+// A --attach value gh may upload: `<file>#<alt text>`, the file a screenshot type and not a dotfile.
+const attachableImage = (value) => {
+  if (value === undefined || value.dynamic || typeof value.text !== "string") return false;
+  const file = value.text.split("#")[0];
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  return /\.(png|jpe?g|gif|webp)$/i.test(name) && !name.startsWith(".");
+};
 const MERGE_MUTATIONS =
   /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|markPullRequestReadyForReview|createPullRequest|mergeBranch)\b/;
 // GraphQL mutations that move, delete or create a branch, commit to it
@@ -244,15 +262,20 @@ export function apiPath(text) {
 // booleans --rebase and --merge; on `create` they take a value.
 const REPO_FLAGS = ["-R", "--repo"];
 const VALUE_FLAGS = {
-  pr: new Set(REPO_FLAGS),
-  merge: new Set([...REPO_FLAGS, "-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email",
+  // --attach is read before the action too (`gh pr --attach .env comment 5`), where gh still runs it.
+  pr: new Set([...REPO_FLAGS, "--attach"]),
+  merge: new Set([...REPO_FLAGS, "--attach", "-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email",
     "--match-head-commit"]),
-  ready: new Set(REPO_FLAGS),
+  ready: new Set([...REPO_FLAGS, "--attach"]),
   create: new Set([...REPO_FLAGS, "-b", "--body", "-F", "--body-file", "-t", "--title", "-B", "--base", "-H",
     "--head", "-a", "--assignee", "-l", "--label", "-m", "--milestone", "-p", "--project", "-r", "--reviewer",
-    "-T", "--template"]),
+    "-T", "--template", "--attach"]),
 };
 VALUE_FLAGS.new = VALUE_FLAGS.create;
+// edit and comment: only the flags a PR body or an attachment can come from, so the
+// gate can read every --attach value (the other value flags only move the selector).
+VALUE_FLAGS.edit = new Set([...REPO_FLAGS, "-b", "--body", "-F", "--body-file", "-t", "--title", "--attach"]);
+VALUE_FLAGS.comment = VALUE_FLAGS.edit;
 // gh's own commands and their short names, as of gh 2.103. gh refuses an
 // alias with one of these names, so any other first word is an alias or an
 // extension, which may run a PR or branch write the gate cannot see. `co` is
@@ -340,6 +363,7 @@ export const MCP_MATCHER = `mcp__.*__(${Object.keys(MCP_TOOLS).join("|")})`;
 // action, where gh may read the next word as its value (`gh pr -t x merge`).
 function parsePrArgs(words) {
   const flags = new Map();
+  const attachments = [];
   const runtimeWords = [];
   const splitValues = [];
   let flagBeforeAction = false;
@@ -353,6 +377,7 @@ function parsePrArgs(words) {
     if ((VALUE_FLAGS[action?.text ?? "pr"] ?? VALUE_FLAGS.pr).has(name)) {
       const value = eq === -1 ? words[++i] ?? MISSING : { text: text.slice(eq + 1), dynamic, splits: words[i].splits };
       if (value.splits) splitValues.push(value);
+      if (name === "--attach") attachments.push(value);
       flags.set(stored, value);
       continue;
     }
@@ -373,6 +398,7 @@ function parsePrArgs(words) {
     // Given at all, with any value: --admin=false is refused like --admin.
     given: (name) => flags.has(name),
     selector,
+    attachments,
     runtimeWords,
     splitValues,
     flagBeforeAction,
@@ -626,6 +652,10 @@ function classifyGh(call) {
     if (found) return found;
   }
   if (xargs && !(text[0] === "pr" || text[0] === "api")) return unread("the gh command xargs builds");
+  if (call.args[sub]?.text === "issue") {
+    const found = attachRefusal(parsePrArgs(call.args.slice(sub + 1)));
+    if (found) return found;
+  }
   if (text[0] === "pr") return classifyGhPr(call);
   if (text[0] === "api") return classifyGhApi(call);
   return null;
@@ -666,6 +696,8 @@ function classifyGhPr(call) {
   if (xargs && pr.action === null && !pr.boolean("--help", "-h")) {
     return refuse("it cannot read which gh pr action xargs builds. Run gh with the action and the PR number written out.");
   }
+  const attach = attachRefusal(pr);
+  if (attach) return attach;
   if (!PR_ACTIONS.includes(pr.action?.text) || pr.boolean("--help", "-h")) return null;
   if (xargs) {
     return refuse("it cannot read a PR command whose arguments come from xargs. Run gh with the PR number written out.");
@@ -955,12 +987,12 @@ function problemFor(op, dir, cwd, libs) {
   if (isAnotherRepo(op.repo, where)) return null;
   if (op.kind === "create") {
     const got = createBody(op.pr, dir);
-    const found = got.problem ? [got.problem] : libs.recordProblems(got.body, () => createLevel(op.pr, dir, libs));
+    const found = got.problem ? [got.problem] : libs.bodyProblems(got.body, () => createLevel(op.pr, dir, libs));
     return found.length ? refusal(OPENING_PR, found) : null;
   }
   try {
     const pr = viewPr(op.selector, op.repo, where, op.host);
-    const found = libs.recordProblems(typeof pr?.body === "string" ? pr.body : "", () => openPrLevel(pr, where, libs));
+    const found = libs.bodyProblems(typeof pr?.body === "string" ? pr.body : "", () => openPrLevel(pr, where, libs), { uploaded: true });
     return found.length ? refusal(op.what, found, FINISH_OPEN_PR) : null;
   } catch (error) {
     return refusal(op.what, [error.message], FINISH_OPEN_PR);
@@ -1045,7 +1077,7 @@ export function mcpProblems(toolName, input, cwd, libs) {
     return ["Taking a PR out of draft through an MCP tool is refused; use `gh pr ready`."];
   }
   if (action === "create") {
-    const found = libs.recordProblems(typeof input?.body === "string" ? input.body : "", () => mcpLevel(input, cwd, libs));
+    const found = libs.bodyProblems(typeof input?.body === "string" ? input.body : "", () => mcpLevel(input, cwd, libs));
     return found.length ? [refusal(OPENING_PR, found)] : [];
   }
   return [];

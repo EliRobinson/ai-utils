@@ -452,6 +452,7 @@ class RepoChecks(unittest.TestCase):
         ("rule for asks to the owner", vp.check_chat_asks),
         ("no Asks board left", vp.check_board_gone),
         ("review level rule", vp.check_review_levels),
+        ("screenshots rule", vp.check_screenshots),
         ("status scripts and model rule", vp.check_status_scripts_and_models),
         ("merge and cleanup check scripts", vp.check_merge_scripts),
         ("one-chat-per-ticket rule", vp.check_ticket_chats),
