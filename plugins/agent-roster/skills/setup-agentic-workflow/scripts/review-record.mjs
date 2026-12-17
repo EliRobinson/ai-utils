@@ -28,6 +28,7 @@
 
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import { screenshotProblems } from "./screenshots.mjs";
 
 // ---------------------------------------------------------- the record
 
@@ -394,53 +395,6 @@ export function recordProblems(body, expect, { format = "level", tools = [] } = 
   return problems;
 }
 
-// The images in a section's lines, as { alt, src }: markdown `![alt](src)` and
-// `<img alt src>`. Code spans are skipped. Reference-style images are not read.
-function imagesIn(lines) {
-  const found = [];
-  const attr = (tag, name) => {
-    const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
-    return (m?.[1] ?? m?.[2] ?? "").trim();
-  };
-  for (const line of lines.map((l) => l.replace(/`[^`]*`/g, ""))) {
-    for (const m of line.matchAll(/!\[([^\][]*)\]\(\s*<?([^)\s>]*)/g)) found.push({ alt: m[1].trim(), src: m[2] });
-    for (const m of line.matchAll(/<img\b[^<>]*>/gi)) found.push({ alt: attr(m[0], "alt"), src: attr(m[0], "src") });
-  }
-  return found;
-}
-
-// A section's lines with table cells and list markers split out, so
-// `| Not shot: why |` and `- Not shot: why` read like `Not shot: why`.
-const labelLines = (section) => section.flatMap((l) =>
-  l.trim().startsWith("|") ? cells(l) : [l.replace(/^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/, "")]);
-
-// The `## Screenshots` problems when the diff changes UI (docs/agents/review-gate.md,
-// "Screenshots"): [] or one message. Needs `Not shot: <why>`, or a Before and an
-// After image (`Before: none, <why>` stands in for the Before). `uploaded` is
-// true once the PR is open (ready and merge): every image must be an https link,
-// not a local path that gh --attach left behind.
-function screenshotProblems(body, expected, uploaded) {
-  if (expected.screenshotPaths.length === 0) return [];
-  const named = expected.screenshotPaths.slice(0, 3).join(", ");
-  const escape = "Fix this, or write a `Not shot: <why>` line.";
-  const { section, error } = namedSection(body, "Screenshots");
-  if (error) return [`${error}, and the diff changes UI (${named}). Add \`## Screenshots\` with a Before and an After image. ${escape}`];
-  const labelled = labelLines(section);
-  // A real reason: not empty, and not the `<why>` placeholder.
-  const reason = (value) => /^\S/.test(value ?? "") && !/^<[^>]*>$/.test(value.trim());
-  if (labelledIn(labelled, "not shot").some(reason)) return [];
-  const images = imagesIn(section);
-  const has = (word) => images.some((i) => new RegExp(`^${word}\\b`, "i").test(i.alt));
-  const noBefore = labelledIn(labelled, "before").some((v) => /^none[\s,:;.-]+\S/i.test(v) && reason(v.replace(/^none[\s,:;.-]+/i, "")));
-  const problems = [];
-  if (!has("before") && !noBefore) problems.push("the Screenshots section has no image with alt text starting `Before`, and no `Before: none, <why>` line");
-  if (!has("after")) problems.push("the Screenshots section has no image with alt text starting `After`");
-  if (uploaded && images.some((i) => !/^https:\/\//i.test(i.src))) {
-    problems.push("a Screenshots image is not uploaded (its link is not https); run `gh pr edit <N> --attach <file>` for it (in a public repo, only after the owner's yes)");
-  }
-  return problems.length ? [`${problems.join("; ")}. ${escape}`] : [];
-}
-
 // Every problem with the PR body: the Review record, then the Screenshots section
 // when the diff changes UI. `uploaded` is true for an open PR (ready and merge).
 export function bodyProblems(body, expect, { uploaded = false, ...options } = {}) {
@@ -452,7 +406,7 @@ export function bodyProblems(body, expect, { uploaded = false, ...options } = {}
   } catch {
     return problems; // the record check already reported why the diff cannot be read
   }
-  return [...problems, ...screenshotProblems(body, expected, uploaded)];
+  return [...problems, ...screenshotProblems(body, expected, uploaded, { namedSection, labelledIn, cells })];
 }
 
 // ------------------------------------------------------------ the linter

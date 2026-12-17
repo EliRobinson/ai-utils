@@ -27,8 +27,8 @@
 // included. A merge gate that allows when it cannot check is not a gate.
 // There is no escape.
 //
-// No dependencies. Needs agent-hook-shell.mjs, review-level.mjs and
-// review-record.mjs in the same folder. Installed by the setup-agentic-workflow skill.
+// No dependencies. Needs agent-hook-shell.mjs, review-level.mjs,
+// review-record.mjs and screenshots.mjs in the same folder. Installed by the setup-agentic-workflow skill.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -59,24 +59,10 @@ function refusal(what, problems, next = "Run them on the branch before you open 
 // ------------------------------------------------------- PR operations
 
 const PR_ACTIONS = ["merge", "ready", "create", "new"];
-// gh pr and gh issue --attach upload a file to GitHub for good, and in a public
-// repo anyone can open it. Only screenshots go up: no dotfile, no other file
-// type, and no path built at run time. Read whatever the action is, so a flag
-// that hides the action does not hide the upload. The check reads names, not
-// symlink targets: never attach a link.
-function attachRefusal(pr) {
-  if (pr.boolean("--help", "-h")) return null;
-  const bad = pr.attachments.find((value) => !attachableImage(value));
-  if (!bad) return null;
-  return refuse(`\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${bad.text ? ` (not \`${bad.text}\`)` : ""}.`);
-}
-// A --attach value gh may upload: `<file>#<alt text>`, the file a screenshot type and not a dotfile.
-const attachableImage = (value) => {
-  if (value === undefined || value.dynamic || typeof value.text !== "string") return false;
-  const file = value.text.split("#")[0];
-  const name = file.slice(file.lastIndexOf("/") + 1);
-  return /\.(png|jpe?g|gif|webp)$/i.test(name) && !name.startsWith(".");
-};
+// screenshots.mjs's attachRefusal, set from libs by bashCheck. It is loaded with
+// the other libs inside main's try, so a missing file refuses the call instead of
+// crashing the hook (a crash exits 1, which Claude Code lets through).
+let guards = {};
 const MERGE_MUTATIONS =
   /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|markPullRequestReadyForReview|createPullRequest|mergeBranch)\b/;
 // GraphQL mutations that move, delete or create a branch, commit to it
@@ -653,7 +639,7 @@ function classifyGh(call) {
   }
   if (xargs && !(text[0] === "pr" || text[0] === "api")) return unread("the gh command xargs builds");
   if (call.args[sub]?.text === "issue") {
-    const found = attachRefusal(parsePrArgs(call.args.slice(sub + 1)));
+    const found = guards.attachRefusal(parsePrArgs(call.args.slice(sub + 1)), refuse);
     if (found) return found;
   }
   if (text[0] === "pr") return classifyGhPr(call);
@@ -696,7 +682,7 @@ function classifyGhPr(call) {
   if (xargs && pr.action === null && !pr.boolean("--help", "-h")) {
     return refuse("it cannot read which gh pr action xargs builds. Run gh with the action and the PR number written out.");
   }
-  const attach = attachRefusal(pr);
+  const attach = guards.attachRefusal(pr, refuse);
   if (attach) return attach;
   if (!PR_ACTIONS.includes(pr.action?.text) || pr.boolean("--help", "-h")) return null;
   if (xargs) {
@@ -1020,6 +1006,7 @@ const bypassRefusal = (reason) => `Refused by the review gate: ${reason}\nA Revi
 const refused = (reason) => ({ problems: [formRefusal(reason)], asks: [] });
 const asking = (reason) => ({ problems: [], asks: [reason] });
 export function bashCheck(command, cwd, shell, libs) {
+  guards = libs;
   const none = { problems: [], asks: [] };
   if (!MAY_CONCERN.test(plain(command))) return none;
   if (command.length > MAX_LINE) {
@@ -1104,7 +1091,7 @@ async function main() {
     // Loaded here, so a missing shell, level or record module refuses instead of exiting 1,
     // which Claude Code would treat as allow.
     const shell = await import("./agent-hook-shell.mjs");
-    const libs = { ...(await import("./review-level.mjs")), ...(await import("./review-record.mjs")) };
+    const libs = { ...(await import("./review-level.mjs")), ...(await import("./review-record.mjs")), ...(await import("./screenshots.mjs")) };
     const cwd = payload.cwd ?? process.cwd();
     if (tool === "Bash") ({ problems, asks } = bashCheck(command, cwd, shell, libs));
     else problems = mcpProblems(tool, payload.tool_input ?? {}, cwd, libs);
