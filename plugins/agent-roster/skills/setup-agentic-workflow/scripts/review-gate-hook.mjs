@@ -1049,8 +1049,11 @@ const bypassRefusal = (reason) => `Refused by the review gate: ${reason}\nA Revi
 const refused = (reason) => ({ problems: [formRefusal(reason)], asks: [] });
 const asking = (reason) => ({ problems: [], asks: [reason] });
 // The folder a relative --attach path is read from: the session's folder, and
-// null once a `cd` ran, because `false && cd x; gh ...` may or may not have moved.
-const attachDir = (dir, cwd) => (dir && cwd && path.resolve(dir) === path.resolve(cwd) ? dir : null);
+// null when the line names cd, pushd or popd at all. The shell walker applies
+// every cd as if it ran, but `cd x || cd y; gh ...` or `cd x; cd y & gh ...`
+// may end elsewhere, so it cannot say where gh runs.
+const MOVES = /\b(?:cd|pushd|popd|chdir)\b/;
+const attachDir = (dir, cwd, command) => (dir && cwd && !MOVES.test(plain(command)) ? dir : null);
 export function bashCheck(command, cwd, shell, libs) {
   const none = { problems: [], asks: [] };
   if (!MAY_CONCERN.test(plain(command))) return none;
@@ -1075,7 +1078,7 @@ export function bashCheck(command, cwd, shell, libs) {
   }
   const ops = steps.map((step) => ({
     step,
-    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify(step.call, shell, { dir: attachDir(step.dir, cwd), alone: steps.length === 1 }),
+    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify(step.call, shell, { dir: attachDir(step.dir, cwd, command), alone: steps.length === 1 }),
   }));
   const readCalls = ops.filter(({ step, op }) => op?.kind !== "unread" && CLASSIFIERS[shell.nameOf(step.call)]);
   const countRead = (count) => readCalls.reduce((n, { step }) => n + count(readText(step.call)), 0);
