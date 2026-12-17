@@ -32,6 +32,7 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -61,14 +62,23 @@ function refusal(what, problems, next = "Run them on the branch before you open 
 const PR_ACTIONS = ["merge", "ready", "create", "new"];
 // gh pr and gh issue --attach upload a file to GitHub for good, and in a public
 // repo anyone can open it. Only screenshots go up: no dotfile, no other file
-// type, and no path built at run time. Read whatever the action is, so a flag
-// that hides the action does not hide the upload. The check reads names, not
-// symlink targets: never attach a link.
-function attachRefusal(pr) {
+// type, no path built at run time, and no symlink. Read whatever the action is,
+// so a flag that hides the action does not hide the upload. The file must exist
+// when the hook runs and be a plain file, not a link: a link named x.png can
+// point at a secret, and `ln -s` chained before gh would make one after the
+// hook ran. Only the file itself is checked, not the folders on its path.
+function attachRefusal(pr, dir) {
   if (pr.boolean("--help", "-h")) return null;
-  const bad = pr.attachments.find((value) => !attachableImage(value));
-  if (!bad) return null;
-  return refuse(`\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${bad.text ? ` (not \`${bad.text}\`)` : ""}.`);
+  for (const value of pr.attachments) {
+    if (!attachableImage(value)) {
+      return refuse(`\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. It takes only a screenshot: a .png, .jpg, .jpeg, .gif or .webp file whose name does not start with a dot, written out in full${value?.text ? ` (not \`${value.text}\`)` : ""}.`);
+    }
+    const why = attachFileProblem(value.text.split("#")[0], dir);
+    if (why) {
+      return refuse(`\`--attach\` uploads a file to GitHub, where gh cannot delete it and a public repo shows it to anyone. \`${value.text.split("#")[0]}\` ${why}. Attach a real screenshot file that already exists, never a symlink.`);
+    }
+  }
+  return null;
 }
 // A --attach value gh may upload: `<file>#<alt text>`, the file a screenshot type and not a dotfile.
 const attachableImage = (value) => {
@@ -77,6 +87,24 @@ const attachableImage = (value) => {
   const name = file.slice(file.lastIndexOf("/") + 1);
   return /\.(png|jpe?g|gif|webp)$/i.test(name) && !name.startsWith(".");
 };
+// Why the file at this path may not go up, or "" when it is a plain file.
+// A relative path is read from dir, the folder the command runs in; when that
+// folder cannot be known the path cannot be read.
+function attachFileProblem(file, dir) {
+  let full;
+  if (file === "~" || file.startsWith("~/")) full = path.join(os.homedir(), file.slice(1));
+  else if (path.isAbsolute(file)) full = file;
+  else if (dir) full = path.resolve(dir, file);
+  else return "is a relative path and the hook cannot tell which folder the command runs in";
+  let info;
+  try {
+    info = fs.lstatSync(full);
+  } catch (error) {
+    return error?.code === "ENOENT" ? "does not exist yet, and the hook cannot tell what will be there when gh runs" : "cannot be read";
+  }
+  if (info.isSymbolicLink()) return "is a symlink, and it may point at a secret";
+  return info.isFile() ? "" : "is not a plain file";
+}
 const MERGE_MUTATIONS =
   /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|markPullRequestReadyForReview|createPullRequest|mergeBranch)\b/;
 // GraphQL mutations that move, delete or create a branch, commit to it
@@ -653,7 +681,7 @@ function classifyGh(call) {
   }
   if (xargs && !(text[0] === "pr" || text[0] === "api")) return unread("the gh command xargs builds");
   if (call.args[sub]?.text === "issue") {
-    const found = attachRefusal(parsePrArgs(call.args.slice(sub + 1)));
+    const found = attachRefusal(parsePrArgs(call.args.slice(sub + 1)), call.dir);
     if (found) return found;
   }
   if (text[0] === "pr") return classifyGhPr(call);
@@ -696,7 +724,7 @@ function classifyGhPr(call) {
   if (xargs && pr.action === null && !pr.boolean("--help", "-h")) {
     return refuse("it cannot read which gh pr action xargs builds. Run gh with the action and the PR number written out.");
   }
-  const attach = attachRefusal(pr);
+  const attach = attachRefusal(pr, call.dir);
   if (attach) return attach;
   if (!PR_ACTIONS.includes(pr.action?.text) || pr.boolean("--help", "-h")) return null;
   if (xargs) {
@@ -1043,7 +1071,7 @@ export function bashCheck(command, cwd, shell, libs) {
   }
   const ops = steps.map((step) => ({
     step,
-    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify(step.call, shell),
+    op: step.opaque ? unread(`the script that \`${shell.nameOf(step.call) ?? "this command"}\` runs`) : classify({ ...step.call, dir: step.dir === undefined ? cwd : step.dir }, shell),
   }));
   const readCalls = ops.filter(({ step, op }) => op?.kind !== "unread" && CLASSIFIERS[shell.nameOf(step.call)]);
   const countRead = (count) => readCalls.reduce((n, { step }) => n + count(readText(step.call)), 0);

@@ -2,6 +2,20 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.38.1
+
+The hook refuses `--attach` of a symlink (#132).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It refreshes `scripts/review-gate-hook.mjs`, `scripts/check-agent-hooks.mjs` and `docs/agents/review-gate.md`.
+
+**Changes:**
+
+- **Hook.** `--attach` read file names only, so a symlink named `x.png` that pointed at a secret passed. The hook now checks the file when it runs: it must exist and be a plain file. It refuses a symlink, a path that does not exist yet (a `ln -s` chained before `gh` makes the link after the hook ran), a directory, and a relative path when it cannot tell which folder the command runs in. It checks the file itself, not the folders on its path.
+- **Tests.** `check-agent-hooks.mjs` makes real symlinks in its temp folder and checks that each is refused, on `gh pr create`, `edit`, `comment` and `gh issue`.
+
 ## 1.38.0
 
 A PR that changes the front end must show before and after screenshots (#129).
