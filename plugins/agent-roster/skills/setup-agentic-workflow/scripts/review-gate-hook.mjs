@@ -1093,6 +1093,10 @@ export function bashCheck(command, cwd, shell, libs) {
       }
       if (op?.kind === "unread") return hidden ? unreadRefusal(op.what, adminHidden) : null;
       if (op?.kind === "ask") return null;
+      // A wrapper whose options the walker does not know can hide gh from it: gh is then a plain word of another program.
+      if (!op && shell.nameOf(step.call) !== "gh" && step.call.args?.some((w) => w.text === "gh") && step.call.args.some((w) => /^--attach\b/.test(w.text))) {
+        return formRefusal("it cannot tell which program runs `gh` with `--attach`, and `--attach` uploads a file to GitHub for good. Write the gh command out in full, with no wrapper.");
+      }
       return op && problemFor(op, step.dir, cwd, libs);
     })
     .filter(Boolean);

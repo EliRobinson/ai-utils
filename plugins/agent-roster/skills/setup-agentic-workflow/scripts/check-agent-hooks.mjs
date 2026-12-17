@@ -376,6 +376,9 @@ process.stdout.write(JSON.stringify({ body: (n && e["FAKE_PR_BODY_" + n]) || e.F
     says(review("env -C . gh pr edit 5 --attach .env", "refuse", { FAKE_PR_BODY: good }), "cannot read"),
     ...["env -S 'gh pr edit 5 --attach ./.env'", "env --split-string='gh pr comment 5 --attach .env'"].map((command) =>
       says(review(command, "refuse", { FAKE_PR_BODY: good }), "cannot read")),
+    ...["sudo -R / gh pr edit 5 --attach /etc/passwd", "sudo --chroot / gh pr edit 5 --attach /etc/passwd", "somewrapper --opt x gh pr edit 5 --attach ./a.png"].map((command) =>
+      says(review(command, "refuse", { FAKE_PR_BODY: good }), "cannot")),
+    review("git commit -m 'note: gh and --attach'", "allow", { FAKE_PR_BODY: good }),
     says(review("sudo --chdir ../other gh pr edit 5 --attach ./a.png", "refuse", { FAKE_PR_BODY: good }), "cannot tell which folder"),
     says(review("sudo -D ../other gh pr edit 5 --attach ./a.png", "refuse", { FAKE_PR_BODY: good }), "cannot tell which folder"),
     // A cd may or may not have run, so a relative path has no known folder; a full path still reads.
