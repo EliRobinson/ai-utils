@@ -21,6 +21,7 @@ Plugins, skills and agents for Claude Code, published as the ai-utils marketplac
 - **Keep unit tests DRY.** In the tests you add or change, put cases that share one test body in a table that drives a parametrized test (`test.each`, `pytest.mark.parametrize` or the repo's equivalent), so each case runs and fails on its own. Share fixtures where cases share setup. A case that needs its own setup or logic gets its own test. Existing tests that break this rule are a follow-up ticket, not part of your change.
 - **Each unit test checks one behaviour.** Aim for one assertion, and name the test after that behaviour.
 - **A coordinator chat routes work.** It hands off every task to an agent or subagent, even a quick one: lookups, research, reviews, edits, pushes, PRs and ticket writing. It runs them in the background and stays free to talk to Eli. It does only five things itself: keep the ownership registry, start and track ticket chats, keep the handoff notes and agent lists and run their scripts, merge as the merge policy allows, and run the setup skill. The full rule is in the `route-work` skill. Start one with [docs/agents/coordinator-prompt.md](docs/agents/coordinator-prompt.md).
+- **Our rules win over a copied skill.** Where a skill copied from another pack disagrees with this file or `docs/agents/`, follow this file and `docs/agents/`. The six phases (Define, Plan, Build, Verify, Review, Ship) are in [docs/adr/0001-six-phase-lifecycle.md](docs/adr/0001-six-phase-lifecycle.md).
 
 ## Topics
 
