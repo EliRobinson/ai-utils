@@ -19,6 +19,8 @@ plugins/
 .claude-plugin/marketplace.json  marketplace index, lists everything in plugins/
 .claude/agents/                  this repo's reviewer agents (symlinks into agent-roster)
 .claude/settings.json            wires the guard and review-gate hooks
+CONTEXT.md                       terms used across the docs and agent rules
+docs/adr/                        decision records (0001: the six-phase lifecycle)
 docs/agents/                     agent rules: git workflow, review gate, coordinator prompt, ...
 .github/workflows/ci.yml         CI: the `validate` job (see docs/agents/ci.md)
 .github/dependabot.yml           weekly bumps of the pinned actions
