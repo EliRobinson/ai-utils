@@ -1583,8 +1583,8 @@ def check_copied_skills() -> None:
     extras_text = read_or_fail(BUNDLE_EXTRAS) or ""
     for name in COPIED_SKILLS:
         skill_dir = SKILLS_DIR / name
-        if not skill_dir.is_dir():
-            fail(f"{rel(skill_dir)}: missing")
+        if skill_dir.is_symlink() or not skill_dir.is_dir():
+            fail(f"{rel(skill_dir)}: missing or is a link")
             continue
         for problem in copied_skill_problems(skill_dir):
             fail(f"{rel(skill_dir)}: {problem}")
@@ -1597,8 +1597,11 @@ def check_copied_skills() -> None:
     present = set(extras_text.splitlines())
     for line in sorted(expected_lines - present):
         fail(f"{rel(BUNDLE_EXTRAS)}: add the line {line!r}, so app repos get this file")
-    for line in sorted(l for l in present - expected_lines if f"=> {BUNDLE_COPY_DIR}/" in l):
-        fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} names no file in a copied skill folder; remove it")
+    for line in sorted(present - expected_lines):
+        # Read the line as build-skill-bundles.py does, so another spelling of the destination is caught.
+        dest = Path(line.partition("=>")[2].strip())
+        if "=>" in line and dest.parts[:1] == (BUNDLE_COPY_DIR,):
+            fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} names no file in a copied skill folder; remove it")
     if len(set(commits.values())) > 1:
         fail("the copied skills are pinned to different commits (one batch has one commit): "
              + ", ".join(f"{n} {c[:7]}" for n, c in sorted(commits.items())))
