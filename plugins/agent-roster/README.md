@@ -16,6 +16,9 @@ skills/setup-agentic-workflow/   installs the workflow rules, reviewers and hook
   bundle-extras.txt                pulls the reviewer agents and coordinator prompt into the standalone bundle
 skills/thermo-nuclear-code-quality-review/
                                  Cursor's review skill, vendored at a pinned commit (SOURCE.md, LICENSE)
+skills/security-and-hardening/, source-driven-development/, planning-and-task-breakdown/,
+  spec-driven-development/, documentation-and-adrs/
+                                 five skills copied byte for byte from Addy Osmani's agent-skills pack (SOURCE.md, LICENSE)
 ```
 
 | Agent | Job | Model | Tools |
@@ -124,6 +127,10 @@ To check a machine, compare two values with the commit above: `source.ref` for `
 ### The thermonuclear skill ships here
 
 `thermonuclear-reviewer` loads `agent-roster:thermo-nuclear-code-quality-review` with the `Skill` tool. The skill is Cursor's, vendored with one change and a pinned commit. `skills/thermo-nuclear-code-quality-review/SOURCE.md` has the source, licence, the change and the update steps. The standalone bundle that `scripts/build-skill-bundles.py` builds for it is not a substitute: the reviewer asks for the namespaced name, which only the plugin provides.
+
+### The copied skills
+
+Five skills come from Addy Osmani's `agent-skills` pack (MIT): `security-and-hardening`, `source-driven-development`, `planning-and-task-breakdown`, `spec-driven-development` and `documentation-and-adrs`. Each folder is a byte-for-byte copy at one pinned commit. Its `SOURCE.md` has the source, the SHA-256 of every file, the links that do not resolve and the places where the skill disagrees with our rules. Where they disagree, our rules win (`docs/adr/0001-six-phase-lifecycle.md`). `scripts/validate-plugins.py` fails if a file changes, if `LICENSE` or `SOURCE.md` is missing, or if a file that `SOURCE.md` does not list (a hook, for example) is added. No agent loads these skills yet. `setup-agentic-workflow` copies them into an app repo's `.claude/skills/`.
 
 A repo set up with an older version has an older hook, older docs and older agent files (for example, ones that still open a draft PR before the reviews, or a `thermonuclear-reviewer.md` that still reads `~/.claude/skills/`). Rerun the `setup-agentic-workflow` skill there to upgrade it.
 

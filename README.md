@@ -11,7 +11,11 @@ plugins/
     coordinator/                   coordinator prompt template
     skills/                        route-work (routing table + coordinator rules),
                                    setup-agentic-workflow (installs the workflow into a repo),
-                                   thermo-nuclear-code-quality-review (Cursor's, vendored)
+                                   thermo-nuclear-code-quality-review (Cursor's, vendored),
+                                   five skills copied from Addy Osmani's agent-skills pack
+                                   (security-and-hardening, source-driven-development,
+                                   planning-and-task-breakdown, spec-driven-development,
+                                   documentation-and-adrs)
   clean-up/                      manual-only /clean-up: removes merged branches and worktrees, after your yes
     skills/                        clean-up (+ tests)
   mutation-guided-testing/       opt-in proof of concept: tests that catch bugs, not coverage
@@ -151,6 +155,8 @@ installed plugin, so a skill using it cannot be shipped loose.
 MIT, see [LICENSE](LICENSE). The vendored `thermo-nuclear-code-quality-review`
 skill keeps its own MIT license from Cursor, in
 [its folder](plugins/agent-roster/skills/thermo-nuclear-code-quality-review/LICENSE).
+The five skills copied from Addy Osmani's `agent-skills` pack keep that pack's MIT
+license, copied into each skill folder next to a `SOURCE.md` with the pinned commit.
 
 ## Security
 

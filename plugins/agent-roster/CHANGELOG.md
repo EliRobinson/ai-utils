@@ -2,6 +2,21 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.40.0
+
+Five skills from Addy Osmani's `agent-skills` pack (MIT) are copied into agent-roster, byte for byte, at one pinned commit. Nothing loads them yet: no agent, hook or command is wired to them (#140 does that).
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds the five skill folders under `.claude/skills/`.
+
+**Changes:**
+
+- **Skills.** `security-and-hardening`, `source-driven-development`, `planning-and-task-breakdown`, `spec-driven-development` and `documentation-and-adrs`, each with the `references/` files it links to, a `LICENSE` and a `SOURCE.md`. The pack had 26 skills at the pinned commit; these are five of them. Their hooks, commands and personas are not copied. The upstream folders for these five had no hook or script.
+- **Checks.** `scripts/validate-plugins.py` checks each copy against the SHA-256 values in its `SOURCE.md`, and fails on a missing `LICENSE` or `SOURCE.md`, a missing pinned commit, or a file that `SOURCE.md` does not list. A test table in `scripts/test_validate_plugins.py` covers each case.
+- **Setup.** `setup-agentic-workflow` installs the copies in `.claude/skills/<name>/`, checks each file against its `SOURCE.md` hash, and wires nothing. The standalone bundle carries them through `bundle-extras.txt`.
+
 ## 1.39.1
 
 The hook refuses `--attach` of a symlink, a missing file or a directory, and of any `gh` that shares its line with another command (#132).

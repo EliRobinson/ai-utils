@@ -30,6 +30,7 @@ Everything you install comes from the folder this SKILL.md is in. Call it the sk
 - `scripts/`: `agent-hook-shell.mjs`, `guard-main-checkout-hook.mjs`, `review-gate-hook.mjs`, `review-level.mjs`, `review-record.mjs`, `screenshots.mjs`, `status-note.mjs`, `token-count.mjs`, `merge-check.mjs`, `cleanup-check.mjs`, `check-agent-hooks.mjs`, `check-review-level.mjs`, `check-review-record.mjs`, `check-status-note.mjs`, `check-token-count.mjs` and `check-merge-scripts.mjs` (copied into the repo), and `merge-settings.mjs` and `tracker-copies.mjs` (run from the skill folder, not copied; `check-tracker-copies.mjs` is the latter's self-check).
 - `templates/`: `agents-guardrails.md`, `docs-agents/*.md` (git workflow, review gate, multi-agent and the ticketing tool setting, `issue-tracker.md`), `ownership-registry.md`, `status-note.md` (an empty handoff note), `plan-note.md` (an empty plan), `github-main-ruleset.json`.
 - Shared agent-roster files: `agents/thermonuclear-reviewer.md`, `agents/correctness-critic.md`, `agents/spec-critic.md`, `agents/security-critic.md`, `agents/copy-critic.md`, `agents/dry-critic.md`, `agents/design-critic.md`, `agents/accessibility-critic.md` and `coordinator/coordinator-prompt.md`. For each one, use `<skill folder>/<path>` if it exists (the standalone bundle carries copies there), else `<skill folder>/../../<path>` (the plugin's own copy). If neither exists, stop and say the agent-roster plugin is needed.
+- Copied skills: `security-and-hardening`, `source-driven-development`, `planning-and-task-breakdown`, `spec-driven-development` and `documentation-and-adrs`, each a folder with its `SKILL.md`, `SOURCE.md`, `LICENSE` and any `references/` files. For each folder, use `<skill folder>/skill-copies/<name>/` if it exists (the standalone bundle carries copies there), else `<skill folder>/../<name>/` (the plugin's own copy). If neither exists, stop and say the agent-roster plugin is needed.
 
 Resolve every path from the skill folder, never from the plugin-root variable, so the standalone bundle works too.
 
@@ -142,6 +143,7 @@ For each file below: if it is missing, create it. If it exists and is identical,
 8. **CLAUDE.md.** `AGENTS.md` is the single entry point.
    - Missing: create `CLAUDE.md` as a symlink to `AGENTS.md`. Where symlinks do not work (Windows without developer mode), write a one-line `CLAUDE.md` that says `Read AGENTS.md. It holds every rule for this repo.`
    - A real file with its own rules: show them and propose moving them into `AGENTS.md`, then making `CLAUDE.md` the symlink. Ask first.
+9. **Skill copies.** Copy each of the five copied skills listed under "Where your files are", whole folder and byte for byte, into `.claude/skills/<name>/` in the repo, so a project chat can load it with the `Skill` tool as `<name>`. Copy every file in the folder, `SOURCE.md` and `LICENSE` included, and change none of them: the licence needs the notice to travel with the files. The folder holds no hook or script, and this step wires nothing into `.claude/settings.json` or into any agent. Do not copy a file that is not in the folder. Run `sha256sum` or `shasum -a 256` on each copied file and compare it with the hash in that folder's `SOURCE.md`. If one differs, do not keep that copy; stop and say which file. If a folder already exists in the repo and differs, show the diff and ask.
 
 ### 7. Repo settings (ask first)
 
@@ -187,6 +189,7 @@ Finish with a short report:
 - the ticketing tool: its name, access (`cli` or `mcp`), any action left `<not set>`, whether the owner's own file was written, and the tracker copies written or removed, with the tools each one gained. With copies, say that a tracker tool that is prompted or denied must be allowed in the owner's own permission settings, which this skill never edits;
 - the PR link (option A);
 - the merge policy. For `auto`, give the owner the permission rule from the **Merge policy** section of `templates/docs-agents/git-workflow.md`, word for word with this repo's `owner/name`, and say its entries are added to the `allow` and `deny` lists in the main checkout's `.claude/settings.local.json`, without replacing what is there. Never add it for them, and never suggest `~/.claude/settings.json`. A coordinator chat started before agent-roster 1.12.0 does not read the policy; start a new one;
+- the five copied skills: installed, skipped or differing, and that none is wired to a hook or an agent;
 - the reviewer skills and the `accessibility-agents` plugin: which are ready and which are missing, and whether page scans can run;
 - `docs/agents/coordinator-prompt.md`: paste it as the first message of a new chat to start a coordinator, after filling in the job. Name that chat exactly `<Repo name> Coordinator`;
 - for option A: the coordinator removes the registry row after the setup PR merges and its cleanup is done ("Cleanup after a merge" in the coordinator prompt);
@@ -241,6 +244,7 @@ When the owner asks, in their own words in this chat, to change the merge policy
 - [ ] Every reviewer agent in `.claude/agents/`, none on Fable
 - [ ] `docs/agents/` git-workflow, review-gate, multi-agent, issue-tracker and coordinator-prompt; with another tool, none of them files tickets with `gh issue`
 - [ ] Guardrails in `AGENTS.md`; `CLAUDE.md` points at it
+- [ ] Five copied skills in `.claude/skills/`, every file matching its `SOURCE.md` hash, none wired to a hook or an agent
 - [ ] Merge style written in `git-workflow.md`, the coordinator prompt and `AGENTS.md`
 - [ ] Merge policy written in `git-workflow.md` and `AGENTS.md`; for `auto`, the permission rule given to the owner, not added
 - [ ] Repo settings applied only after a yes

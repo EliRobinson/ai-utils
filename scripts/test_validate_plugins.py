@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Callable, NamedTuple
 from unittest import mock
 
 import workflow_rules as wr
@@ -971,6 +972,76 @@ class RepoDocs(unittest.TestCase):
             (docs / "b.md").symlink_to("a.md")
             with mock.patch.object(vp, "ROOT", Path(tmp)):
                 self.assertEqual(vp.repo_docs({".md"}), [docs / "a.md"])
+
+
+class CopiedSkillCase(NamedTuple):
+    name: str  # one full sentence: what the case shows
+    change: Callable[[Path], None]  # edits a good copy in a temp folder
+    expected: str  # a part of the one problem it must report, or "" for none
+
+
+def edit(rel_path: str, new_text: str) -> Callable[[Path], None]:
+    return lambda skill: (skill / rel_path).write_text(new_text, encoding="utf-8")
+
+
+def remove(rel_path: str) -> Callable[[Path], None]:
+    return lambda skill: (skill / rel_path).unlink()
+
+
+def drop_source_line(prefix: str) -> Callable[[Path], None]:
+    def change(skill: Path) -> None:
+        source = skill / "SOURCE.md"
+        kept = [line for line in source.read_text(encoding="utf-8").splitlines() if not line.startswith(prefix)]
+        source.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    return change
+
+
+class CopiedSkillChecks(unittest.TestCase):
+    """A byte-for-byte copied skill passes, and any drift from its SOURCE.md fails (#139)."""
+
+    LICENCE = "MIT License\n\nCopyright (c) 2025 Addy Osmani\n"
+    FILES = {"SKILL.md": "# Skill\n", "references/notes.md": "notes\n", "LICENSE": LICENCE}
+    SKILL = "good-skill"
+
+    CASES = [
+        CopiedSkillCase("A copy that matches its SOURCE.md passes.", lambda skill: None, ""),
+        CopiedSkillCase("A changed byte in SKILL.md fails the hash check.", edit("SKILL.md", "# Skill!\n"),
+                        "SKILL.md does not match its SHA-256"),
+        CopiedSkillCase("A changed byte in a references file fails the hash check.",
+                        edit("references/notes.md", "notes!\n"), "references/notes.md does not match its SHA-256"),
+        CopiedSkillCase("A missing LICENSE fails.", remove("LICENSE"), "LICENSE is missing"),
+        CopiedSkillCase("A LICENSE with another copyright holder fails.",
+                        edit("LICENSE", "MIT License\n\nCopyright (c) 2025 Someone Else\n"),
+                        "LICENSE is not the MIT text"),
+        CopiedSkillCase("A missing SOURCE.md fails.", remove("SOURCE.md"), "SOURCE.md is missing"),
+        CopiedSkillCase("A file that SOURCE.md does not list, such as a hook, fails.",
+                        edit("hooks.json", "{}\n"), "hooks.json is not listed in SOURCE.md"),
+        CopiedSkillCase("A listed file that is missing fails.", remove("references/notes.md"),
+                        "references/notes.md is listed in SOURCE.md but is missing"),
+        CopiedSkillCase("A SOURCE.md with no pinned commit fails.", drop_source_line("- Commit:"),
+                        "SOURCE.md has no pinned commit line"),
+    ]
+
+    def make_skill(self, root: Path) -> Path:
+        skill = root / self.SKILL
+        for rel_path, text in self.FILES.items():
+            (skill / rel_path).parent.mkdir(parents=True, exist_ok=True)
+            (skill / rel_path).write_text(text, encoding="utf-8")
+        lines = [f"- SHA-256 `{rel_path}`: `{vp.sha256(text.encode())}`" for rel_path, text in self.FILES.items()]
+        source = "# Source\n\n- Commit: `" + "a" * 40 + "`\n" + "\n".join(lines) + "\n"
+        (skill / "SOURCE.md").write_text(source, encoding="utf-8")
+        return skill
+
+    def test_each_case_reports_what_it_should(self):
+        for case in self.CASES:
+            with self.subTest(case.name), tempfile.TemporaryDirectory() as tmp:
+                skill = self.make_skill(Path(tmp))
+                case.change(skill)
+                found = vp.copied_skill_problems(skill)
+                if case.expected:
+                    self.assertTrue(any(case.expected in problem for problem in found), found)
+                else:
+                    self.assertEqual(found, [])
 
 
 class SelfChecks(unittest.TestCase):
