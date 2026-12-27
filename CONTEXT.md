@@ -29,6 +29,10 @@ Small, Normal or Risky. `scripts/review-level.mjs` prints the real level from th
 
 The level the ticket chat expects at plan time, from the files it plans to touch. It is only a guess. `pr-finisher` uses the real level from the script.
 
+## Copied skill
+
+A skill copied byte for byte from another pack into `plugins/agent-roster/skills/`, with a `SOURCE.md` (pinned commit, SHA-256 of every file) and the original `LICENSE`. It is not edited. Compare a vendored skill, which carries a stated change. `scripts/validate-plugins.py` checks the hashes.
+
 ## Precedence
 
 The rule that this repo's own rules (`AGENTS.md`, `docs/agents/`) beat a copied skill when the two disagree. See [ADR 0001](docs/adr/0001-six-phase-lifecycle.md).

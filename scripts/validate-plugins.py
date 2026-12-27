@@ -1508,8 +1508,8 @@ COPIED_SKILLS = (
     "spec-driven-development",
     "documentation-and-adrs",
 )
-COPIED_LICENCE_START = "MIT License"
-COPIED_LICENCE_HOLDER = "Copyright (c) 2025 Addy Osmani"
+COPIED_LICENSE_START = "MIT License"
+COPIED_LICENSE_HOLDER = "Copyright (c) 2025 Addy Osmani"
 COPIED_SHA_LINE = re.compile(r"^- SHA-256 `([^`]+)`: `([0-9a-f]{64})`$", re.M)
 BUNDLE_EXTRAS = SETUP_SKILL / "bundle-extras.txt"
 BUNDLE_COPY_DIR = "skill-copies"
@@ -1526,51 +1526,60 @@ def copied_skill_problems(skill_dir: Path) -> list[str]:
     """What is wrong with one byte-for-byte copied skill folder, as sentences.
 
     SOURCE.md lists the pinned commit and the SHA-256 of every copied file.
-    The folder must hold exactly the listed files and SOURCE.md, each with
-    its listed hash, plus an MIT LICENSE with the original copyright line.
-    A file that is not listed (a hook, a script) is a problem.
+    The folder must hold exactly the listed files and SOURCE.md, each listed
+    once with its hash, plus an MIT LICENSE with the original copyright line.
+    A file that is not listed, is not LICENSE or Markdown, or is executable
+    (a hook, a script) is a problem, and so is a link.
     """
-    name = skill_dir.name
     source_path = skill_dir / "SOURCE.md"
-    if not source_path.is_file():
-        return [f"{name}: SOURCE.md is missing"]
+    if source_path.is_symlink() or not source_path.is_file():
+        return ["SOURCE.md is missing or is a link"]
     source = source_path.read_text(encoding="utf-8")
     problems: list[str] = []
 
-    licence_path = skill_dir / "LICENSE"
-    if not licence_path.is_file():
-        problems.append(f"{name}: LICENSE is missing")
-    else:
-        licence = licence_path.read_text(encoding="utf-8")
-        if not (licence.startswith(COPIED_LICENCE_START) and COPIED_LICENCE_HOLDER in licence):
-            problems.append(f"{name}: LICENSE is not the MIT text with the line {COPIED_LICENCE_HOLDER!r}")
+    license_path = skill_dir / "LICENSE"
+    if license_path.is_file() and not license_path.is_symlink():
+        license_text = license_path.read_text(encoding="utf-8")
+        if not (license_text.startswith(COPIED_LICENSE_START) and COPIED_LICENSE_HOLDER in license_text):
+            problems.append(f"LICENSE is not the MIT text with the line {COPIED_LICENSE_HOLDER!r}")
 
     if PINNED_COMMIT.search(source) is None:
-        problems.append(f"{name}: SOURCE.md has no pinned commit line")
+        problems.append("SOURCE.md has no pinned commit line")
 
-    listed = dict(COPIED_SHA_LINE.findall(source))
+    pairs = COPIED_SHA_LINE.findall(source)
+    listed = dict(pairs)
+    for file_name in sorted({n for n, _ in pairs if [m for m, _ in pairs].count(n) > 1}):
+        problems.append(f"SOURCE.md lists {file_name} more than once")
     for required in ("SKILL.md", "LICENSE"):
         if required not in listed:
-            problems.append(f"{name}: SOURCE.md lists no SHA-256 for {required}")
+            problems.append(f"SOURCE.md lists no SHA-256 for {required}")
     for file_name, expected in sorted(listed.items()):
         path = skill_dir / file_name
         if ".." in Path(file_name).parts or Path(file_name).is_absolute():
-            problems.append(f"{name}: SOURCE.md lists {file_name}, which is outside the folder")
+            problems.append(f"SOURCE.md lists {file_name}, which is outside the folder")
         elif path.is_symlink() or not path.is_file():
-            problems.append(f"{name}: {file_name} is listed in SOURCE.md but is missing or is a link")
+            problems.append(f"{file_name} is listed in SOURCE.md but is missing or is a link")
         elif sha256(path.read_bytes()) != expected:
             problems.append(
-                f"{name}: {file_name} does not match its SHA-256 in SOURCE.md; do not edit a copied skill"
+                f"{file_name} does not match its SHA-256 in SOURCE.md; do not edit a copied skill "
+                "(restore it from the pinned commit, see SOURCE.md, Updating)"
             )
 
     for extra in sorted(set(copied_skill_files(skill_dir)) - {"SOURCE.md"} - set(listed)):
-        problems.append(f"{name}: {extra} is not listed in SOURCE.md; a copied skill holds only the listed files")
+        problems.append(f"{extra} is not listed in SOURCE.md; a copied skill holds only the listed files")
+    for file_name in copied_skill_files(skill_dir):
+        path = skill_dir / file_name
+        if not (file_name == "LICENSE" or file_name.endswith(".md")):
+            problems.append(f"{file_name} is not LICENSE or Markdown; a copied skill holds no script or hook")
+        elif path.is_file() and path.stat().st_mode & 0o111:
+            problems.append(f"{file_name} is executable; a copied skill holds no executable file")
     return problems
 
 
 def check_copied_skills() -> None:
     """The five skills copied from the agent-skills pack are pinned, hashed and wired nowhere."""
-    commits = set()
+    commits: dict[str, str] = {}
+    expected_lines: set[str] = set()
     extras_text = read_or_fail(BUNDLE_EXTRAS) or ""
     for name in COPIED_SKILLS:
         skill_dir = SKILLS_DIR / name
@@ -1582,13 +1591,17 @@ def check_copied_skills() -> None:
         source_path = skill_dir / "SOURCE.md"
         found = PINNED_COMMIT.search(source_path.read_text(encoding="utf-8")) if source_path.is_file() else None
         if found:
-            commits.add(found.group(1))
+            commits[name] = found.group(1)
         for file_name in copied_skill_files(skill_dir):
-            line = f"../{name}/{file_name} => {BUNDLE_COPY_DIR}/{name}/{file_name}"
-            if line not in extras_text.splitlines():
-                fail(f"{rel(BUNDLE_EXTRAS)}: no line {line!r}, so app repos would not get this file")
-    if len(commits) > 1:
-        fail("the copied skills are pinned to different commits; one batch has one commit")
+            expected_lines.add(f"../{name}/{file_name} => {BUNDLE_COPY_DIR}/{name}/{file_name}")
+    present = set(extras_text.splitlines())
+    for line in sorted(expected_lines - present):
+        fail(f"{rel(BUNDLE_EXTRAS)}: add the line {line!r}, so app repos get this file")
+    for line in sorted(l for l in present - expected_lines if f"=> {BUNDLE_COPY_DIR}/" in l):
+        fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} names no file in a copied skill folder; remove it")
+    if len(set(commits.values())) > 1:
+        fail("the copied skills are pinned to different commits (one batch has one commit): "
+             + ", ".join(f"{n} {c[:7]}" for n, c in sorted(commits.items())))
 
 
 WORKFLOWS = ROOT / ".github" / "workflows"
