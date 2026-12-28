@@ -276,6 +276,8 @@ BUNDLE_CASES = [
     BundleCase("A destination with a backslash is refused.", ("copies\\a.md",), "not a backslash"),
     BundleCase("Two destinations that differ only by case are refused.", ("copies/a.md", "Copies/A.md"),
                "is listed twice"),
+    BundleCase("A destination that differs from a skill file only by case is refused.", ("skill.md",),
+               "matches a file in the skill folder", ("SKILL.md",)),
     BundleCase("A destination with a tab inside a folder name is refused.", ("copies\t/a.md",), NAME_RULE),
     BundleCase("A destination with a folder name that ends in a dot is refused.", ("copies./a.md",), NAME_RULE),
     BundleCase("A destination with a space inside a name is refused.", ("copies/a b.md",), NAME_RULE),

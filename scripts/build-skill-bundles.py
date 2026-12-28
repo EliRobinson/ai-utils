@@ -71,6 +71,11 @@ SAFE_NAME_RULE = ("use only letters, digits, _, . and -, do not end a name with 
                   "and do not use a Windows reserved name such as NUL")
 
 
+def own_files(skill_dir: Path) -> list[Path]:
+    """The skill's own files, as paths inside the skill folder, not counting bundle-extras.txt."""
+    return sorted(p.relative_to(skill_dir) for p in skill_dir.rglob("*") if p.is_file() and p.name != EXTRAS)
+
+
 def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
     """Files from outside the skill folder that its bundle must carry.
 
@@ -80,13 +85,15 @@ def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
     its own. Blank lines and lines starting with # are ignored. Raises
     ValueError on a bad line, before any bundle is written. A dest with a
     backslash is a bad line, and so is one that differs from an earlier dest
-    only by case, because some file systems unzip both to the same file. Each
+    or from one of the skill's own files only by case, because some file
+    systems unzip both to the same file. Each
     name in a dest must match SAFE_NAME.
     """
     listing = skill_dir / EXTRAS
     if not listing.is_file():
         return []
     pairs = []
+    own = {path.as_posix().casefold() for path in own_files(skill_dir)}
     for number, raw in enumerate(listing.read_text().splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -106,6 +113,8 @@ def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
         unsafe = [part for part in dest.parts if not SAFE_NAME.fullmatch(part)]
         if unsafe:
             raise ValueError(f"{where}: dest {dest_text!r} has the name {unsafe[0]!r}; {SAFE_NAME_RULE}")
+        if dest.as_posix().casefold() in own:
+            raise ValueError(f"{where}: dest {dest_text} matches a file in the skill folder, ignoring case")
         if (skill_dir / dest).exists():
             raise ValueError(f"{where}: dest {dest_text} already exists in the skill folder")
         if str(dest).casefold() in (str(d).casefold() for _, d in pairs):
@@ -123,17 +132,16 @@ def build(skill_dir: Path) -> Path:
     name = skill_dir.name
     bundle = DIST / f"{name}.skill"
 
-    files = sorted(p for p in skill_dir.rglob("*") if p.is_file() and p.name != EXTRAS)
-    for path in files:
-        inside = path.relative_to(skill_dir)
+    files = own_files(skill_dir)
+    for inside in files:
         if not all(SAFE_NAME.fullmatch(part) for part in inside.parts):
             raise ValueError(f"rename {str(inside)!r}; {SAFE_NAME_RULE}")
     shared = extras(skill_dir)
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
-        for path in files:
+        for inside in files:
             # Every entry sits under a single top-level folder named for the
             # skill, which is the layout the apps expect.
-            z.write(path, Path(name) / path.relative_to(skill_dir))
+            z.write(skill_dir / inside, Path(name) / inside)
         for src, dest in shared:
             z.write(src, Path(name) / dest)
 
