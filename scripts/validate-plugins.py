@@ -1513,6 +1513,11 @@ COPIED_LICENSE_HOLDER = "Copyright (c) 2025 Addy Osmani"
 COPIED_SHA_LINE = re.compile(r"^- SHA-256 `([^`]+)`: `([0-9a-f]{64})`$", re.M)
 BUNDLE_EXTRAS = SETUP_SKILL / "bundle-extras.txt"
 BUNDLE_COPY_DIR = "skill-copies"
+# One name in a bundle path. An allow-list, because unzip can drop or change other characters
+# (macOS drops a tab), so another name can land on a hash-checked file.
+# build-skill-bundles.py has the same rule.
+SAFE_NAME = re.compile(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+SAFE_NAME_RULE = "use only letters, digits, _, . and -, and do not end a name with a dot"
 
 
 def copied_skill_files(skill_dir: Path) -> list[str]:
@@ -1600,14 +1605,22 @@ def check_copied_skills() -> None:
     for line in sorted(present - expected_lines):
         # Read the line as build-skill-bundles.py does, so another spelling of the destination is caught.
         # Ignore case and treat a backslash as a slash: some file systems unzip those spellings to the same place.
-        dest = Path(line.partition("=>")[2].strip().replace("\\", "/"))
-        if "=>" in line and [part.casefold() for part in dest.parts[:1]] == [BUNDLE_COPY_DIR]:
+        if "=>" not in line or line.strip().startswith("#"):
+            continue
+        dest_text = line.partition("=>")[2].strip()
+        folder = Path(dest_text.replace("\\", "/")).parts[:1]
+        unsafe = [part for part in Path(dest_text).parts if not SAFE_NAME.fullmatch(part)]
+        if [part.casefold() for part in folder] == [BUNDLE_COPY_DIR]:
             fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} names no file in a copied skill folder; remove it")
+        elif unsafe:
+            fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} has the name {unsafe[0]!r}; {SAFE_NAME_RULE}")
     # The setup skill reads this folder first. Only the built bundle (a zip in dist/) may hold it.
     for entry in sorted(SETUP_SKILL.iterdir()):
         if entry.name.casefold() == BUNDLE_COPY_DIR:
             fail(f"{rel(entry)}: remove it; only the built bundle holds {BUNDLE_COPY_DIR}, "
                  "and setup would use this unchecked copy first")
+        elif not SAFE_NAME.fullmatch(entry.name):
+            fail(f"{rel(SETUP_SKILL)}: rename {entry.name!r}; {SAFE_NAME_RULE}")
     if len(set(commits.values())) > 1:
         fail("the copied skills are pinned to different commits (one batch has one commit): "
              + ", ".join(f"{n} {c[:7]}" for n, c in sorted(commits.items())))

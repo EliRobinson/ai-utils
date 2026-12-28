@@ -130,7 +130,8 @@ the app's skills settings.
 
 A skill that needs a shared plugin file lists it in a `bundle-extras.txt` in
 its folder (`<source> => <dest>`, relative to the skill folder), and the
-bundle gets its own copy. `setup-agentic-workflow` uses this for the
+bundle gets its own copy. Each name in `<dest>` may use only letters, digits,
+`_`, `.` and `-`, and may not end in a dot. `setup-agentic-workflow` uses this for the
 reviewer agents and the coordinator prompt.
 
 A skill that reads `${CLAUDE_PLUGIN_ROOT}` is skipped on purpose. That

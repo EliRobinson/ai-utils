@@ -153,6 +153,12 @@ def skill_names(root: Path) -> list[str]:
     return sorted(p.name for p in root.iterdir())
 
 
+def add_bundle_line(destination: str) -> Callable[[list[str]], list[str]]:
+    return lambda lines: lines + [f"../../x.mjs => {destination}"]
+
+
+NAME_RULE = "use only letters, digits"  # a part of the message both scripts give for a refused name
+
 REPO_CASES = [
     RepoLevelCase("Two good copies with their bundle lines pass.", lambda lines: lines, lambda root: None, ""),
     RepoLevelCase("A copy with no bundle line is told which line to add.", lambda lines: lines[1:],
@@ -175,6 +181,12 @@ REPO_CASES = [
     RepoLevelCase("A bundle line whose destination uses backslashes fails.",
                   lambda lines: lines + ["../../x.mjs => skill-copies\\one\\x.mjs"], lambda root: None,
                   "names no file in a copied skill folder"),
+    RepoLevelCase("A bundle line with a tab inside the destination folder name fails.",
+                  add_bundle_line("skill-copies\t/one/SKILL.md"), lambda root: None, NAME_RULE),
+    RepoLevelCase("A bundle line whose destination folder name ends in a dot fails.",
+                  add_bundle_line("skill-copies./one/SKILL.md"), lambda root: None, NAME_RULE),
+    RepoLevelCase("A bundle line with a space inside a destination name fails.",
+                  add_bundle_line("skill-copies /one/SKILL.md"), lambda root: None, NAME_RULE),
     RepoLevelCase("A skill folder that is a link fails.",
                   lambda lines: lines, lambda root: (__import__("shutil").rmtree(root / "two"), (root / "two").symlink_to("one")),
                   "two: missing or is a link"),
@@ -196,6 +208,12 @@ SETUP_CASES = [
     RepoLevelCase("A skill-copies link in the setup skill fails, even when its target is missing.",
                   lambda lines: lines, lambda root: None,
                   "setup/skill-copies: remove it", lambda setup: (setup / "skill-copies").symlink_to("gone")),
+    RepoLevelCase("A setup skill folder with a tab in its name fails.", lambda lines: lines, lambda root: None,
+                  NAME_RULE, edit("skill-copies\t/one/SKILL.md", "x\n")),
+    RepoLevelCase("A setup skill folder with a newline in its name fails.", lambda lines: lines, lambda root: None,
+                  NAME_RULE, edit("skill-copies\n/one/SKILL.md", "x\n")),
+    RepoLevelCase("A setup skill file whose name ends in a dot fails.", lambda lines: lines, lambda root: None,
+                  NAME_RULE, edit("skill-copies.", "x\n")),
 ]
 
 
@@ -246,6 +264,9 @@ BUNDLE_DESTINATION_CASES = [
     BundleDestinationCase("A destination with a backslash is refused.", ("copies\\a.md",), "not a backslash"),
     BundleDestinationCase("Two destinations that differ only by case are refused.", ("copies/a.md", "Copies/A.md"),
                           "is listed twice"),
+    BundleDestinationCase("A destination with a tab inside a folder name is refused.", ("copies\t/a.md",), NAME_RULE),
+    BundleDestinationCase("A destination with a folder name that ends in a dot is refused.", ("copies./a.md",), NAME_RULE),
+    BundleDestinationCase("A destination with a space inside a name is refused.", ("copies/a b.md",), NAME_RULE),
 ]
 
 
