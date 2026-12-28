@@ -62,11 +62,13 @@ def portability_problem(skill_dir: Path) -> str | None:
 
 
 EXTRAS = "bundle-extras.txt"
-# One name in a dest path. An allow-list, because unzip can drop or change other characters
+# One name in a bundle path. An allow-list, because unzip can drop or change other characters
 # (macOS drops a tab), so two different names can land on the same file.
 # validate-plugins.py has the same rule.
-SAFE_NAME = re.compile(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
-SAFE_NAME_RULE = "use only letters, digits, _, . and -, and do not end a name with a dot"
+RESERVED_NAME = r"(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)"  # Windows devices, with or without an extension
+SAFE_NAME = re.compile(rf"(?!{RESERVED_NAME})[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+SAFE_NAME_RULE = ("use only letters, digits, _, . and -, do not end a name with a dot, "
+                  "and do not use a Windows reserved name such as NUL")
 
 
 def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
@@ -113,11 +115,19 @@ def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
 
 
 def build(skill_dir: Path) -> Path:
-    """Zip one skill folder into dist/<name>.skill."""
+    """Zip one skill folder into dist/<name>.skill.
+
+    Raises ValueError, before the bundle is written, when extras() does or when
+    a name in the path of one of the skill's own files does not match SAFE_NAME.
+    """
     name = skill_dir.name
     bundle = DIST / f"{name}.skill"
 
     files = sorted(p for p in skill_dir.rglob("*") if p.is_file() and p.name != EXTRAS)
+    for path in files:
+        inside = path.relative_to(skill_dir)
+        if not all(SAFE_NAME.fullmatch(part) for part in inside.parts):
+            raise ValueError(f"rename {str(inside)!r}; {SAFE_NAME_RULE}")
     shared = extras(skill_dir)
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
         for path in files:

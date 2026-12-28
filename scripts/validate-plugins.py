@@ -1516,8 +1516,10 @@ BUNDLE_COPY_DIR = "skill-copies"
 # One name in a bundle path. An allow-list, because unzip can drop or change other characters
 # (macOS drops a tab), so another name can land on a hash-checked file.
 # build-skill-bundles.py has the same rule.
-SAFE_NAME = re.compile(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
-SAFE_NAME_RULE = "use only letters, digits, _, . and -, and do not end a name with a dot"
+RESERVED_NAME = r"(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)"  # Windows devices, with or without an extension
+SAFE_NAME = re.compile(rf"(?!{RESERVED_NAME})[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+SAFE_NAME_RULE = ("use only letters, digits, _, . and -, do not end a name with a dot, "
+                  "and do not use a Windows reserved name such as NUL")
 
 
 def copied_skill_files(skill_dir: Path) -> list[str]:
@@ -1615,12 +1617,13 @@ def check_copied_skills() -> None:
         elif unsafe:
             fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} has the name {unsafe[0]!r}; {SAFE_NAME_RULE}")
     # The setup skill reads this folder first. Only the built bundle (a zip in dist/) may hold it.
-    for entry in sorted(SETUP_SKILL.iterdir()):
-        if entry.name.casefold() == BUNDLE_COPY_DIR:
+    # Every file and folder at any depth is an entry here, so checking each entry's own name checks every path part.
+    for entry in sorted(SETUP_SKILL.rglob("*")):
+        if entry.parent == SETUP_SKILL and entry.name.casefold() == BUNDLE_COPY_DIR:
             fail(f"{rel(entry)}: remove it; only the built bundle holds {BUNDLE_COPY_DIR}, "
                  "and setup would use this unchecked copy first")
         elif not SAFE_NAME.fullmatch(entry.name):
-            fail(f"{rel(SETUP_SKILL)}: rename {entry.name!r}; {SAFE_NAME_RULE}")
+            fail(f"{rel(SETUP_SKILL)}: rename {str(entry.relative_to(SETUP_SKILL))!r}; {SAFE_NAME_RULE}")
     if len(set(commits.values())) > 1:
         fail("the copied skills are pinned to different commits (one batch has one commit): "
              + ", ".join(f"{n} {c[:7]}" for n, c in sorted(commits.items())))
