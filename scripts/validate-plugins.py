@@ -1500,6 +1500,135 @@ def check_vendored_thermonuclear() -> None:
         )
 
 
+SKILLS_DIR = AGENT_ROSTER / "skills"
+COPIED_SKILLS = (
+    "security-and-hardening",
+    "source-driven-development",
+    "planning-and-task-breakdown",
+    "spec-driven-development",
+    "documentation-and-adrs",
+)
+COPIED_LICENSE_START = "MIT License"
+COPIED_LICENSE_HOLDER = "Copyright (c) 2025 Addy Osmani"
+COPIED_SHA_LINE = re.compile(r"^- SHA-256 `([^`]+)`: `([0-9a-f]{64})`$", re.M)
+BUNDLE_EXTRAS = SETUP_SKILL / "bundle-extras.txt"
+BUNDLE_COPY_DIR = "skill-copies"
+# One name in a bundle path. An allow-list, because unzip can drop or change other characters
+# (macOS drops a tab), so another name can land on a hash-checked file.
+# build-skill-bundles.py has the same rule.
+RESERVED_NAME = r"(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)"  # Windows devices, with or without an extension
+SAFE_NAME = re.compile(rf"(?!{RESERVED_NAME})[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+SAFE_NAME_RULE = ("use only letters, digits, _, . and -, do not end a name with a dot, "
+                  "and do not use a Windows reserved name such as NUL")
+
+
+def copied_skill_files(skill_dir: Path) -> list[str]:
+    """Every file or link in a copied skill folder, as sorted paths relative to it."""
+    return sorted(
+        str(p.relative_to(skill_dir)) for p in skill_dir.rglob("*") if p.is_file() or p.is_symlink()
+    )
+
+
+def copied_skill_problems(skill_dir: Path) -> list[str]:
+    """What is wrong with one byte-for-byte copied skill folder, as sentences.
+
+    SOURCE.md lists the pinned commit and the SHA-256 of every copied file.
+    The folder must hold exactly the listed files and SOURCE.md, each listed
+    once with its hash, plus an MIT LICENSE with the original copyright line.
+    A file that is not listed, is not LICENSE or Markdown, or is executable
+    (a hook, a script) is a problem, and so is a link.
+    """
+    source_path = skill_dir / "SOURCE.md"
+    if source_path.is_symlink() or not source_path.is_file():
+        return ["SOURCE.md is missing or is a link"]
+    source = source_path.read_text(encoding="utf-8")
+    problems: list[str] = []
+
+    license_path = skill_dir / "LICENSE"
+    if license_path.is_file() and not license_path.is_symlink():
+        license_text = license_path.read_text(encoding="utf-8")
+        if not (license_text.startswith(COPIED_LICENSE_START) and COPIED_LICENSE_HOLDER in license_text):
+            problems.append(f"LICENSE is not the MIT text with the line {COPIED_LICENSE_HOLDER!r}")
+
+    if PINNED_COMMIT.search(source) is None:
+        problems.append("SOURCE.md has no pinned commit line")
+
+    pairs = COPIED_SHA_LINE.findall(source)
+    listed = dict(pairs)
+    for file_name in sorted({n for n, _ in pairs if [m for m, _ in pairs].count(n) > 1}):
+        problems.append(f"SOURCE.md lists {file_name} more than once")
+    for required in ("SKILL.md", "LICENSE"):
+        if required not in listed:
+            problems.append(f"SOURCE.md lists no SHA-256 for {required}")
+    for file_name, expected in sorted(listed.items()):
+        path = skill_dir / file_name
+        if ".." in Path(file_name).parts or Path(file_name).is_absolute():
+            problems.append(f"SOURCE.md lists {file_name}, which is outside the folder")
+        elif path.is_symlink() or not path.is_file():
+            problems.append(f"{file_name} is listed in SOURCE.md but is missing or is a link")
+        elif sha256(path.read_bytes()) != expected:
+            problems.append(
+                f"{file_name} does not match its SHA-256 in SOURCE.md; do not edit a copied skill "
+                "(restore it from the pinned commit, see SOURCE.md, Updating)"
+            )
+
+    for extra in sorted(set(copied_skill_files(skill_dir)) - {"SOURCE.md"} - set(listed)):
+        problems.append(f"{extra} is not listed in SOURCE.md; a copied skill holds only the listed files")
+    for file_name in copied_skill_files(skill_dir):
+        path = skill_dir / file_name
+        if not (file_name == "LICENSE" or file_name.endswith(".md")):
+            problems.append(f"{file_name} is not LICENSE or Markdown; a copied skill holds no script or hook")
+        elif path.is_file() and path.stat().st_mode & 0o111:
+            problems.append(f"{file_name} is executable; a copied skill holds no executable file")
+    return problems
+
+
+def check_copied_skills() -> None:
+    """The five skills copied from the agent-skills pack are pinned, hashed and wired nowhere."""
+    commits: dict[str, str] = {}
+    expected_lines: set[str] = set()
+    extras_text = read_or_fail(BUNDLE_EXTRAS) or ""
+    for name in COPIED_SKILLS:
+        skill_dir = SKILLS_DIR / name
+        if skill_dir.is_symlink() or not skill_dir.is_dir():
+            fail(f"{rel(skill_dir)}: missing or is a link")
+            continue
+        for problem in copied_skill_problems(skill_dir):
+            fail(f"{rel(skill_dir)}: {problem}")
+        source_path = skill_dir / "SOURCE.md"
+        found = PINNED_COMMIT.search(source_path.read_text(encoding="utf-8")) if source_path.is_file() else None
+        if found:
+            commits[name] = found.group(1)
+        for file_name in copied_skill_files(skill_dir):
+            expected_lines.add(f"../{name}/{file_name} => {BUNDLE_COPY_DIR}/{name}/{file_name}")
+    present = set(extras_text.splitlines())
+    for line in sorted(expected_lines - present):
+        fail(f"{rel(BUNDLE_EXTRAS)}: add the line {line!r}, so app repos get this file")
+    for line in sorted(present - expected_lines):
+        # Read the line as build-skill-bundles.py does, so another spelling of the destination is caught.
+        # Ignore case and treat a backslash as a slash: some file systems unzip those spellings to the same place.
+        if "=>" not in line or line.strip().startswith("#"):
+            continue
+        dest_text = line.partition("=>")[2].strip()
+        folder = Path(dest_text.replace("\\", "/")).parts[:1]
+        unsafe = [part for part in Path(dest_text).parts if not SAFE_NAME.fullmatch(part)]
+        if [part.casefold() for part in folder] == [BUNDLE_COPY_DIR]:
+            fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} names no file in a copied skill folder; remove it")
+        elif unsafe:
+            fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} has the name {unsafe[0]!r}; {SAFE_NAME_RULE}")
+    # The setup skill reads this folder first. Only the built bundle (a zip in dist/) may hold it.
+    # Every file and folder at any depth is an entry here, so checking each entry's own name checks every path part.
+    for entry in sorted(SETUP_SKILL.rglob("*")):
+        if entry.parent == SETUP_SKILL and entry.name.casefold() == BUNDLE_COPY_DIR:
+            fail(f"{rel(entry)}: remove it; only the built bundle holds {BUNDLE_COPY_DIR}, "
+                 "and setup would use this unchecked copy first")
+        elif not SAFE_NAME.fullmatch(entry.name):
+            fail(f"{rel(SETUP_SKILL)}: rename {str(entry.relative_to(SETUP_SKILL))!r}; {SAFE_NAME_RULE}")
+    if len(set(commits.values())) > 1:
+        fail("the copied skills are pinned to different commits (one batch has one commit): "
+             + ", ".join(f"{n} {c[:7]}" for n, c in sorted(commits.items())))
+
+
 WORKFLOWS = ROOT / ".github" / "workflows"
 CI_WORKFLOW = WORKFLOWS / "ci.yml"
 TESTS_DIR = ROOT / "scripts"
@@ -1723,6 +1852,7 @@ def main() -> int:
     check_merge_scripts()
     check_ticket_chats()
     check_vendored_thermonuclear()
+    check_copied_skills()
     check_accessibility_agents(agents)
     check_workflows()
     run_unit_tests()

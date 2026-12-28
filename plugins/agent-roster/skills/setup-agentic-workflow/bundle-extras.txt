@@ -9,3 +9,23 @@
 ../../agents/design-critic.md => agents/design-critic.md
 ../../agents/accessibility-critic.md => agents/accessibility-critic.md
 ../../coordinator/coordinator-prompt.md => coordinator/coordinator-prompt.md
+# The five skills copied from the agent-skills pack. build-skill-bundles.py puts them in the bundle,
+# and setup-agentic-workflow installs them in an app repo as .claude/skills/<name>/.
+../documentation-and-adrs/LICENSE => skill-copies/documentation-and-adrs/LICENSE
+../documentation-and-adrs/SKILL.md => skill-copies/documentation-and-adrs/SKILL.md
+../documentation-and-adrs/SOURCE.md => skill-copies/documentation-and-adrs/SOURCE.md
+../planning-and-task-breakdown/LICENSE => skill-copies/planning-and-task-breakdown/LICENSE
+../planning-and-task-breakdown/references/shared/definition-of-done.md => skill-copies/planning-and-task-breakdown/references/shared/definition-of-done.md
+../planning-and-task-breakdown/SKILL.md => skill-copies/planning-and-task-breakdown/SKILL.md
+../planning-and-task-breakdown/SOURCE.md => skill-copies/planning-and-task-breakdown/SOURCE.md
+../security-and-hardening/LICENSE => skill-copies/security-and-hardening/LICENSE
+../security-and-hardening/references/hardening-patterns.md => skill-copies/security-and-hardening/references/hardening-patterns.md
+../security-and-hardening/references/shared/security-checklist.md => skill-copies/security-and-hardening/references/shared/security-checklist.md
+../security-and-hardening/SKILL.md => skill-copies/security-and-hardening/SKILL.md
+../security-and-hardening/SOURCE.md => skill-copies/security-and-hardening/SOURCE.md
+../source-driven-development/LICENSE => skill-copies/source-driven-development/LICENSE
+../source-driven-development/SKILL.md => skill-copies/source-driven-development/SKILL.md
+../source-driven-development/SOURCE.md => skill-copies/source-driven-development/SOURCE.md
+../spec-driven-development/LICENSE => skill-copies/spec-driven-development/LICENSE
+../spec-driven-development/SKILL.md => skill-copies/spec-driven-development/SKILL.md
+../spec-driven-development/SOURCE.md => skill-copies/spec-driven-development/SOURCE.md

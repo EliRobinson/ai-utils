@@ -2,6 +2,21 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.40.0
+
+Five skills from Addy Osmani's `agent-skills` pack (MIT) are copied into agent-roster, byte for byte, at one pinned commit. No agent, hook or command names them yet; a later ticket (#140) wires them in. Claude can still load one on its own from its description, so read the "Known conflicts" in each `SOURCE.md`.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds the five skill folders under `.claude/skills/`.
+
+**Changes:**
+
+- **Skills.** `security-and-hardening`, `source-driven-development`, `planning-and-task-breakdown`, `spec-driven-development` and `documentation-and-adrs`, each with the `references/` files it links to, a `LICENSE` and a `SOURCE.md`. The pack had 26 skills at the pinned commit; these are five of them. Their hooks, commands and personas are not copied. The upstream folders for these five had no hook or script.
+- **Checks.** `scripts/validate-plugins.py` checks each copy against the SHA-256 values in its `SOURCE.md`, and fails when a file differs from its hash, when `LICENSE`, `SOURCE.md` or the pinned commit is missing, or when a file is not listed in `SOURCE.md`. It also fails on a link, an executable file, a hash listed twice or a file that is not Markdown or `LICENSE`, and on a `bundle-extras.txt` line that is missing or extra. Names in a bundle destination, and names at any depth in the setup skill folder, may use only letters, digits, `_`, `.` and `-`, may not end in a dot, and may not be a Windows reserved name such as `NUL` or `nul.txt`; `scripts/build-skill-bundles.py` refuses any other name too, in a destination or in a skill's own files. It also refuses a destination that matches one of the skill's own files ignoring case. A test table in `scripts/test_copied_skills.py` covers each case.
+- **Setup.** `setup-agentic-workflow` installs the copies in `.claude/skills/<name>/`, checks each file against its `SOURCE.md` hash, and wires nothing. The standalone bundle carries them through `bundle-extras.txt`.
+
 ## 1.39.1
 
 The hook refuses `--attach` of a symlink, a missing file or a directory, and of any `gh` that shares its line with another command (#132).

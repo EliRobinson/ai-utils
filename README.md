@@ -11,7 +11,11 @@ plugins/
     coordinator/                   coordinator prompt template
     skills/                        route-work (routing table + coordinator rules),
                                    setup-agentic-workflow (installs the workflow into a repo),
-                                   thermo-nuclear-code-quality-review (Cursor's, vendored)
+                                   thermo-nuclear-code-quality-review (Cursor's, vendored),
+                                   five skills copied from Addy Osmani's agent-skills pack
+                                   (security-and-hardening, source-driven-development,
+                                   planning-and-task-breakdown, spec-driven-development,
+                                   documentation-and-adrs)
   clean-up/                      manual-only /clean-up: removes merged branches and worktrees, after your yes
     skills/                        clean-up (+ tests)
   mutation-guided-testing/       opt-in proof of concept: tests that catch bugs, not coverage
@@ -126,7 +130,11 @@ the app's skills settings.
 
 A skill that needs a shared plugin file lists it in a `bundle-extras.txt` in
 its folder (`<source> => <dest>`, relative to the skill folder), and the
-bundle gets its own copy. `setup-agentic-workflow` uses this for the
+bundle gets its own copy. Each name in `<dest>`, and in
+the path of every file in the skill folder, may use only letters, digits, `_`,
+`.` and `-`, may not end in a dot, and may not be a Windows reserved name such
+as `NUL` or `nul.txt`. A `<dest>` that matches one of the skill's own files, ignoring case, is refused.
+`setup-agentic-workflow` uses this for the
 reviewer agents and the coordinator prompt.
 
 A skill that reads `${CLAUDE_PLUGIN_ROOT}` is skipped on purpose. That
@@ -151,6 +159,8 @@ installed plugin, so a skill using it cannot be shipped loose.
 MIT, see [LICENSE](LICENSE). The vendored `thermo-nuclear-code-quality-review`
 skill keeps its own MIT license from Cursor, in
 [its folder](plugins/agent-roster/skills/thermo-nuclear-code-quality-review/LICENSE).
+The five skills copied from Addy Osmani's `agent-skills` pack keep that pack's MIT
+license, copied into each skill folder next to a `SOURCE.md` with the pinned commit.
 
 ## Security
 

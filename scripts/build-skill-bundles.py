@@ -62,6 +62,18 @@ def portability_problem(skill_dir: Path) -> str | None:
 
 
 EXTRAS = "bundle-extras.txt"
+# One name in a bundle path. An allow-list, because unzip can drop or change other characters
+# (macOS drops a tab), so two different names can land on the same file.
+# validate-plugins.py has the same rule.
+RESERVED_NAME = r"(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)"  # Windows devices, with or without an extension
+SAFE_NAME = re.compile(rf"(?!{RESERVED_NAME})[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+SAFE_NAME_RULE = ("use only letters, digits, _, . and -, do not end a name with a dot, "
+                  "and do not use a Windows reserved name such as NUL")
+
+
+def own_files(skill_dir: Path) -> list[Path]:
+    """The skill's own files, as paths inside the skill folder, not counting bundle-extras.txt."""
+    return sorted(p.relative_to(skill_dir) for p in skill_dir.rglob("*") if p.is_file() and p.name != EXTRAS)
 
 
 def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
@@ -71,12 +83,17 @@ def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
     agents) lists it in bundle-extras.txt as `<source> => <dest>`, both
     relative to the skill folder. The plugin keeps one copy; the bundle gets
     its own. Blank lines and lines starting with # are ignored. Raises
-    ValueError on a bad line, before any bundle is written.
+    ValueError on a bad line, before any bundle is written. A dest with a
+    backslash is a bad line, and so is one that differs from an earlier dest
+    or from one of the skill's own files only by case, because some file
+    systems unzip both to the same file. Each
+    name in a dest must match SAFE_NAME.
     """
     listing = skill_dir / EXTRAS
     if not listing.is_file():
         return []
     pairs = []
+    own = {path.as_posix().casefold() for path in own_files(skill_dir)}
     for number, raw in enumerate(listing.read_text().splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -88,29 +105,43 @@ def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
         src = (skill_dir / source).resolve()
         if not src.is_file():
             raise ValueError(f"{where}: source {source} does not exist")
+        if "\\" in dest_text:
+            raise ValueError(f"{where}: dest {dest_text} must use / and not a backslash")
         dest = Path(dest_text)
         if dest.is_absolute() or ".." in dest.parts:
             raise ValueError(f"{where}: dest {dest_text} must stay inside the skill folder")
+        unsafe = [part for part in dest.parts if not SAFE_NAME.fullmatch(part)]
+        if unsafe:
+            raise ValueError(f"{where}: dest {dest_text!r} has the name {unsafe[0]!r}; {SAFE_NAME_RULE}")
+        if dest.as_posix().casefold() in own:
+            raise ValueError(f"{where}: dest {dest_text} matches a file in the skill folder, ignoring case")
         if (skill_dir / dest).exists():
             raise ValueError(f"{where}: dest {dest_text} already exists in the skill folder")
-        if dest in (d for _, d in pairs):
+        if str(dest).casefold() in (str(d).casefold() for _, d in pairs):
             raise ValueError(f"{where}: dest {dest_text} is listed twice")
         pairs.append((src, dest))
     return pairs
 
 
 def build(skill_dir: Path) -> Path:
-    """Zip one skill folder into dist/<name>.skill."""
+    """Zip one skill folder into dist/<name>.skill.
+
+    Raises ValueError, before the bundle is written, when extras() does or when
+    a name in the path of one of the skill's own files does not match SAFE_NAME.
+    """
     name = skill_dir.name
     bundle = DIST / f"{name}.skill"
 
-    files = sorted(p for p in skill_dir.rglob("*") if p.is_file() and p.name != EXTRAS)
+    files = own_files(skill_dir)
+    for inside in files:
+        if not all(SAFE_NAME.fullmatch(part) for part in inside.parts):
+            raise ValueError(f"rename {str(inside)!r}; {SAFE_NAME_RULE}")
     shared = extras(skill_dir)
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
-        for path in files:
+        for inside in files:
             # Every entry sits under a single top-level folder named for the
             # skill, which is the layout the apps expect.
-            z.write(path, Path(name) / path.relative_to(skill_dir))
+            z.write(skill_dir / inside, Path(name) / inside)
         for src, dest in shared:
             z.write(src, Path(name) / dest)
 

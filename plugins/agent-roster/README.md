@@ -16,6 +16,9 @@ skills/setup-agentic-workflow/   installs the workflow rules, reviewers and hook
   bundle-extras.txt                pulls the reviewer agents and coordinator prompt into the standalone bundle
 skills/thermo-nuclear-code-quality-review/
                                  Cursor's review skill, vendored at a pinned commit (SOURCE.md, LICENSE)
+skills/security-and-hardening/, source-driven-development/, planning-and-task-breakdown/,
+  spec-driven-development/, documentation-and-adrs/
+                                 five skills copied byte for byte from Addy Osmani's agent-skills pack (SOURCE.md, LICENSE)
 ```
 
 | Agent | Job | Model | Tools |
@@ -126,6 +129,15 @@ To check a machine, compare two values with the commit above: `source.ref` for `
 `thermonuclear-reviewer` loads `agent-roster:thermo-nuclear-code-quality-review` with the `Skill` tool. The skill is Cursor's, vendored with one change and a pinned commit. `skills/thermo-nuclear-code-quality-review/SOURCE.md` has the source, licence, the change and the update steps. The standalone bundle that `scripts/build-skill-bundles.py` builds for it is not a substitute: the reviewer asks for the namespaced name, which only the plugin provides.
 
 A repo set up with an older version has an older hook, older docs and older agent files (for example, ones that still open a draft PR before the reviews, or a `thermonuclear-reviewer.md` that still reads `~/.claude/skills/`). Rerun the `setup-agentic-workflow` skill there to upgrade it.
+
+### The copied skills
+
+Five skills come from Addy Osmani's `agent-skills` pack (MIT): `security-and-hardening`, `source-driven-development`, `planning-and-task-breakdown`, `spec-driven-development` and `documentation-and-adrs`.
+
+- Each folder is a byte-for-byte copy at one pinned commit. Its `SOURCE.md` has the source, the SHA-256 of every file, the links that do not resolve and the places where the skill disagrees with our rules. Where they disagree, our rules win (`docs/adr/0001-six-phase-lifecycle.md`).
+- `scripts/validate-plugins.py` fails if a file changes, if `LICENSE` or `SOURCE.md` is missing, or if a file that `SOURCE.md` does not list (a hook, for example) is added.
+- `setup-agentic-workflow` copies them into an app repo's `.claude/skills/`.
+- No agent file names them yet. Claude can still load one on its own, because each description says when to use it, so read the "Known conflicts" in its `SOURCE.md`.
 
 ### Upgrading to 1.8.0
 
@@ -283,6 +295,7 @@ Then it installs:
 - `docs/agents/git-workflow.md`, `review-gate.md` and `multi-agent.md`;
 - `docs/agents/issue-tracker.md`, the repo's ticketing tool setting, and on a yes the owner's own default (see below), with tracker copies for an MCP tracker;
 - `docs/agents/coordinator-prompt.md`, the coordinator prompt filled in for that repo;
+- the five copied skills (see "The copied skills") into `.claude/skills/`, checked against their `SOURCE.md` hashes;
 - the reviewer agents into `.claude/agents/`, copied from `agents/` here (for an MCP tracker, tracker copies of every agent instead);
 - `scripts/agent-hook-shell.mjs`, the shell reader both hooks share;
 - `scripts/guard-main-checkout-hook.mjs`, which refuses tree-changing git in the main checkout (escape: `ALLOW_MAIN_CHECKOUT_WRITE=1` on one command);

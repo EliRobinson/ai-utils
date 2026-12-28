@@ -1,0 +1,5 @@
+plugins/agent-roster/skills/security-and-hardening/** -text
+plugins/agent-roster/skills/source-driven-development/** -text
+plugins/agent-roster/skills/planning-and-task-breakdown/** -text
+plugins/agent-roster/skills/spec-driven-development/** -text
+plugins/agent-roster/skills/documentation-and-adrs/** -text
