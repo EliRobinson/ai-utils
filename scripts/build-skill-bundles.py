@@ -71,7 +71,9 @@ def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
     agents) lists it in bundle-extras.txt as `<source> => <dest>`, both
     relative to the skill folder. The plugin keeps one copy; the bundle gets
     its own. Blank lines and lines starting with # are ignored. Raises
-    ValueError on a bad line, before any bundle is written.
+    ValueError on a bad line, before any bundle is written. A dest with a
+    backslash is a bad line, and so is one that differs from an earlier dest
+    only by case, because some file systems unzip both to the same file.
     """
     listing = skill_dir / EXTRAS
     if not listing.is_file():
@@ -88,12 +90,14 @@ def extras(skill_dir: Path) -> list[tuple[Path, Path]]:
         src = (skill_dir / source).resolve()
         if not src.is_file():
             raise ValueError(f"{where}: source {source} does not exist")
+        if "\\" in dest_text:
+            raise ValueError(f"{where}: dest {dest_text} must use / and not a backslash")
         dest = Path(dest_text)
         if dest.is_absolute() or ".." in dest.parts:
             raise ValueError(f"{where}: dest {dest_text} must stay inside the skill folder")
         if (skill_dir / dest).exists():
             raise ValueError(f"{where}: dest {dest_text} already exists in the skill folder")
-        if dest in (d for _, d in pairs):
+        if str(dest).casefold() in (str(d).casefold() for _, d in pairs):
             raise ValueError(f"{where}: dest {dest_text} is listed twice")
         pairs.append((src, dest))
     return pairs

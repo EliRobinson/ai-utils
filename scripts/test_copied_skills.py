@@ -1,13 +1,15 @@
 """Tests for the byte-for-byte copied skills (#139): a good copy passes, and any
 drift from its SOURCE.md, or any file that should not be there, fails. The repo
 level check (check_copied_skills) is covered with its folders patched to a
-temp tree. Edits are in a temp folder only.
+temp tree, and so are the destinations build-skill-bundles.py refuses. Edits
+are in a temp folder only.
 
 validate-plugins.py runs these with the other scripts/test_*.py files.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +17,10 @@ from typing import Callable, NamedTuple
 from unittest import mock
 
 from test_validate_plugins import vp
+
+spec = importlib.util.spec_from_file_location("build_skill_bundles", Path(__file__).with_name("build-skill-bundles.py"))
+bundles = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bundles)
 
 
 class CopiedSkillCase(NamedTuple):
@@ -140,6 +146,7 @@ class RepoLevelCase(NamedTuple):
     extras: Callable[[list[str]], list[str]]  # edits the good bundle-extras lines
     skills: Callable[[Path], None]  # edits the temp skills folder
     expected: str  # a part of a message it must print, or "" for none
+    setup: Callable[[Path], None] = lambda setup: None  # edits the temp setup skill folder
 
 
 def skill_names(root: Path) -> list[str]:
@@ -162,6 +169,12 @@ REPO_CASES = [
     RepoLevelCase("A bundle line with a ./ destination fails.",
                   lambda lines: lines + ["../../x.mjs => ./skill-copies/one/x.mjs"], lambda root: None,
                   "names no file in a copied skill folder"),
+    RepoLevelCase("A bundle line whose destination folder is in another case fails.",
+                  lambda lines: lines + ["../../x.mjs => Skill-Copies/one/SKILL.md"], lambda root: None,
+                  "names no file in a copied skill folder"),
+    RepoLevelCase("A bundle line whose destination uses backslashes fails.",
+                  lambda lines: lines + ["../../x.mjs => skill-copies\\one\\x.mjs"], lambda root: None,
+                  "names no file in a copied skill folder"),
     RepoLevelCase("A skill folder that is a link fails.",
                   lambda lines: lines, lambda root: (__import__("shutil").rmtree(root / "two"), (root / "two").symlink_to("one")),
                   "two: missing or is a link"),
@@ -169,6 +182,20 @@ REPO_CASES = [
                   "two: missing"),
     RepoLevelCase("Two skills pinned to different commits fail, and the message names them.", lambda lines: lines,
                   lambda root: make_skill(root, "two", "b" * 40), "one aaaaaaa, two bbbbbbb"),
+]
+
+SETUP_CASES = [
+    RepoLevelCase("A setup skill with no skill-copies entry passes.", lambda lines: lines, lambda root: None, ""),
+    RepoLevelCase("A skill-copies folder in the setup skill fails.", lambda lines: lines, lambda root: None,
+                  "setup/skill-copies: remove it", edit("skill-copies/one/SKILL.md", "x\n")),
+    RepoLevelCase("A Skill-Copies folder in the setup skill fails, because case does not matter.",
+                  lambda lines: lines, lambda root: None,
+                  "setup/Skill-Copies: remove it", edit("Skill-Copies/one/SKILL.md", "x\n")),
+    RepoLevelCase("A file named skill-copies in the setup skill fails.", lambda lines: lines, lambda root: None,
+                  "setup/skill-copies: remove it", edit("skill-copies", "x\n")),
+    RepoLevelCase("A skill-copies link in the setup skill fails, even when its target is missing.",
+                  lambda lines: lines, lambda root: None,
+                  "setup/skill-copies: remove it", lambda setup: (setup / "skill-copies").symlink_to("gone")),
 ]
 
 
@@ -182,21 +209,66 @@ class RepoLevelChecks(unittest.TestCase):
                 make_skill(skills, name)
             good = [f"../{n}/{f} => skill-copies/{n}/{f}" for n in names for f in vp.copied_skill_files(skills / n)]
             case.skills(skills)
-            extras = root / "bundle-extras.txt"
+            setup = root / "setup"
+            setup.mkdir()
+            case.setup(setup)
+            extras = setup / "bundle-extras.txt"
             extras.write_text("\n".join(case.extras(good)) + "\n", encoding="utf-8")
-            with mock.patch.multiple(vp, ROOT=root, SKILLS_DIR=skills, COPIED_SKILLS=names,
+            with mock.patch.multiple(vp, ROOT=root, SKILLS_DIR=skills, SETUP_SKILL=setup, COPIED_SKILLS=names,
                                      BUNDLE_EXTRAS=extras, problems=[]), mock.patch("sys.stderr"):
                 vp.check_copied_skills()
                 return list(vp.problems)
 
-    def test_each_case_reports_what_it_should(self):
-        for case in REPO_CASES:
+    def assert_cases(self, cases: list[RepoLevelCase]) -> None:
+        for case in cases:
             with self.subTest(case.name):
                 found = self.run_check(case)
                 if case.expected:
                     self.assertTrue(any(case.expected in problem for problem in found), found)
                 else:
                     self.assertEqual(found, [])
+
+    def test_each_case_reports_what_it_should(self):
+        self.assert_cases(REPO_CASES)
+
+    def test_the_setup_skill_holds_no_skill_copies_entry(self):
+        self.assert_cases(SETUP_CASES)
+
+
+class BundleDestinationCase(NamedTuple):
+    name: str  # one full sentence: what the case shows
+    destinations: tuple[str, ...]  # one bundle-extras line each
+    expected: str  # a part of the error it must raise, or "" for none
+
+
+BUNDLE_DESTINATION_CASES = [
+    BundleDestinationCase("Two different destinations pass.", ("copies/a.md", "copies/b.md"), ""),
+    BundleDestinationCase("A destination with a backslash is refused.", ("copies\\a.md",), "not a backslash"),
+    BundleDestinationCase("Two destinations that differ only by case are refused.", ("copies/a.md", "Copies/A.md"),
+                          "is listed twice"),
+]
+
+
+class BundleDestinationChecks(unittest.TestCase):
+    def error_for(self, destinations: tuple[str, ...]) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = Path(tmp) / "skill"
+            edit("../x.md", "x\n")(skill)
+            edit("bundle-extras.txt", "".join(f"../x.md => {d}\n" for d in destinations))(skill)
+            try:
+                bundles.extras(skill)
+            except ValueError as error:
+                return str(error)
+            return ""
+
+    def test_each_case_raises_what_it_should(self):
+        for case in BUNDLE_DESTINATION_CASES:
+            with self.subTest(case.name):
+                found = self.error_for(case.destinations)
+                if case.expected:
+                    self.assertIn(case.expected, found)
+                else:
+                    self.assertEqual(found, "")
 
 
 if __name__ == "__main__":

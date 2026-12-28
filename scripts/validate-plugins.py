@@ -1599,9 +1599,15 @@ def check_copied_skills() -> None:
         fail(f"{rel(BUNDLE_EXTRAS)}: add the line {line!r}, so app repos get this file")
     for line in sorted(present - expected_lines):
         # Read the line as build-skill-bundles.py does, so another spelling of the destination is caught.
-        dest = Path(line.partition("=>")[2].strip())
-        if "=>" in line and dest.parts[:1] == (BUNDLE_COPY_DIR,):
+        # Ignore case and treat a backslash as a slash: some file systems unzip those spellings to the same place.
+        dest = Path(line.partition("=>")[2].strip().replace("\\", "/"))
+        if "=>" in line and [part.casefold() for part in dest.parts[:1]] == [BUNDLE_COPY_DIR]:
             fail(f"{rel(BUNDLE_EXTRAS)}: the line {line!r} names no file in a copied skill folder; remove it")
+    # The setup skill reads this folder first. Only the built bundle (a zip in dist/) may hold it.
+    for entry in sorted(SETUP_SKILL.iterdir()):
+        if entry.name.casefold() == BUNDLE_COPY_DIR:
+            fail(f"{rel(entry)}: remove it; only the built bundle holds {BUNDLE_COPY_DIR}, "
+                 "and setup would use this unchecked copy first")
     if len(set(commits.values())) > 1:
         fail("the copied skills are pinned to different commits (one batch has one commit): "
              + ", ".join(f"{n} {c[:7]}" for n, c in sorted(commits.items())))
