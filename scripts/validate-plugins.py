@@ -3,7 +3,8 @@
 
 Checks the things that silently stop a plugin or skill from loading — a
 mangled frontmatter block, a manifest name, version or description that
-drifted from its marketplace entry, a ${CLAUDE_PLUGIN_ROOT} path left behind
+drifted from its marketplace entry (or a marketplace entry with no
+description), a JSON file that is not an object, a ${CLAUDE_PLUGIN_ROOT} path left behind
 by a move. It also runs each skill's scripts/check-*.mjs self-check when node
 is installed, runs the unit tests in scripts/test_*.py and in each skill's
 scripts/tests/, and checks the GitHub Actions workflows (rules in
@@ -49,11 +50,15 @@ def fail(msg: str) -> None:
 
 def load_json(path: Path) -> dict | None:
     try:
-        return json.loads(path.read_text())
+        data = json.loads(path.read_text())
     except FileNotFoundError:
         fail(f"{path.relative_to(ROOT)}: missing")
     except json.JSONDecodeError as exc:
         fail(f"{path.relative_to(ROOT)}: invalid JSON — {exc}")
+    else:
+        if isinstance(data, dict):
+            return data
+        fail(f"{path.relative_to(ROOT)}: not a JSON object ({{...}})")
     return None
 
 
@@ -1740,8 +1745,8 @@ def excerpt(text: str, at: int, width: int = 30) -> str:
 
 
 def check_manifest(source: str, entry: dict, manifest: dict) -> None:
-    """A plugin.json must have a description, and must agree with its
-    marketplace entry on name and on any version or description the entry sets."""
+    """A plugin.json and its marketplace entry must each have a description, and
+    must agree on name, description and any version the entry sets."""
     entry_name = entry.get("name", "<unnamed>")
     if manifest.get("name") != entry_name:
         fail(
@@ -1756,11 +1761,14 @@ def check_manifest(source: str, entry: dict, manifest: dict) -> None:
             "decide which is current and copy it to the other file"
         )
 
+    wanted = entry.get("description")
+    if wanted is None or (isinstance(wanted, str) and not wanted.strip()):
+        fail(f"marketplace.json: entry {entry_name!r} has no description")
+
     description = manifest.get("description")
     if not isinstance(description, str) or not description.strip():
         fail(f"{source}: plugin.json has no description (it must be a non-empty string)")
-    elif "description" in entry and description != entry["description"]:
-        wanted = entry["description"]
+    elif wanted is not None and description != wanted:
         if not isinstance(wanted, str):
             fail(
                 f"{source}: plugin.json description does not match its {MARKETPLACE_REL} "
