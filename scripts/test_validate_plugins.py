@@ -301,7 +301,7 @@ class LoadJson(unittest.TestCase):
     def test_non_object_is_reported_and_returns_none(self):
         for text in ("[]", '["x"]', "null", '"x"', "0", "false"):
             with self.subTest(text):
-                self.assertEqual(self.load(text), (None, ["m.json: not a JSON object ({...})"]))
+                self.assertEqual(self.load(text), (None, ["m.json: must be a JSON object, not a list or a single value"]))
 
     def test_invalid_json_is_reported(self):
         result, found = self.load("{")
@@ -373,7 +373,7 @@ class CheckManifest(unittest.TestCase):
         for value in ("", " \t\n"):
             with self.subTest(value=value):
                 out = self.run_check({**self.ENTRY, "description": value}, dict(self.ENTRY))
-                self.assertEqual(out[:1], ["marketplace.json: entry 'p' has no description"])
+                self.assertEqual(out, ["marketplace.json: entry 'p' has no description"])
 
     def test_different_version_fails(self):
         out = self.run_check(self.ENTRY, {**self.ENTRY, "version": "1.0.1"})

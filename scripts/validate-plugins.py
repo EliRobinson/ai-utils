@@ -3,9 +3,9 @@
 
 Checks the things that silently stop a plugin or skill from loading — a
 mangled frontmatter block, a manifest name, version or description that
-drifted from its marketplace entry (or a marketplace entry with no
-description), a JSON file that is not an object, a ${CLAUDE_PLUGIN_ROOT} path left behind
-by a move. It also runs each skill's scripts/check-*.mjs self-check when node
+drifted from its marketplace entry, a marketplace entry with no description,
+a plugin.json or marketplace.json that is not a JSON object, a
+${CLAUDE_PLUGIN_ROOT} path left behind by a move. It also runs each skill's scripts/check-*.mjs self-check when node
 is installed, runs the unit tests in scripts/test_*.py and in each skill's
 scripts/tests/, and checks the GitHub Actions workflows (rules in
 docs/agents/ci.md). It is the whole test gate, locally and in CI.
@@ -58,7 +58,7 @@ def load_json(path: Path) -> dict | None:
     else:
         if isinstance(data, dict):
             return data
-        fail(f"{path.relative_to(ROOT)}: not a JSON object ({{...}})")
+        fail(f"{path.relative_to(ROOT)}: must be a JSON object, not a list or a single value")
     return None
 
 
@@ -1764,6 +1764,7 @@ def check_manifest(source: str, entry: dict, manifest: dict) -> None:
     wanted = entry.get("description")
     if wanted is None or (isinstance(wanted, str) and not wanted.strip()):
         fail(f"marketplace.json: entry {entry_name!r} has no description")
+        wanted = None
 
     description = manifest.get("description")
     if not isinstance(description, str) or not description.strip():

@@ -103,9 +103,9 @@ python3 scripts/validate-plugins.py
 
 It catches the failures that are silent at load time: mangled skill
 frontmatter, a `SKILL.md` whose `name:` drifted from its folder, a manifest
-version or description out of step with its marketplace entry (or a
-marketplace entry with no description, or a JSON file that is not an object), a duplicate
-skill name across plugins, and any `${CLAUDE_PLUGIN_ROOT}` path left dangling
+version or description out of step with its marketplace entry, a marketplace
+entry with no description, a `plugin.json` or `marketplace.json` that is not a
+JSON object, a duplicate skill name across plugins, and any `${CLAUDE_PLUGIN_ROOT}` path left dangling
 by a move. It also checks that `accessibility-critic` and `implementer-ui`
 list exactly the read-only `accessibility-agents` MCP tools, that every agent
 that edits files can open that plugin's edit gate, that agent-roster declares
