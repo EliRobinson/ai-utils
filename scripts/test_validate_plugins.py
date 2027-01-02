@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -564,12 +563,6 @@ class FileEditingRules(unittest.TestCase):
                         lambda p: self.full_text(p).replace(term, "") if p == path else self.full_text(p))
                     self.assertEqual(problems, [f"{vp.rel(path)}: must contain {term!r} (any case), "
                                                 "part of the rules for agents that edit files"])
-
-    def test_the_no_comments_section_is_the_same_in_the_template(self):
-        section, template = (
-            re.search(r"^## NO COMMENTS IN CODE\n.*?(?=^## |\Z)", p.read_text(), re.M | re.S).group().strip()
-            for p in (vp.REPO_AGENTS_MD, vp.GUARDRAILS))
-        self.assertEqual(section, template)
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")

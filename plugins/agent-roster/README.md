@@ -51,7 +51,7 @@ The five agents that edit files (`implementer-engine`, `implementer-ui`, `mechan
 - **Stop rule:** after 3 failed fixes on one problem, the agent stops and reports it to its coordinator: the problem, what it tried, what happened each time and what it suspects. A builder does one round, reports and stops: a new approach comes as a new, short brief to a new agent, never by resuming it. This count is separate from the review round and its fix check. `pr-finisher` counts per review finding; see [its prompt](agents/pr-finisher.md). `pr-finisher`'s one rerun of a failed reviewer does not count as a fix.
 - **Checks in the report:** each check (lint, tests, typecheck and any other) is the command plus its result, or `not run: <why>`, with no secrets in quoted commands or output.
 - **Push check:** they stage only the files they mean to change, and check the file list of every commit before each push (Git 2.36 or later). The command and why it works are in the "Staging and the push check" section of the [git-workflow.md template](skills/setup-agentic-workflow/templates/docs-agents/git-workflow.md#staging-and-the-push-check).
-- **No comments in code:** they write no comments, except a short list such as license headers and lines a tool reads. In the code they change, they remove comments that are not on the list; `mechanical-editor` leaves existing ones alone. A repo's own rule about comments wins. `correctness-critic` flags a comment the diff adds against the rule.
+- **No comments in code:** they write no comments, except a short list such as license headers and lines a tool reads. In the code they change, they remove comments that are not on the list; `mechanical-editor` leaves existing ones alone. A repo's own rule about comments wins. `correctness-critic` flags a comment the diff adds against the rule. It runs on Risky PRs, and on Normal PRs that change code or tests.
 
 ## Skills the agents need
 
@@ -315,7 +315,7 @@ It asks before changing GitHub settings. That covers a `main` ruleset and the me
 
 The guardrails include the unit-test rule: no copied test bodies (use a parametrized table instead), and each test checks one behaviour. The implementers write tests this way. `correctness-critic` flags a test that checks several behaviours, and `dry-critic` flags copied test bodies. `correctness-critic` also lists each acceptance criterion of the ticket with its test, or marks it `not covered` or `not testable: <why>`.
 
-They also include the no-comments rule: no comments in code, except a short list. Setup leaves it out of a repo that has its own rule about comments.
+They also include the no-comments rule: no comments in code, except a short list. Setup leaves it out of a repo that has its own rule about comments. The plugin's agents follow the rule even in a repo that is not set up. To use another rule, write it in that repo's `AGENTS.md`.
 
 The reviewer agents and the coordinator prompt have one copy each, in `agents/` and `coordinator/`. Installed as a plugin, the skill reads them from there. For the standalone `.skill` bundle, `scripts/build-skill-bundles.py` copies them in, as listed in the skill's `bundle-extras.txt`. `scripts/validate-plugins.py` runs the hooks' self-check.
 
