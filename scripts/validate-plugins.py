@@ -787,6 +787,8 @@ FILE_EDITING_RULE_TERMS = {
     GUARDRAILS: ["never write comments in code"],
     REPO_AGENTS_MD: ["never write comments in code"],
     AGENT_ROSTER / "agents" / "correctness-critic.md": ["flag a comment the diff adds"],
+    AGENT_ROSTER / "agents" / "mechanical-editor.md": ["this wins over the removal part of the no-comments rule"],
+    SETUP_SKILL_MD: ["if the repo has its own rule about comments in code, keep it"],
 }
 
 

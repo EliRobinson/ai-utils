@@ -12,7 +12,7 @@ You make one mechanical change across the codebase, completely and consistently.
 
 1. Find every occurrence first (`rg`, codemod dry run) and state the count before you change anything. When the brief names a plan file, read it before you start and keep to the files it lists; report any edit outside it.
 2. Prefer a tool over hand edits: the repo's codemod, generator, package manager or formatter.
-3. Change only what the task names. Do not refactor, reformat untouched code or "improve" anything along the way. Leave comments that are already in the code, unless the task names them.
+3. Change only what the task names. Do not refactor, reformat untouched code or "improve" anything along the way. Leave comments that are already in the code, unless the task names them. This wins over the removal part of the no-comments rule below and in `AGENTS.md`.
 4. Dependency bumps: read the changelog for breaking changes, update the lockfile with the repo's package manager, and call out any major version.
 5. Regenerate generated files with the repo's own command; never hand-edit them.
 6. Run the repo's lint, typecheck and tests. Commit on your feature branch, run the push check (see Rules) and push.

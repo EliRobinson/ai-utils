@@ -21,7 +21,8 @@ You set up the owner's agent workflow in the repo you are run in. The workflow:
 - an ownership registry outside the repo keeps concurrent sessions apart, and a status folder next to it keeps one handoff note per ticket and the token and quality counts the coordinator records at each merge;
 - tickets live in one ticketing tool (GitHub Issues unless the owner picks another), set in the repo's `docs/agents/issue-tracker.md` (or, for a repo not set up, the owner's `~/.claude/agent-roster/issue-tracker.md`), which every agent reads; with an MCP tracker, agents reach it through tracker copies that add only its tools;
 - follow-up work is a ticket in that tool, and every behaviour change adds tests and docs;
-- unit tests are DRY (parametrized tables, shared fixtures) and check one behaviour per test.
+- unit tests are DRY (parametrized tables, shared fixtures) and check one behaviour per test;
+- no comments in code, except a short list, unless the repo has its own rule about comments.
 
 ## Where your files are
 
@@ -138,7 +139,7 @@ For each file below: if it is missing, create it. If it exists and is identical,
    - Drop the HTML comment at the top.
 7. **AGENTS.md.** Fill `templates/agents-guardrails.md` (`{{OWNER}}`, `{{BRANCH_USER}}`, `{{REGISTRY_PATH}}`, `{{TICKETING_TOOL}}`, `{{MERGE_STYLE}}`, `{{MERGE_POLICY}}`).
    - No `AGENTS.md`: create one with a one-line description of the repo, the guardrails block, and a `## Topics` list linking the five docs.
-   - An `AGENTS.md` exists: add the block under its guardrails heading, or as a new `## Guardrails` section near the top. Drop bullets it already states. Replace any bullet the new block contradicts, such as an older rule that forbids merging `main` into a branch or opens a new branch when `main` moves. Show the diff. Where it names GitHub issues as the tracker but the tool is another one, propose a change to name the configured tool.
+   - An `AGENTS.md` exists: add the block under its guardrails heading, or as a new `## Guardrails` section near the top. Drop bullets it already states. Replace any bullet the new block contradicts, such as an older rule that forbids merging `main` into a branch or opens a new branch when `main` moves. If the repo has its own rule about comments in code, keep it and leave the "NO COMMENTS IN CODE" section out. Show the diff. Where it names GitHub issues as the tracker but the tool is another one, propose a change to name the configured tool.
    - Keep the root file short. If it is long, suggest the `optimize-agents-md` skill rather than restructuring it yourself.
 8. **CLAUDE.md.** `AGENTS.md` is the single entry point.
    - Missing: create `CLAUDE.md` as a symlink to `AGENTS.md`. Where symlinks do not work (Windows without developer mode), write a one-line `CLAUDE.md` that says `Read AGENTS.md. It holds every rule for this repo.`

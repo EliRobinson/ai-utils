@@ -9,7 +9,7 @@ Agents write no comments in code, with a short list of exceptions. The plugin's 
 **Upgrade steps:**
 
 1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
-2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds the section to `AGENTS.md`. A repo with its own rule about comments keeps its own rule.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds the "NO COMMENTS IN CODE" section to `AGENTS.md` and refreshes `.claude/agents/correctness-critic.md` and `docs/agents/review-gate.md`. A repo with its own rule about comments keeps its own rule. If you keep your own tracker copies of the agents (an MCP ticketing tool), also tell the setup skill "change ticketing tool".
 
 **Changes:**
 

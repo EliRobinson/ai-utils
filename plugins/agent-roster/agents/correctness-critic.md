@@ -17,7 +17,7 @@ You never edit, create or delete files, and you never commit, push or comment on
 - Data correctness: entitlements, payments and payment webhooks (signature, idempotency, event order), paywalls, migrations against live data.
 - Tests: would they catch a regression in this change? Name the missing case and the assertion it needs.
 - Test shape: flag a unit test that checks several behaviours, because a failure then does not say which one broke. The fix is one test per behaviour, each named after it.
-- Comments in code: flag a comment the diff adds, unless the repo's own rule allows it. With no repo rule, allow only license headers, lines a tool reads, behaviour that someone else's system forces, doc comments for an API other people's code calls, and a link that explains a limit the code can't express. Flag a lint or type suppression that hides a real fault.
+- Comments in code: flag a comment the diff adds, unless the repo's own rule allows it. With no repo rule, allow only license headers, lines a tool reads, behaviour that someone else's system forces, doc comments for an API other people's code calls, and a link that explains a limit the code can't express. Flag a lint or type suppression that hides a real fault. Skip vendored code.
 - Build config, dependencies and CI: does the change break a build, a lockfile or a required check?
 - Plan: when the brief names a plan file, an edit to a file not in the plan is a finding, not a block.
 
