@@ -282,6 +282,33 @@ class RunSkillTests(unittest.TestCase):
                 self.assertEqual([needle in p for p in found], [True] if needle else [], found)
 
 
+class LoadJson(unittest.TestCase):
+    """load_json reports a file that is not a JSON object instead of crashing the caller."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+
+    def load(self, text: str) -> tuple[object, list[str]]:
+        (self.root / "m.json").write_text(text)
+        with mock.patch.multiple(vp, ROOT=self.root, problems=[]):
+            return vp.load_json(self.root / "m.json"), list(vp.problems)
+
+    def test_object_is_returned(self):
+        self.assertEqual(self.load('{"a": 1}'), ({"a": 1}, []))
+
+    def test_non_object_is_reported_and_returns_none(self):
+        for text in ("[]", '["x"]', "null", '"x"', "0", "false"):
+            with self.subTest(text):
+                self.assertEqual(self.load(text), (None, ["m.json: must be a JSON object, not a list or a single value"]))
+
+    def test_invalid_json_is_reported(self):
+        result, found = self.load("{")
+        self.assertEqual((result, [p[:len("m.json: invalid JSON")] for p in found]),
+                         (None, ["m.json: invalid JSON"]))
+
+
 class CheckManifest(unittest.TestCase):
     ENTRY = {"name": "p", "version": "1.0.0", "description": "Does a thing."}
     ENTRY_NO_DESCRIPTION = {"name": "p", "version": "1.0.0"}
@@ -331,12 +358,22 @@ class CheckManifest(unittest.TestCase):
             self.assertEqual(out, self.NO_DESCRIPTION, value)
 
     def test_non_string_entry_description_fails(self):
-        out = self.run_check({**self.ENTRY, "description": None}, dict(self.ENTRY))
-        self.assertEqual(len(out), 1, out)
-        self.assertIn("entry None, which is not a string", out[0])
+        for value in (0, False, [], {}, 42):
+            with self.subTest(value=value):
+                out = self.run_check({**self.ENTRY, "description": value}, dict(self.ENTRY))
+                self.assertEqual([f"entry {value!r}, which is not a string" in p for p in out], [True], out)
 
-    def test_entry_without_description_skips_the_match(self):
-        self.assertEqual(self.run_check(self.ENTRY_NO_DESCRIPTION, dict(self.ENTRY)), [])
+    def test_entry_without_description_fails(self):
+        for label, extra in (("missing", {}), ("null", {"description": None})):
+            with self.subTest(label):
+                out = self.run_check({**self.ENTRY_NO_DESCRIPTION, **extra}, dict(self.ENTRY))
+                self.assertEqual(out, ["marketplace.json: entry 'p' has no description"])
+
+    def test_blank_entry_description_fails(self):
+        for value in ("", " \t\n"):
+            with self.subTest(value=value):
+                out = self.run_check({**self.ENTRY, "description": value}, dict(self.ENTRY))
+                self.assertEqual(out, ["marketplace.json: entry 'p' has no description"])
 
     def test_different_version_fails(self):
         out = self.run_check(self.ENTRY, {**self.ENTRY, "version": "1.0.1"})
