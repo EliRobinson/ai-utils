@@ -2,6 +2,21 @@
 
 1.8.0 is the first version published in this public repo. Earlier entries are kept for reference.
 
+## 1.41.0
+
+Agents write no comments in code, with a short list of exceptions. The plugin's own agents carry the rule, so it applies as soon as the plugin is updated.
+
+**Upgrade steps:**
+
+1. `claude plugin marketplace update ai-utils`, then `claude plugin update agent-roster@ai-utils`, then restart Claude Code.
+2. Rerun `setup-agentic-workflow` in each repo, and merge its setup PR. It adds the section to `AGENTS.md`. A repo with its own rule about comments keeps its own rule.
+
+**Changes:**
+
+- **Agents.** The five agents that edit files carry the rule word for word, and `scripts/validate-plugins.py` checks it. `mechanical-editor` leaves existing comments alone, because it changes only what its task names. `correctness-critic` flags a comment the diff adds against the rule.
+- **Guardrails.** `templates/agents-guardrails.md` and this repo's `AGENTS.md` carry the same section. It lists the comments an agent may write, and what to do with comments already in the code. They are not removed in bulk.
+- **Copied skills.** `documentation-and-adrs` and `source-driven-development` tell agents to write some comments this rule does not allow. The rule wins, as the guardrails say. Each `SOURCE.md` now lists this under "Known conflicts".
+
 ## 1.40.0
 
 Five skills from Addy Osmani's `agent-skills` pack (MIT) are copied into agent-roster, byte for byte, at one pinned commit. No agent, hook or command names them yet; a later ticket (#140) wires them in. Claude can still load one on its own from its description, so read the "Known conflicts" in each `SOURCE.md`.
