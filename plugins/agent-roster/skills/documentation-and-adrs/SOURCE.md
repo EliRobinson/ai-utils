@@ -29,6 +29,7 @@ Where this skill disagrees with `AGENTS.md` or `docs/agents/`, our rules win (se
 - **Changelog.** It describes a user-facing changelog. In this repo each plugin keeps its own `CHANGELOG.md` in its own format and its version in `plugin.json`. Follow the plugin's file.
 - **Drift check.** The shell snippet only reads git history. It writes nothing. Run it in the ticket's own worktree, never in the main checkout.
 - **Prose edits.** Our rule for text we write is plain short words with no em-dashes. That applies to our own text, not to these copied files.
+- **Code comments.** It says to comment the why and to document gotchas in comments. Our rule is no comments in code, except the short list in `AGENTS.md`. A repo's own rule about comments wins. Put the why in the ticket, the PR or the docs.
 
 ## Updating
 

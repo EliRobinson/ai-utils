@@ -19,3 +19,24 @@
 - **Each unit test checks one behaviour.** Aim for one assertion, and name the test after that behaviour.
 - **Our rules win over a copied skill.** Where a skill copied into `.claude/skills/` (it has a `SOURCE.md`) disagrees with this file or `docs/agents/`, follow this file and `docs/agents/`. A skill can add guidance. It cannot relax a rule.
 - **A coordinator chat routes work.** It hands off every task to an agent or subagent, even a quick one: lookups, research, reviews, edits, pushes, PRs and ticket writing. It runs them in the background and stays free to talk to {{OWNER}}. It does only five things itself: keep the ownership registry, start and track ticket chats, keep the handoff notes and agent lists and run their scripts, merge as the merge policy allows, and run the setup skill. The full rule is in the `route-work` skill. Start one with [docs/agents/coordinator-prompt.md](docs/agents/coordinator-prompt.md).
+
+## NO COMMENTS IN CODE
+
+Never write comments in code. Agents copy what they read, so a comment that excuses a workaround spreads it. This covers every language, tests, scripts and config included. Make the code say it: a better name, a smaller function, a type, a test, an error message. If a surprise in our own code seems to need a comment, change the code.
+
+Except these, which you may write or keep:
+
+- Legal and license headers.
+- Lines a tool reads, such as `//go:embed`, `# syntax=` and `// prettier-ignore`. A lint or type suppression only when the rule is wrong or about style, never to get past one that catches real faults.
+- Behaviour that someone else's system forces on us and the code can't show, such as a vendor's, a browser's or a protocol's.
+- Doc comments that define an API other people's code calls.
+- A link to an issue or a spec that explains a limit the code can't express.
+
+Why a decision was made goes in the ticket, the PR or the docs. Work left to do goes in a ticket.
+
+Comments already in the code:
+
+- Don't copy their style, and don't strip them in bulk.
+- In the function or block you are changing, remove the ones that aren't on the list. If one guards behaviour ("must run before", "do not remove", a workaround), first put that in a test, a type or a check that fails without it. If you can't, leave it and say so in the PR.
+
+Leave vendored code alone. Where a repository has its own rule about comments, follow that one.
