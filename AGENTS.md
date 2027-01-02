@@ -24,6 +24,27 @@ Plugins, skills and agents for Claude Code, published as the ai-utils marketplac
 - **Our rules win over a copied skill.** Where a skill copied from another pack disagrees with this file or `docs/agents/`, follow this file and `docs/agents/`. See [docs/adr/0001-six-phase-lifecycle.md](docs/adr/0001-six-phase-lifecycle.md).
 - **Work moves through six phases.** Define, Plan, Build, Verify, Review, Ship. Each ticket is in one phase at a time. [docs/adr/0001-six-phase-lifecycle.md](docs/adr/0001-six-phase-lifecycle.md) has the depth per review level.
 
+## NO COMMENTS IN CODE
+
+Never write comments in code. Agents copy what they read, so a comment that excuses a workaround spreads it. This covers every language, tests, scripts and config included. Make the code say it: a better name, a smaller function, a type, a test, an error message. If a surprise in our own code seems to need a comment, change the code.
+
+Except these, which you may write or keep:
+
+- Legal and license headers.
+- Lines a tool reads, such as `//go:embed`, `# syntax=` and `// prettier-ignore`. A lint or type suppression only when the rule is wrong or about style, never to get past one that catches real faults.
+- Behaviour that someone else's system forces on us and the code can't show, such as a vendor's, a browser's or a protocol's.
+- Doc comments that define an API other people's code calls.
+- A link to an issue or a spec that explains a limit the code can't express.
+
+Why a decision was made goes in the ticket, the PR or the docs. Work left to do goes in a ticket.
+
+Comments already in the code:
+
+- Don't copy their style, and don't strip them in bulk.
+- In the function or block you are changing, remove the ones that aren't on the list. If one guards behaviour ("must run before", "do not remove", a workaround), first put that in a test, a type or a check that fails without it. If you can't, leave it and say so in the PR.
+
+Leave vendored code alone. Where a repository has its own rule about comments, follow that one.
+
 ## Topics
 
 - [Git workflow](docs/agents/git-workflow.md)

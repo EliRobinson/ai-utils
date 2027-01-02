@@ -761,11 +761,23 @@ PUSH_CHECK_LINE = (
     "run the whole push check again and rerun the checks. Never rewrite a pushed commit or a merge, and use no "
     "interactive git. If you cannot fix it, stop and report it."
 )
-# Lines every agent in FILE_EDITING_AGENTS carries word for word: rule name -> (line, its constant here).
-FILE_EDITING_RULES = {
+NO_COMMENTS_LINE = (
+    "- **No comments in code:** write none, in any language, tests, scripts and config included. Use a better name, a"
+    " smaller function, a type, a test or an error message instead. You may write or keep only: license headers; "
+    "lines a tool reads (a lint or type suppression only when the rule is wrong or about style, never to get past one"
+    " that catches real faults); behaviour that someone else's system forces on us and the code can't show; doc "
+    "comments that define an API other people's code calls; a link to an issue or a spec that explains a limit the "
+    "code can't express. Don't copy the style of comments already in the code, and don't strip them in bulk. In the "
+    "function or block you are changing, remove the ones that aren't on this list. If one guards behaviour, first put"
+    " that in a test, a type or a check that fails without it; if you can't, leave it and say so in your report, "
+    "for the PR. Put the why in the docs, or in your report for the ticket or the PR, and work left to do in your "
+    "report, so it becomes a ticket. Leave vendored code alone. Where the repo has its own rule about comments, follow that one."
+)
+FILE_EDITING_RULES: dict[str, tuple[str, str]] = {
     "stop rule": (STOP_RULE_LINE, "STOP_RULE_LINE"),
     "checks report line": (CHECKS_REPORT_LINE, "CHECKS_REPORT_LINE"),
     "push check": (PUSH_CHECK_LINE, "PUSH_CHECK_LINE"),
+    "no-comments rule": (NO_COMMENTS_LINE, "NO_COMMENTS_LINE"),
 }
 PUSH_CHECK_DOC_TERMS = [STAGING_RULE, PUSH_CHECK_RECOVERY, PUSH_REFSPEC_CHECK, PUSH_REFSPEC, PUSH_URL_CHECK,
                         PUSH_COMMAND, PUSH_CHECK_AMEND, "before every push", "every file under every commit",
@@ -774,9 +786,17 @@ PUSH_CHECK_DOC_TERMS = [STAGING_RULE, PUSH_CHECK_RECOVERY, PUSH_REFSPEC_CHECK, P
 FILE_EDITING_RULE_TERMS = {
     PR_FINISHER: ["rerun a failed reviewer once", "this single rerun is a different rule from the stop rule",
                   "each finding is one problem", "the fix check does not reset the count",
-                  "do not open the pr, even where", "after the last fix, rerun lint, typecheck and tests"],
+                  "do not open the pr, even where", "after the last fix, rerun lint, typecheck and tests",
+                  "any comment kept because it guards behaviour"],
     GIT_WORKFLOW: PUSH_CHECK_DOC_TERMS,
     REVIEW_GATE: ["stop rule"],
+    GUARDRAILS: ["never write comments in code"],
+    REPO_AGENTS_MD: ["never write comments in code"],
+    AGENT_ROSTER / "agents" / "correctness-critic.md": ["flag a comment the diff adds"],
+    AGENT_ROSTER / "agents" / "mechanical-editor.md": ["this wins over the removal part of the no-comments rule"],
+    SETUP_SKILL_MD: ["if the repo has its own rule about comments in code, keep it",
+                     "after the whole guardrails section, never inside it",
+                     "a section headed \"no comments in code\" is ours"],
 }
 
 
